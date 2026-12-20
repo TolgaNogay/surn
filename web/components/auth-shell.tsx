@@ -6,8 +6,8 @@ import { ThemeToggle } from "@/components/theme-toggle";
 export function AuthShell({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
   return (
     <div className="grid min-h-dvh md:grid-cols-2">
-      <main data-half="form" className="grid place-items-center px-4 py-10 md:px-8">
-        <div className="w-full max-w-sm">
+      <main data-half="form" className="grid place-items-center bg-muted/50 px-4 py-8 dark:bg-background">
+        <div className="w-full max-w-md rounded-2xl border bg-card p-5 shadow-sm sm:p-8">
           <div className="flex items-center justify-between">
             <Logo />
             <ThemeToggle />
