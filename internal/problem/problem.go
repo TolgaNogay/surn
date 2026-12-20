@@ -55,6 +55,10 @@ const (
 	NotEmpty        Code = "not_empty"
 	LastEnvironment Code = "last_environment"
 
+	VariableName     Code = "variable_name"
+	VariableReserved Code = "variable_reserved"
+	VariableValue    Code = "variable_value"
+
 	// Deployments
 	DockerUnavailable   Code = "docker_unavailable"
 	DeployCheckout      Code = "deploy_checkout"

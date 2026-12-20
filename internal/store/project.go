@@ -28,8 +28,9 @@ type Environment struct {
 }
 
 type App struct {
-	ID            int64 `json:"id"`
-	EnvironmentID int64 `json:"environmentId"`
+	ID            int64  `json:"id"`
+	EnvironmentID int64  `json:"environmentId"`
+	Environment   string `json:"-"`
 	project.App
 	ProjectID int64  `json:"-"`
 	Live      int64  `json:"-"` // the deployment that should be running, or 0
@@ -37,18 +38,22 @@ type App struct {
 }
 
 const selectApp = `
-	SELECT a.id, a.environment_id, e.project_id, a.name, a.repo, a.branch, a.domain, a.port,
+	SELECT a.id, a.environment_id, e.name, e.project_id, a.name, a.description, a.repo, a.branch, a.domain, a.port,
 		coalesce((SELECT id FROM deployment WHERE app_id = a.id AND status = 'live'), 0),
 		coalesce((SELECT status FROM deployment WHERE app_id = a.id ORDER BY id DESC LIMIT 1), '')
 	FROM app a JOIN environment e ON e.id = a.environment_id `
 
 func scanApp(row interface{ Scan(...any) error }) (a App, err error) {
-	err = row.Scan(&a.ID, &a.EnvironmentID, &a.ProjectID, &a.Name, &a.Repo, &a.Branch, &a.Domain, &a.Port, &a.Live, &a.Latest)
+	err = row.Scan(&a.ID, &a.EnvironmentID, &a.Environment, &a.ProjectID, &a.Name, &a.Description, &a.Repo, &a.Branch, &a.Domain, &a.Port, &a.Live, &a.Latest)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
 	return a, err
 }
+
+// Alias is the name under which the other apps of the project reach it. Unlike the name
+// of its container it stays the same, and it differs between environments.
+func (a App) Alias() string { return a.Name + "." + a.Environment }
 
 func (s *Store) App(ctx context.Context, id int64) (App, error) {
 	return scanApp(s.db.QueryRowContext(ctx, selectApp+"WHERE a.id = ?", id))
@@ -148,14 +153,17 @@ func (s *Store) Apps(ctx context.Context, environmentID int64) ([]App, error) {
 }
 
 func (s *Store) CreateApp(ctx context.Context, environmentID int64, a project.App) (App, error) {
-	id, err := insert(ctx, s.db, "INSERT INTO app (environment_id, name, repo, branch, domain, port) VALUES (?, ?, ?, ?, ?, ?)",
-		environmentID, a.Name, a.Repo, a.Branch, a.Domain, a.Port)
-	return App{ID: id, EnvironmentID: environmentID, App: a}, err
+	id, err := insert(ctx, s.db, "INSERT INTO app (environment_id, name, description, repo, branch, domain, port) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		environmentID, a.Name, a.Description, a.Repo, a.Branch, a.Domain, a.Port)
+	if err != nil {
+		return App{}, err
+	}
+	return s.App(ctx, id)
 }
 
 func (s *Store) UpdateApp(ctx context.Context, id int64, a project.App) error {
-	return s.change(ctx, "UPDATE app SET name = ?, repo = ?, branch = ?, domain = ?, port = ? WHERE id = ?",
-		a.Name, a.Repo, a.Branch, a.Domain, a.Port, id)
+	return s.change(ctx, "UPDATE app SET name = ?, description = ?, repo = ?, branch = ?, domain = ?, port = ? WHERE id = ?",
+		a.Name, a.Description, a.Repo, a.Branch, a.Domain, a.Port, id)
 }
 
 func (s *Store) DeleteApp(ctx context.Context, id int64) error {

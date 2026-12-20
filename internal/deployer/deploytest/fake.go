@@ -19,6 +19,7 @@ type Docker struct {
 	calls      []string
 	containers map[int64]bool
 	routes     []docker.Route
+	started    docker.Spec
 
 	// Hook runs before every call, such as "build 3", and can make it fail.
 	Hook func(ctx context.Context, call string) error
@@ -74,6 +75,13 @@ func (f *Docker) Calls() []string {
 	return slices.Clone(f.calls)
 }
 
+// Started returns how the last container was started.
+func (f *Docker) Started() docker.Spec {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.started
+}
+
 // Routes returns what the proxy serves.
 func (f *Docker) Routes() []docker.Route {
 	f.mu.Lock()
@@ -107,6 +115,9 @@ func (f *Docker) Start(ctx context.Context, s docker.Spec) error {
 	err := f.do(ctx, "start %d", s.Deployment)
 	if err == nil {
 		f.set(s.Deployment, !f.Crash, true)
+		f.mu.Lock()
+		f.started = s
+		f.mu.Unlock()
 	}
 	return err
 }

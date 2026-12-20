@@ -41,6 +41,8 @@ func TestDeployRoutesNeedSession(t *testing.T) {
 		{"GET", "/api/apps/1"}, {"GET", "/api/apps/1/logs"}, {"POST", "/api/apps/1/stop"}, {"POST", "/api/apps/1/start"},
 		{"GET", "/api/apps/1/deployments"}, {"POST", "/api/apps/1/deployments"},
 		{"GET", "/api/deployments/1"}, {"POST", "/api/deployments/1/cancel"},
+		{"GET", "/api/deployments"}, {"GET", "/api/server"}, {"GET", "/api/apps/1/variables"}, {"PUT", "/api/apps/1/variables"},
+		{"GET", "/api/apps/1/variables/A"}, {"DELETE", "/api/apps/1/variables/A"},
 	} {
 		if r := c.do(route[0], route[1], "", nil); r.status != 401 {
 			t.Errorf("%s %s = %d, want 401", route[0], route[1], r.status)

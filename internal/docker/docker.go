@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -81,6 +83,8 @@ func (d *Docker) Build(ctx context.Context, dir string, deployment int64, log io
 type Spec struct {
 	Deployment, Project int64
 	Port                int
+	Alias               string // a name for the other apps of the project
+	Env                 map[string]string
 }
 
 // Start runs the image of a deployment. It is not restarted after a crash until
@@ -90,7 +94,8 @@ func (d *Docker) Start(ctx context.Context, s Spec) error {
 	if err := d.ensureNetwork(ctx, network); err != nil {
 		return err
 	}
-	args := append([]string{"run", "--detach", "--name", d.container(s.Deployment), "--network", network,
+	args := append([]string{"run", "--detach", "--name", d.container(s.Deployment), "--network", network, "--network-alias", s.Alias,
+		"--env-file", "/dev/stdin",
 		"--env", fmt.Sprintf("PORT=%d", s.Port),
 		// For the health check. Visitors come through Caddy.
 		"--publish", fmt.Sprintf("127.0.0.1::%d", s.Port),
@@ -104,9 +109,31 @@ func (d *Docker) Start(ctx context.Context, s Spec) error {
 	for _, capability := range []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_BIND_SERVICE", "SETGID", "SETUID"} {
 		args = append(args, "--cap-add", capability)
 	}
-	_, err := d.run(ctx, nil, append(args, d.image(s.Deployment))...)
+	lines, env, flags := passEnv(s.Env)
+	_, err := command.RunInput(ctx, lines, nil, append(dockerEnv(), env...), "docker", append(append(args, flags...), d.image(s.Deployment))...)
 	return err
 }
+
+// passEnv hands variables to "docker run" so that their values do not show up in the list
+// of processes. Docker reads them as lines, which leaves out values of more than one line.
+// Those go through the environment of the docker program, unless they would change how it works.
+func passEnv(values map[string]string) (lines string, env, flags []string) {
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		value := values[name]
+		switch {
+		case !strings.Contains(value, "\n"):
+			lines += name + "=" + value + "\n"
+		case !ownVariable.MatchString(name):
+			env = append(env, name+"="+value)
+			flags = append(flags, "--env", name)
+		default:
+			flags = append(flags, "--env", name+"="+value)
+		}
+	}
+	return lines, env, flags
+}
+
+var ownVariable = regexp.MustCompile(`(?i)^(PATH|HOME|TMPDIR|GODEBUG|(DOCKER|LD|DYLD|BUILDKIT|BUILDX|COMPOSE|OTEL)_.*|.*_PROXY)$`)
 
 func (d *Docker) ensureNetwork(ctx context.Context, name string) error {
 	if _, err := d.run(ctx, nil, "network", "inspect", name); err == nil {

@@ -264,6 +264,30 @@ func TestRealProjectsAreApart(t *testing.T) {
 	s.wantSite("a.localhost", "200 v1")
 }
 
+func TestRealVariablesAndAlias(t *testing.T) {
+	s := newSite(t)
+	s.commit(fmt.Sprintf(dockerfile, "v1"))
+	web := s.app("web", "")
+	want := map[string]string{"PLAIN": " a=b #c $HOME \"q\" 'ş' ", "EMPTY": "", "KEY": "line 1\nline 2 $X\n", "DOCKER_HOST": "tcp://x", "PATH_2": "x", "HOME": "a\nb"}
+	var list []project.Variable
+	for name, value := range want {
+		list = append(list, project.Variable{Name: name, Value: value})
+	}
+	if err := s.d.SetVariables(t.Context(), web.ID, list); err != nil {
+		t.Fatal(err)
+	}
+	container := fmt.Sprintf("%s-%d", s.prefix, s.deploy(web, store.Live, ""))
+	for name, value := range want {
+		out, err := exec.Command("docker", "exec", container, "sh", "-c", `printf %s "$`+name+`"`).Output()
+		if err != nil || string(out) != value {
+			t.Errorf("%s = %q, %v, want %q", name, out, err, value)
+		}
+	}
+	if got := sh(t, "docker", "exec", container, "sh", "-c", "echo $PORT; wget -q -O - http://web.production:3000/"); got != "3000\nv1" {
+		t.Errorf("by its alias: %q", got)
+	}
+}
+
 func TestRealPortsInUse(t *testing.T) {
 	s := newSite(t)
 	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.caddy.HTTPPort))

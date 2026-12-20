@@ -252,12 +252,16 @@ func (d *Deployer) putOnline(ctx context.Context, dep store.Deployment, work str
 		return 0, err
 	}
 
+	env, err := d.Variables(ctx, app.ID)
+	if err != nil {
+		return 0, err
+	}
 	out.step("Starting the new version on port %d", app.Port)
 	if err := d.store.SetStatus(ctx, dep.ID, store.Starting); err != nil {
 		return 0, err
 	}
 	d.switching.Lock() // or a cleanup could remove the network before the app is in it
-	err = d.engine.Start(ctx, docker.Spec{Deployment: dep.ID, Project: app.ProjectID, Port: app.Port})
+	err = d.engine.Start(ctx, docker.Spec{Deployment: dep.ID, Project: app.ProjectID, Port: app.Port, Alias: app.Alias(), Env: env})
 	d.switching.Unlock()
 	if err != nil {
 		return 0, &failure{problem.DeployStart, err}
@@ -517,6 +521,13 @@ func (d *Deployer) AppLog(ctx context.Context, appID int64) (string, error) {
 	}
 	text, err := d.engine.Logs(ctx, id, 500)
 	return escapes.ReplaceAllString(text, ""), err
+}
+
+// Ready reports whether Docker can be used.
+func (d *Deployer) Ready(ctx context.Context) bool {
+	ctx, done := context.WithTimeout(ctx, 3*time.Second)
+	defer done()
+	return d.engine.Ready(ctx) == nil
 }
 
 // Running returns the deployments that have a container, and whether it runs.

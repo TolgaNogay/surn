@@ -26,9 +26,17 @@ func (e *Error) Unwrap() error { return e.Err }
 // Run returns what the program printed. With a log, everything it prints also goes
 // there while it runs. When ctx ends, the program gets 5 seconds to stop by itself.
 func Run(ctx context.Context, log io.Writer, env []string, name string, args ...string) (string, error) {
+	return RunInput(ctx, "", log, env, name, args...)
+}
+
+// RunInput is Run for a program that reads its standard input.
+func RunInput(ctx context.Context, input string, log io.Writer, env []string, name string, args ...string) (string, error) {
 	// Its own process group, so that Ctrl-C in a terminal reaches only surn.
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = env
+	if input != "" {
+		cmd.Stdin = strings.NewReader(input)
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
 	cmd.WaitDelay = 5 * time.Second

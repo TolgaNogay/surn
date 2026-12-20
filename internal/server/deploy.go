@@ -12,9 +12,10 @@ import (
 // appView is an app as the panel shows it.
 type appView struct {
 	store.App
-	Live   string       `json:"live"`   // none, running, stopped, or unknown without Docker
-	Latest store.Status `json:"latest"` // of the newest deployment, or empty
-	URL    string       `json:"url"`    // where visitors find it, or empty
+	Live     string       `json:"live"`     // none, running, stopped, or unknown without Docker
+	Latest   store.Status `json:"latest"`   // of the newest deployment, or empty
+	URL      string       `json:"url"`      // where visitors find it, or empty
+	Internal string       `json:"internal"` // where the other apps of the project find it
 }
 
 func (s *server) viewApps(ctx context.Context, apps []store.App) []appView {
@@ -22,7 +23,7 @@ func (s *server) viewApps(ctx context.Context, apps []store.App) []appView {
 	var running map[int64]bool
 	var err error
 	for i, a := range apps {
-		views[i] = appView{App: a, Live: "none", Latest: a.Latest, URL: s.deploys.URL(a.Domain)}
+		views[i] = appView{App: a, Live: "none", Latest: a.Latest, URL: s.deploys.URL(a.Domain), Internal: a.Alias()}
 		if a.Live == 0 {
 			continue
 		}
@@ -112,6 +113,16 @@ func (s *server) deployments(w http.ResponseWriter, r *http.Request) {
 func (s *server) deploy(w http.ResponseWriter, r *http.Request) {
 	d, err := s.deploys.Deploy(r.Context(), pathID(r))
 	s.reply(w, r, http.StatusCreated, d, err)
+}
+
+func (s *server) recentDeployments(w http.ResponseWriter, r *http.Request) {
+	list, err := s.store.RecentDeployments(r.Context(), 5)
+	s.reply(w, r, http.StatusOK, list, err)
+}
+
+// machine is the server that the panel runs on, the only one for now.
+func (s *server) machine(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]bool{"docker": s.deploys.Ready(r.Context())})
 }
 
 type deploymentView struct {

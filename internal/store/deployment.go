@@ -125,6 +125,28 @@ func (s *Store) Deployments(ctx context.Context, appID int64) ([]Deployment, err
 	return list, err
 }
 
+// RecentDeployment also says where it belongs.
+type RecentDeployment struct {
+	Deployment
+	App         string `json:"app"`
+	Project     string `json:"project"`
+	Environment string `json:"environment"`
+}
+
+// RecentDeployments lists the newest ones of all apps.
+func (s *Store) RecentDeployments(ctx context.Context, limit int) ([]RecentDeployment, error) {
+	list := []RecentDeployment{}
+	err := s.eachRow(ctx, func(rows *sql.Rows) error {
+		var d RecentDeployment
+		err := rows.Scan(&d.ID, &d.AppID, &d.Status, &d.Commit, &d.Message, &d.Problem, &d.CreatedAt, &d.FinishedAt, &d.App, &d.Project, &d.Environment)
+		list = append(list, d)
+		return err
+	}, `SELECT d.id, d.app_id, d.status, d.commit_hash, d.commit_message, d.problem, d.created_at, d.finished_at, a.name, p.name, e.name
+		FROM deployment d JOIN app a ON a.id = d.app_id JOIN environment e ON e.id = a.environment_id JOIN project p ON p.id = e.project_id
+		ORDER BY d.id DESC LIMIT ?`, limit)
+	return list, err
+}
+
 // PruneDeployments forgets all but the newest ones of an app and returns their ids.
 // The live one stays, however old it is.
 func (s *Store) PruneDeployments(ctx context.Context, appID int64, keep int) ([]int64, error) {

@@ -13,11 +13,12 @@ import (
 
 // App is an application as its owner describes it: where the code is and how it is reached.
 type App struct {
-	Name   string `json:"name"`
-	Repo   string `json:"repo"`
-	Branch string `json:"branch"` // empty for the default one of the repository
-	Domain string `json:"domain"` // empty without one
-	Port   int    `json:"port"`   // the port the app listens on inside its container
+	Name        string `json:"name"`
+	Repo        string `json:"repo"`
+	Description string `json:"description"`
+	Branch      string `json:"branch"` // empty for the default one of the repository
+	Domain      string `json:"domain"` // empty without one
+	Port        int    `json:"port"`   // the port the app listens on inside its container
 }
 
 var (
@@ -76,6 +77,9 @@ func (a App) Clean() (App, map[string]problem.Code) {
 	if a.Name, wrong = CleanSlug(a.Name); wrong != "" {
 		fields["name"] = wrong
 	}
+	if a.Description, wrong = CleanDescription(a.Description); wrong != "" {
+		fields["description"] = wrong
+	}
 	a.Repo = strings.TrimRight(strings.TrimSpace(a.Repo), "/")
 	if !validRepo(a.Repo) {
 		fields["repo"] = problem.RepoInvalid
@@ -98,6 +102,28 @@ func (a App) Clean() (App, map[string]problem.Code) {
 		fields["port"] = problem.PortInvalid
 	}
 	return a, fields
+}
+
+// Variable is an environment variable of an app.
+type Variable struct{ Name, Value string }
+
+var variableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,199}$`)
+
+// Clean tidies the variable and returns a code for every field that needs a change.
+func (v Variable) Clean() (Variable, map[string]problem.Code) {
+	fields := map[string]problem.Code{}
+	v.Name = strings.TrimSpace(v.Name)
+	v.Value = strings.ReplaceAll(v.Value, "\r\n", "\n")
+	switch {
+	case !variableName.MatchString(v.Name):
+		fields["name"] = problem.VariableName
+	case v.Name == "PORT": // comes from the settings, or the health check would look elsewhere
+		fields["name"] = problem.VariableReserved
+	}
+	if len(v.Value) > 32<<10 || !utf8.ValidString(v.Value) || strings.ContainsRune(v.Value, 0) {
+		fields["value"] = problem.VariableValue
+	}
+	return v, fields
 }
 
 // validRepo allows only plain https addresses. Git also understands local paths and

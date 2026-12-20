@@ -60,18 +60,20 @@ func TestAppClean(t *testing.T) {
 		t.Errorf("defaults = %+v", got)
 	}
 	change := map[string]func(*App, string){
-		"name":   func(a *App, v string) { a.Name = v },
-		"repo":   func(a *App, v string) { a.Repo = v },
-		"branch": func(a *App, v string) { a.Branch = v },
-		"domain": func(a *App, v string) { a.Domain = v },
+		"name":        func(a *App, v string) { a.Name = v },
+		"repo":        func(a *App, v string) { a.Repo = v },
+		"description": func(a *App, v string) { a.Description = v },
+		"branch":      func(a *App, v string) { a.Branch = v },
+		"domain":      func(a *App, v string) { a.Domain = v },
 	}
 	for field, values := range map[string][]string{
 		"name": {"", "a b", "-x"},
 		"repo": {"", "github.com/ada/web", "http://github.com/ada/web", "git@github.com:ada/web.git", "file:///etc", "ext::sh -c id",
 			"https://user:token@github.com/ada/web", "https://github.com/ada", "https://github.com/ada/web?x=1", "https://github.com/ada/web#x",
 			"https://github.com/ada/../x", "https://github.com/ada/--upload-pack", "https://github.com/ada/we b", "https://github.com/ada/w%0ab", "https:///ada/web"},
-		"branch": {"-x", "--upload-pack=x", "a..b", "a b", "a//b", "a/", "/a", "a.lock", "a~1", "a:b", "a\nb", "a.", "a@{1}"},
-		"domain": {"localhost", "a b.com", "-a.com", "a-.com", "a..com", "example.com/x", "example.com:80", "*.example.com", "a.com {", "a.com\nb", "1.2.3.4", strings.Repeat("a", 64) + ".com"},
+		"description": {"a\x00b"},
+		"branch":      {"-x", "--upload-pack=x", "a..b", "a b", "a//b", "a/", "/a", "a.lock", "a~1", "a:b", "a\nb", "a.", "a@{1}"},
+		"domain":      {"localhost", "a b.com", "-a.com", "a-.com", "a..com", "example.com/x", "example.com:80", "*.example.com", "a.com {", "a.com\nb", "1.2.3.4", strings.Repeat("a", 64) + ".com"},
 	} {
 		for _, v := range values {
 			a := good
@@ -86,6 +88,22 @@ func TestAppClean(t *testing.T) {
 		a.Port = port
 		if _, fields := a.Clean(); fields["port"] == "" {
 			t.Errorf("port %d accepted", port)
+		}
+	}
+}
+
+func TestVariableClean(t *testing.T) {
+	if v, fields := (Variable{" _a1 ", " x\r\ny "}).Clean(); len(fields) != 0 || v != (Variable{"_a1", " x\ny "}) {
+		t.Errorf("got %q, %v", v, fields)
+	}
+	for _, name := range []string{"", "1A", "A-B", "A B", "A=B", "A\nB", "Ş", "#A", "PORT"} {
+		if _, fields := (Variable{name, ""}).Clean(); fields["name"] == "" {
+			t.Errorf("name %q accepted", name)
+		}
+	}
+	for _, value := range []string{"a\x00b", "\xff", strings.Repeat("x", 33<<10)} {
+		if _, fields := (Variable{"A", value}).Clean(); fields["value"] == "" {
+			t.Errorf("value %.10q accepted", value)
 		}
 	}
 }

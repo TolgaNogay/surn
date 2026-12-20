@@ -1,0 +1,51 @@
+package store
+
+import (
+	"context"
+	"testing"
+)
+
+func TestVariables(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTemp(t)
+	web, api := newApp(t, s, "web", ""), newApp(t, s, "api", "")
+	set := func(app int64, list ...Variable) {
+		t.Helper()
+		if err := s.SetVariables(ctx, app, list); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(web.ID, Variable{"B", []byte("1")}, Variable{"A", []byte("2")})
+	set(web.ID, Variable{"B", []byte("3")})
+	set(api.ID, Variable{"A", []byte("x")})
+	list, err := s.Variables(ctx, web.ID)
+	if err != nil || len(list) != 2 || list[0].Name != "A" || list[1].Name != "B" || string(list[1].Sealed) != "3" {
+		t.Errorf("variables = %v, %v", list, err)
+	}
+	wantErr(t, "missing app", s.SetVariables(ctx, 99, []Variable{{"A", []byte("1")}}), ErrNotFound)
+	wantErr(t, "delete a missing one", s.DeleteVariable(ctx, web.ID, "C"), ErrNotFound)
+	if err := s.DeleteVariable(ctx, web.ID, "A"); err != nil {
+		t.Error(err)
+	}
+	if list, _ := s.Variables(ctx, api.ID); len(list) != 1 {
+		t.Errorf("another app lost its variables: %v", list)
+	}
+	if err := s.DeleteApp(ctx, web.ID); err != nil {
+		t.Errorf("delete an app with variables: %v", err)
+	}
+}
+
+func TestRecentDeployments(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTemp(t)
+	web, api := newApp(t, s, "web", ""), newApp(t, s, "api", "")
+	for _, app := range []int64{web.ID, web.ID, api.ID} {
+		if _, err := s.CreateDeployment(ctx, app); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := s.RecentDeployments(ctx, 2)
+	if err != nil || len(list) != 2 || list[0].App != "api" || list[1].App != "web" || list[1].ID != 2 || list[0].Project != "Blog" || list[0].Environment != "production" {
+		t.Errorf("recent = %+v, %v", list, err)
+	}
+}
