@@ -67,8 +67,8 @@ function EnvironmentView({ id, startAdding }: { id: number; startAdding: boolean
 
   function added(appId: number) {
     // Going back from there must not open the form again.
-    if (startAdding) router.replace(appPath(appId));
-    else router.push(appPath(appId));
+    if (startAdding) router.replace(appPath(appId, "deployments"));
+    else router.push(appPath(appId, "deployments"));
   }
 
   const shown = data.apps.filter((app) => matches(`${app.name} ${app.domain} ${app.repo}`, query));

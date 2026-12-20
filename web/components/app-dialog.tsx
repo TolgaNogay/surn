@@ -4,7 +4,7 @@ import { DIconFolderGit } from "@dokedu/icons/react";
 import { useState } from "react";
 import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
-import { api, type App } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useText } from "@/lib/language";
 
 /** "https://github.com/ada/Yeni_Site.git" suggests "yeni-site". */
@@ -15,51 +15,33 @@ const suggestName = (repo: string) =>
     .slice(0, 40)
     .replace(/^-|-$/g, "");
 
-type Props = {
-  environmentId: number;
-  app?: App;
-  onClose: () => void;
-  onSaved: (id: number) => void;
-  onDeleted?: () => void;
-};
+type Props = { environmentId: number; onClose: () => void; onSaved: (id: number) => void };
 
-/** Adds an app to an environment, or changes the given one. */
-export function AppDialog({ environmentId, app, onClose, onSaved, onDeleted }: Props) {
+/** Adds an app to an environment. Its own pages change it later. */
+export function AppDialog({ environmentId, onClose, onSaved }: Props) {
   const t = useText();
-  const [repo, setRepo] = useState(app?.repo ?? "");
-  const [typedName, setTypedName] = useState(app?.name);
-  const [branch, setBranch] = useState(app?.branch ?? "");
-  const [port, setPort] = useState(String(app?.port ?? 3000));
-  const [domain, setDomain] = useState(app?.domain ?? "");
+  const [repo, setRepo] = useState("");
+  const [typedName, setTypedName] = useState<string>();
+  const [branch, setBranch] = useState("");
+  const [port, setPort] = useState("3000");
+  const [domain, setDomain] = useState("");
   const name = typedName ?? suggestName(repo);
 
   async function submit() {
     // The server explains what is wrong with a port that is not a number.
-    const input = { name, repo, branch, domain, port: /^\d{1,9}$/.test(port.trim()) ? Number(port) : -1 };
-    if (app) {
-      await api.updateApp(app.id, input);
-      onSaved(app.id);
-    } else onSaved((await api.createApp(environmentId, input)).id);
+    const input = { name, description: "", repo, branch, domain, port: /^\d{1,9}$/.test(port.trim()) ? Number(port) : -1 };
+    onSaved((await api.createApp(environmentId, input)).id);
   }
 
   const plain = { autoComplete: "off", autoCapitalize: "none", spellCheck: false };
   return (
     <FormDialog
       icon={DIconFolderGit}
-      text={t(app ? "app.settingsText" : "resource.newText")}
-      title={t(app ? "resource.settings" : "resource.new")}
-      submitLabel={t(app ? "action.save" : "action.add")}
+      text={t("resource.newText")}
+      title={t("resource.new")}
+      submitLabel={t("action.add")}
       onSubmit={submit}
       onClose={onClose}
-      deletion={
-        app && {
-          label: t("resource.delete"),
-          run: async () => {
-            await api.deleteApp(app.id);
-            onDeleted?.();
-          },
-        }
-      }
     >
       {(errors) => (
         <>

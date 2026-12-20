@@ -52,9 +52,9 @@ it("adds a resource", async () => {
   await waitFor(() => expect(screen.getByLabelText("Domain (isteğe bağlı)")).toHaveAccessibleDescription("Bu domain başka bir uygulamada kullanılıyor."));
   const fetchMock = stubApi({ ...replies, "POST /api/environments/10/apps": { status: 201, body: app(3, "yeni-site") } });
   await userEvent.click(screen.getByRole("button", { name: "Ekle" }));
-  await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/app?id=3"));
+  await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/app/deployments?id=3"));
   expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
-    name: "yeni-site", repo: "https://github.com/ada/Yeni_Site.git", branch: "", domain: "example.com", port: 3000,
+    name: "yeni-site", description: "", repo: "https://github.com/ada/Yeni_Site.git", branch: "", domain: "example.com", port: 3000,
   });
 });
 

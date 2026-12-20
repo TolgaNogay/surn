@@ -11,8 +11,8 @@ export type FieldProps = Omit<ComponentProps<"input">, "id" | "name"> & {
   hint?: string;
   /** Colors the hint as a success. */
   ok?: boolean;
-  /** Gives room for a few lines. */
-  multiline?: boolean;
+  /** Gives room for a few lines, or for that many. */
+  multiline?: boolean | number;
   /** Drawn over the right edge of the input. */
   action?: ReactNode;
 };
@@ -29,8 +29,8 @@ export function Field({ name, label, error, hint, ok, multiline, action, classNa
           name={name}
           aria-invalid={error ? true : undefined}
           aria-describedby={note ? noteId : undefined}
-          render={multiline ? <textarea rows={3} /> : undefined}
-          className={cn("h-10 px-3", multiline && "block h-auto resize-none py-2.5", className)}
+          render={multiline ? <textarea rows={multiline === true ? 3 : multiline} /> : undefined}
+          className={cn("h-10 px-3", input.readOnly && "bg-muted text-muted-foreground dark:bg-muted", multiline && "block h-auto resize-none py-2.5", className)}
           {...input}
         />
         {action}

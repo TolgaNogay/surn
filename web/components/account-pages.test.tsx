@@ -28,7 +28,7 @@ it("lists the news, newest first, and marks them as read", () => {
   render(<News />);
   const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
   expect(titles).toHaveLength(news.length);
-  expect(titles[0]).toBe("Yayınla düğmesi");
+  expect(titles[0]).toBe("Uygulama menüsü ve değişkenler");
   expect(screen.getAllByText("20 Aralık 2026")).toHaveLength(news.length);
   expect(news.map((n) => n.id)).toEqual(news.map((_, i) => news.length - i));
   expect(localStorage.getItem("news-seen")).toBe(String(news.length));

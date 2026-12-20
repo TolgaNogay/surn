@@ -143,7 +143,7 @@ export const pages: Page[] = menu
   .concat(aboutPages);
 
 /** The menu entry that stands for an address, also for pages that have none themselves. */
-export const menuPath = (path: string) => (path === "/project" || path === "/app" ? "/projects" : path);
+export const menuPath = (path: string) => (path === "/project" ? "/projects" : path);
 
 export const findPage = (path: string) => pages.find((page) => page.href === path);
 

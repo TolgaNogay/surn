@@ -3,10 +3,13 @@
 import { Menu } from "@base-ui/react/menu";
 import { DIconCheck, DIconChevronUpDown, DIconPlus } from "@dokedu/icons/react";
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { StatusBadge } from "@/components/status-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { menuPopup, menuRow } from "@/components/ui/menu";
-import { environmentPath, type Environment, type Project } from "@/lib/api";
+import { appPath, environmentPath, type App, type Environment, type Project } from "@/lib/api";
 import { useText } from "@/lib/language";
+import { appStatus } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -14,12 +17,17 @@ type Props = {
   project: Project;
   environment: Environment;
   onAddEnvironment?: () => void;
-  /** The page inside of the environment, if it is one. */
-  page?: string;
+  /** The open app, if it is the page of one, and those next to it. */
+  app?: App;
+  apps?: App[];
+  /** The open section of the app, which stays the same in another one. */
+  slug?: string;
+  /** Buttons at the other end. */
+  actions?: ReactNode;
 };
 
 /** Where a page is, with menus to go elsewhere. */
-export function Breadcrumb({ projects, project, environment, onAddEnvironment, page }: Props) {
+export function Breadcrumb({ projects, project, environment, onAddEnvironment, app, apps = [], slug, actions }: Props) {
   const t = useText();
   const slash = <span className="text-muted-foreground">{"/"}</span>;
   return (
@@ -34,14 +42,19 @@ export function Breadcrumb({ projects, project, environment, onAddEnvironment, p
         items={projects.map((p) => ({ key: p.id, title: p.name, href: environmentPath(p.environments[0].id), current: p === project }))}
       />
       {slash}
-      {page ? (
+      {app ? (
         <>
           <Link href={environmentPath(environment.id)} className={cn(buttonVariants({ variant: "ghost" }), "max-w-60 min-w-0 shrink")}>
             <span className="truncate">{environment.name}</span>
           </Link>
           {slash}
-          <span aria-current="page" className="max-w-60 truncate px-2.5 font-medium">
-            {page}
+          <Switcher
+            label={t("app.current", { name: app.name })}
+            current={app.name}
+            items={apps.map((a) => ({ key: a.id, title: a.name, href: appPath(a.id, slug), current: a.id === app.id }))}
+          />
+          <span className="px-1 text-muted-foreground">
+            <StatusBadge {...appStatus(app)} />
           </span>
         </>
       ) : (
@@ -52,6 +65,7 @@ export function Breadcrumb({ projects, project, environment, onAddEnvironment, p
           onAdd={onAddEnvironment}
         />
       )}
+      {actions && <div className="flex flex-wrap items-center gap-2 max-md:w-full max-md:px-2 max-md:pt-1 md:ml-auto">{actions}</div>}
     </nav>
   );
 }

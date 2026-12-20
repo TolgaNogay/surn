@@ -7,7 +7,7 @@ import { ada, stubApi } from "@/test-utils";
 import { PanelShell } from "./panel-shell";
 
 const nav = vi.hoisted(() => ({ router: { replace: vi.fn(), push: vi.fn() }, path: "/" }));
-vi.mock("next/navigation", () => ({ useRouter: () => nav.router, usePathname: () => nav.path }));
+vi.mock("next/navigation", () => ({ useRouter: () => nav.router, usePathname: () => nav.path, useSearchParams: () => new URLSearchParams("id=7") }));
 beforeEach(() => {
   nav.router.push.mockClear();
   nav.router.replace.mockClear();
@@ -31,6 +31,15 @@ it("marks the open page and unfolds its section", async () => {
   expect(within(menu).getByRole("link", { name: "Güvenlik" })).toHaveAttribute("aria-current", "page");
   expect(within(menu).getByRole("button", { name: "Ayarlar" })).toHaveAttribute("aria-expanded", "true");
   expect(within(menu).getByRole("button", { name: "Ekip" })).toHaveAttribute("aria-expanded", "false");
+});
+
+it("has its own menu inside of an app", async () => {
+  const menu = await open("/app/variables");
+  expect(within(menu).getByRole("link", { name: "Ortam değişkenleri" })).toHaveAttribute("aria-current", "page");
+  expect(within(menu).getByRole("link", { name: "Genel" })).toHaveAttribute("href", "/app?id=7");
+  expect(within(menu).getByRole("link", { name: "Yayınlar" })).toHaveAttribute("href", "/app/deployments?id=7");
+  expect(within(menu).getByRole("link", { name: "Projeler" })).toHaveAttribute("href", "/projects");
+  expect(within(menu).queryByRole("link", { name: "Sunucular" })).not.toBeInTheDocument();
 });
 
 it("folds and unfolds a section", async () => {

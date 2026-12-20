@@ -3,13 +3,16 @@
 import { DIconChevronRight, DIconClose, DIconMenu, DIconSidebar } from "@dokedu/icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { AccountMenu } from "@/components/account-menu";
+import { AppMenu } from "@/components/app-menu";
 import { Logo } from "@/components/logo";
 import { MenuSearch } from "@/components/menu-search";
+import { NavLabel, NavLink, navRow } from "@/components/nav-link";
 import { PageHeader } from "@/components/page-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
+import { appSlug } from "@/lib/app-menu";
 import { useText } from "@/lib/language";
 import { findPage, menu, menuPath, type MenuItem } from "@/lib/menu";
 import { useStored } from "@/lib/stored";
@@ -22,6 +25,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
   const [openedOn, setOpenedOn] = useState<string | null>(null);
   const open = openedOn === path;
   const page = findPage(path);
+  const slug = appSlug(path);
   // Only wide screens narrow the sidebar to its icons. On phones the styles below ignore it.
   const [width, setWidth] = useStored("sidebar");
   const narrow = width === "narrow";
@@ -59,7 +63,13 @@ export function PanelShell({ children }: { children: ReactNode }) {
         <div className={`${open ? "flex" : "hidden"} min-h-0 flex-1 flex-col gap-4 px-4 pb-4 md:flex`}>
           <MenuSearch />
           <nav ref={nav} aria-label={t("menu.label")} className="-mx-2 min-h-0 flex-1 space-y-5 overflow-y-auto px-2 pb-2">
-            {menu.map((group, i) => (
+            {slug !== null && (
+              // Which app it is stands in the address, which is only known in the browser.
+              <Suspense>
+                <AppMenu slug={slug} narrow={narrow} />
+              </Suspense>
+            )}
+            {slug === null && menu.map((group, i) => (
               <div key={i}>
                 {group.title && (
                   <p className="mb-1.5 px-1 text-xs text-muted-foreground md:group-data-narrow/side:h-px md:group-data-narrow/side:overflow-hidden md:group-data-narrow/side:bg-border">
@@ -98,9 +108,6 @@ export function PanelShell({ children }: { children: ReactNode }) {
   );
 }
 
-const row =
-  "group flex w-full items-center gap-3 rounded-lg text-sm font-medium text-foreground/70 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
-
 type ItemProps = { item: MenuItem; path: string; narrow: boolean; onWiden: () => void };
 
 function Item({ item, path, narrow, onWiden }: ItemProps) {
@@ -108,26 +115,8 @@ function Item({ item, path, narrow, onWiden }: ItemProps) {
   const inside = "pages" in item && item.pages.some((page) => page.href === path);
   const [toggled, setToggled] = useState<boolean | null>(null);
   const active = inside || ("href" in item && item.href === path);
-  const label = (
-    <>
-      <span
-        className={`grid size-8 shrink-0 place-items-center rounded-lg border border-b-2 bg-background transition-colors ${
-          active ? "border-primary/60 text-primary" : "text-foreground/70 group-hover:text-foreground"
-        }`}
-      >
-        <item.icon className="size-4" />
-      </span>
-      <span className={`md:group-data-narrow/side:sr-only ${active ? "text-foreground" : ""}`}>{t(item.title)}</span>
-    </>
-  );
-  const title = narrow ? t(item.title) : undefined;
-  if ("href" in item) {
-    return (
-      <Link href={item.href} title={title} aria-current={active ? "page" : undefined} className={row}>
-        {label}
-      </Link>
-    );
-  }
+  const title = t(item.title);
+  if ("href" in item) return <NavLink href={item.href} icon={item.icon} title={title} active={active} narrow={narrow} />;
   const open = toggled ?? inside;
   function toggle() {
     // The pages of a section need the room, so a narrow sidebar widens first.
@@ -136,8 +125,8 @@ function Item({ item, path, narrow, onWiden }: ItemProps) {
   }
   return (
     <>
-      <button type="button" aria-expanded={open} title={title} onClick={toggle} className={row}>
-        {label}
+      <button type="button" aria-expanded={open} title={narrow ? title : undefined} onClick={toggle} className={navRow}>
+        <NavLabel icon={item.icon} title={title} active={active} />
         <DIconChevronRight className={`mr-1 ml-auto size-4 text-primary transition-transform md:group-data-narrow/side:hidden ${open ? "rotate-90" : ""}`} />
       </button>
       {open && (

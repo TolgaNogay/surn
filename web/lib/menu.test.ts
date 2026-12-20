@@ -23,7 +23,7 @@ it.each([
 });
 
 it("marks Projects in the sidebar for the pages inside of a project", () => {
-  expect(["/project", "/app", "/docs"].map(menuPath)).toEqual(["/projects", "/projects", "/docs"]);
+  expect(["/project", "/docs"].map(menuPath)).toEqual(["/projects", "/docs"]);
 });
 
 it("finds every page of a section, and all pages for an empty search", () => {

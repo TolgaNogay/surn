@@ -46,14 +46,25 @@ test("deploys a public repository from the panel", async ({ page, server }, info
   await page.getByLabel("Repo adresi").fill("https://github.com/crccheck/docker-hello-world");
   await page.getByLabel("Port").fill("8000");
   await page.getByRole("button", { name: "Ekle" }).click();
-  await expect(page.getByText("docker-hello-world.localhost")).toBeVisible();
+  const menu = page.getByRole("navigation", { name: "Menü" });
+  const go = (name: string) => menu.getByRole("link", { name, exact: true }).click();
+  await expect(page.getByText("Henüz yayınlanmadı")).toBeVisible();
   await shot("new");
-  await page.getByRole("button", { name: "Domain ekle" }).click();
-  await page.getByLabel("Domain").fill("hello.localhost");
+  await go("Domain");
+  await expect(page.getByText("docker-hello-world.localhost")).toBeVisible();
+  await page.getByLabel("Domain (isteğe bağlı)").fill("hello.localhost");
   await page.getByRole("button", { name: "Kaydet" }).click();
-  await expect(page.getByText("Domain yok")).toBeHidden();
+  await expect(page.getByText("Kaydedildi")).toBeVisible();
+  await shot("domain");
+  await go("Ortam değişkenleri");
+  await page.getByRole("button", { name: "Değişken ekle" }).click();
+  await page.getByLabel("Ad", { exact: true }).fill("GREETING");
+  await page.getByLabel("Değer").fill("merhaba");
+  await page.getByRole("button", { name: "Ekle" }).click();
+  await expect(page.getByText("GREETING")).toBeVisible();
 
-  await page.getByRole("button", { name: "Yayınla" }).first().click();
+  await page.getByRole("button", { name: "Yayınla" }).click();
+  await expect(page).toHaveURL(/\/app\/deployments\?id=1$/);
   const log = page.getByRole("region", { name: /^Yayın \d/ });
   await expect(log).toContainText("==> Building", { timeout: 30_000 });
   await shot("building");
@@ -68,9 +79,12 @@ test("deploys a public repository from the panel", async ({ page, server }, info
   await expect(visitor.locator("body")).toContainText("Hello World");
 
   // A version that cannot be built leaves the site as it is.
-  await page.getByRole("button", { name: "Uygulama ayarları" }).click();
+  const container = docker("ps", "--filter", "label=surn.deployment=1", "--filter", "name=-1$", "--format", "{{.Names}} {{.Labels}}").map((line) => line.split(" ")[0]);
+  expect(container.some((name) => docker("exec", name, "printenv").includes("GREETING=merhaba"))).toBe(true);
+  await go("Git kaynağı");
   await page.getByLabel("Branch").fill("no-such-branch");
   await page.getByRole("button", { name: "Kaydet" }).click();
+  await expect(page.getByText("Kaydedildi")).toBeVisible();
   await page.getByRole("button", { name: "Yayınla" }).click();
   await expect(page.getByText("Repoda bu branch yok.")).toBeVisible({ timeout: 30_000 });
   await expect(open).toBeVisible();
@@ -80,14 +94,19 @@ test("deploys a public repository from the panel", async ({ page, server }, info
   await shot("failed");
   expect((await visitor.reload())!.status()).toBe(200);
 
-  await page.getByRole("tab", { name: "Loglar" }).click();
+  await go("Loglar");
   await expect(page.getByRole("region", { name: "Loglar" })).toContainText("httpd started");
   await shot("output");
   await page.setViewportSize({ width: 375, height: 800 });
-  await page.getByRole("tab", { name: "Yayınlar" }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
   await shot("mobile");
-  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(server.url);
+  await expect(page.getByText("Son yayınlar")).toBeVisible();
+  await expect(page.getByText("Hazır")).toBeVisible();
+  await expect(page.getByText("Blog / production")).toHaveCount(2);
+  await shot("overview");
+  await page.getByRole("link", { name: /Blog \/ production/ }).first().click();
   await page.evaluate(() => document.documentElement.classList.add("dark"));
   await shot("dark");
 
@@ -102,7 +121,7 @@ test("deploys a public repository from the panel", async ({ page, server }, info
   await shot("environment");
 
   await page.getByRole("link", { name: "docker-hello-world", exact: true }).click();
-  await page.getByRole("button", { name: "Uygulama ayarları" }).click();
+  await go("Tehlikeli bölge");
   await page.getByRole("button", { name: "Uygulamayı sil" }).click();
   await page.getByRole("button", { name: "Evet, sil" }).click();
   await expect(page.getByText("Burada henüz kaynak yok.")).toBeVisible({ timeout: 20_000 });

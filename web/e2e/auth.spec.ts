@@ -295,7 +295,8 @@ test("projects: create, add resources, switch environments, delete", async ({ pa
   await page.getByLabel("Port").fill("8080");
   await page.getByLabel("Domain").fill("https://Blog.Example.com/");
   await page.getByRole("button", { name: "Ekle" }).click();
-  await expect(title).toHaveText("web");
+  await expect(title).toHaveText("Yayınlar");
+  await expect(page.getByRole("button", { name: "Uygulama: web" })).toBeVisible();
   await expect(page.getByText("Henüz yayınlanmadı")).toBeVisible();
   await page.getByRole("link", { name: "production" }).click();
   await expect(page.getByRole("link", { name: "blog.example.com" })).toBeVisible();
@@ -303,7 +304,7 @@ test("projects: create, add resources, switch environments, delete", async ({ pa
     await page.getByRole("button", { name: "Yeni Kaynak" }).click();
     await page.getByLabel("Repo adresi").fill(`https://github.com/ada/${name}`);
     await page.getByRole("button", { name: "Ekle" }).click();
-    await expect(title).toHaveText(name);
+    await expect(page.getByRole("button", { name: `Uygulama: ${name}` })).toBeVisible();
     await page.getByRole("link", { name: "production" }).click();
     await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
   }
@@ -314,8 +315,31 @@ test("projects: create, add resources, switch environments, delete", async ({ pa
   await shot("environment");
 
   await page.getByRole("link", { name: "web", exact: true }).click();
-  await page.getByRole("button", { name: "Uygulama ayarları" }).click();
   await expect(page.getByLabel("Port")).toHaveValue("8080");
+  const appMenu = page.getByRole("navigation", { name: "Menü" });
+  for (const row of await appMenu.getByRole("link").all()) {
+    const name = (await row.textContent())!;
+    if (name === "Projeler") continue;
+    await row.click();
+    await expect(title).toHaveText(name);
+    await expect(appMenu.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
+  }
+  await page.goBack();
+  await page.getByRole("link", { name: "Ortam değişkenleri" }).click();
+  await page.getByRole("button", { name: ".env yapıştır" }).click();
+  await page.getByRole("textbox", { name: ".env" }).fill("DATABASE_URL=postgres://ada@db/web\nMODE=production");
+  await page.getByRole("button", { name: "Ekle" }).click();
+  await page.getByRole("button", { name: "DATABASE_URL: göster" }).click();
+  await expect(page.getByText("postgres://ada@db/web")).toBeVisible();
+  await shot("variables");
+  await page.getByRole("link", { name: "Genel", exact: true }).click();
+  await page.getByLabel("Açıklama").fill("Ana site");
+  await page.getByRole("button", { name: "Kaydet" }).first().click();
+  await expect(page.getByText("Kaydedildi")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Açıklama")).toHaveValue("Ana site");
+  await page.screenshot({ path: info.outputPath("general.png"), fullPage: true });
+  await page.getByRole("link", { name: "Tehlikeli bölge" }).click();
   await page.getByRole("button", { name: "Uygulamayı sil" }).click();
   await page.getByRole("button", { name: "Evet, sil" }).click();
   await expect(page.getByText("Blog içinde 2 kaynak")).toBeVisible();
@@ -377,7 +401,7 @@ for (const language of ["tr", "en", "de", "fr", "ko"]) test(`every page fits in 
   const menu = page.getByRole("navigation").first();
   for (const section of await menu.getByRole("button").all()) await section.click();
   const links = await menu.getByRole("link").evaluateAll((all) => all.map((a) => a.getAttribute("href")!));
-  const paths = [...links, "/news", "/docs", "/feedback", "/sponsor", `/project?env=${env}`, `/project?env=${env}&new=1`, "/app?id=1"];
+  const paths = [...links, "/news", "/docs", "/feedback", "/sponsor", `/project?env=${env}`, `/project?env=${env}&new=1`, "/app?id=1", "/app/domain?id=1", "/app/variables?id=1", "/app/source?id=1", "/app/deployments?id=1", "/app/logs?id=1", "/app/limits?id=1", "/app/danger?id=1"];
 
   await page.evaluate((code) => localStorage.setItem("language", code), language);
   for (const path of paths) {
@@ -386,7 +410,7 @@ for (const language of ["tr", "en", "de", "fr", "ko"]) test(`every page fits in 
     await expect(page.locator("main h1")).toBeVisible();
     if (path.startsWith("/settings") || path.startsWith("/project") || path.startsWith("/app")) await page.waitForLoadState("networkidle");
     await expect(page.locator("html")).toHaveAttribute("lang", language);
-    if (["/", "/projects", "/settings/language", "/settings/security", "/app?id=1", `/project?env=${env}&new=1`].includes(path)) {
+    if (["/", "/projects", "/settings/language", "/settings/security", "/app?id=1", "/app/variables?id=1", `/project?env=${env}&new=1`].includes(path)) {
       await page.screenshot({ path: info.outputPath(`${language}${path.replace(/\W+/g, "-")}.png`), animations: "disabled" });
     }
     for (const width of [1280, 375]) {
@@ -398,7 +422,7 @@ for (const language of ["tr", "en", "de", "fr", "ko"]) test(`every page fits in 
           .filter((el) => el.offsetWidth > 1 && el.scrollWidth > el.offsetWidth + 1 && !el.querySelector(".truncate, .sr-only"))
           .map((el) => el.textContent),
         // "menu.docs" or "{count}" instead of a text
-        raw: document.body.innerText.match(/\b(menu|soon|action|error|twoFactor|projects?|environment|resource|docs|news|app|status|deployment)\.[a-z]\w*|\{\w+\}/g),
+        raw: document.body.innerText.match(/\b(menu|soon|action|error|twoFactor|projects?|environment|resource|docs|news|app|status|deployment|section|sectionSoon|general|domain|variables|danger|overview)\.[a-z]\w*|\{\w+\}/g),
       }));
       expect.soft(found, `${language} ${path} at ${width}`).toEqual({ page: 0, cut: [], raw: null });
     }

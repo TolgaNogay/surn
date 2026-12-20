@@ -20,7 +20,7 @@ export type Project = {
   resources: number;
 };
 /** An empty branch means the default one of the repository. */
-export type AppInput = { name: string; repo: string; branch: string; domain: string; port: number };
+export type AppInput = { name: string; description: string; repo: string; branch: string; domain: string; port: number };
 export type DeploymentStatus = "queued" | "building" | "starting" | "live" | "failed" | "cancelled" | "superseded";
 export type App = AppInput & {
   id: number;
@@ -31,6 +31,8 @@ export type App = AppInput & {
   latest: DeploymentStatus | "";
   /** Where visitors find it, or empty without a domain. */
   url: string;
+  /** The name under which the other apps of the project reach it. */
+  internal: string;
 };
 export type Deployment = {
   id: number;
@@ -46,7 +48,11 @@ export type Deployment = {
   finishedAt: number;
 };
 
-export const appPath = (id: number) => `/app?id=${id}`;
+/** Also says where the app belongs. */
+export type RecentDeployment = Deployment & { app: string; project: string; environment: string };
+
+/** A page of an app, see lib/app-menu.ts. */
+export const appPath = (id: number, slug = "") => `/app${slug && `/${slug}`}?id=${id}`;
 export const environmentPath = (id: number) => `/project?env=${id}`;
 
 export class ApiError extends Error {
@@ -124,6 +130,15 @@ export const api = {
   /** Also returns the log from a position on, and where the next part starts. */
   deployment: (id: number, from: number) =>
     request<{ deployment: Deployment; log: string; next: number }>("GET", `/api/deployments/${id}?from=${from}`),
+  recentDeployments: () => request<RecentDeployment[]>("GET", "/api/deployments"),
+  server: () => request<{ docker: boolean }>("GET", "/api/server"),
+  /** Only the names. */
+  variables: (appId: number) => request<string[]>("GET", `/api/apps/${appId}/variables`),
+  variable: (appId: number, name: string) => request<{ value: string }>("GET", `/api/apps/${appId}/variables/${name}`),
+  /** Adds them, or replaces their values. */
+  setVariables: (appId: number, variables: { name: string; value: string }[]) =>
+    request<void>("PUT", `/api/apps/${appId}/variables`, { variables }),
+  deleteVariable: (appId: number, name: string) => request<void>("DELETE", `/api/apps/${appId}/variables/${name}`),
   cancelDeployment: (id: number) => request<void>("POST", `/api/deployments/${id}/cancel`),
 };
 

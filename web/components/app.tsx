@@ -1,44 +1,56 @@
 "use client";
 
-import { Tabs } from "@base-ui/react/tabs";
-import { DIconExternalLink, DIconGlobe, DIconPlay, DIconRocket, DIconSettings, DIconSquareStop } from "@dokedu/icons/react";
+import { DIconExternalLink, DIconPlay, DIconRocket, DIconSquareStop } from "@dokedu/icons/react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useState, useSyncExternalStore } from "react";
-import { AppDialog } from "@/components/app-dialog";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { createContext, use, useCallback, useState, type ReactNode } from "react";
 import { FormError } from "@/components/auth-shell";
 import { Breadcrumb } from "@/components/breadcrumb";
-import { Deployments } from "@/components/deployments";
-import { EmptyPage } from "@/components/empty-page";
 import { LoadError } from "@/components/load-error";
-import { LogView } from "@/components/log-view";
 import { PageHeader } from "@/components/page-header";
-import { RichText } from "@/components/rich-text";
-import { StatusBadge } from "@/components/status-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { api, environmentPath, toApiError, type ApiError, type App } from "@/lib/api";
+import { api, appPath, toApiError, type ApiError, type App, type Deployment } from "@/lib/api";
+import { appSections, appSlug } from "@/lib/app-menu";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
-import { appStatus, isBusy } from "@/lib/status";
+import { isBusy } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
-/** One app, chosen by ?id= because a static export has no pages for ids. */
-export function AppPage() {
+type OpenApp = {
+  app: App;
+  deployments: Deployment[];
+  reload: () => Promise<void>;
+  /** Does something with the app, shows what went wrong above the page, and reloads. */
+  run: (action: () => Promise<unknown>) => Promise<void>;
+  busy: boolean;
+};
+
+const AppContext = createContext<OpenApp | null>(null);
+
+/** The app that the page is about. Only below AppFrame. */
+export const useApp = () => use(AppContext)!;
+
+/** What all pages of an app share. It is chosen by ?id= because a static export has no pages for ids. */
+export function AppFrame({ children }: { children: ReactNode }) {
   const id = Number(useSearchParams().get("id"));
-  return <AppView key={id} id={id} />;
+  return (
+    <Frame key={id} id={id}>
+      {children}
+    </Frame>
+  );
 }
 
-function AppView({ id }: { id: number }) {
+function Frame({ id, children }: { id: number; children: ReactNode }) {
   const t = useText();
   const router = useRouter();
+  const slug = appSlug(usePathname()) ?? "";
   const { data, error, reload } = useLoaded(
     useCallback(async () => {
       const [projects, app, deployments] = await Promise.all([api.projects(), api.app(id), api.deployments(id)]);
-      return { projects, app, deployments };
+      return { projects, app, deployments, siblings: await api.apps(app.environmentId) };
     }, [id]),
     ({ app }) => (isBusy(app.latest) ? 1500 : 0),
   );
-  const [settings, setSettings] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
 
@@ -55,7 +67,7 @@ function AppView({ id }: { id: number }) {
   const project = data?.projects.find((p) => p.environments.some((e) => e.id === data.app.environmentId));
   const environment = project?.environments.find((e) => e.id === data?.app.environmentId);
   if (!data || !project || !environment) return null;
-  const { app, deployments } = data;
+  const { app } = data;
 
   async function run(action: () => Promise<unknown>) {
     setFailure(null);
@@ -65,126 +77,55 @@ function AppView({ id }: { id: number }) {
     } catch (e) {
       setFailure(toApiError(e));
     }
+    await reload();
     setBusy(false);
-    reload();
+  }
+  async function deploy() {
+    await api.deploy(id);
+    if (slug !== "deployments") router.push(appPath(id, "deployments"));
   }
 
-  const deploy = (
-    <Button size="lg" className="px-3" disabled={busy} onClick={() => void run(() => api.deploy(id))}>
-      <DIconRocket />
-      {t("app.deploy")}
-    </Button>
-  );
   return (
-    <>
-      <Breadcrumb projects={data.projects} project={project} environment={environment} page={app.name} />
-      <PageHeader
-        title={app.name}
-        beside={
-          <Button variant="ghost" size="icon" aria-label={t("resource.settings")} title={t("resource.settings")} onClick={() => setSettings(true)}>
-            <DIconSettings />
-          </Button>
-        }
-        below={
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <StatusBadge {...appStatus(app)} />
-            <a href={app.repo} target="_blank" rel="noreferrer" className="break-all hover:text-foreground hover:underline">
-              {app.repo.replace("https://", "")}
-            </a>
-            {app.branch && <span>{app.branch}</span>}
-          </span>
-        }
+    <AppContext value={{ app, deployments: data.deployments, reload, run, busy }}>
+      <Breadcrumb
+        projects={data.projects}
+        project={project}
+        environment={environment}
+        app={app}
+        apps={data.siblings}
+        slug={slug}
         actions={
-          <div className="flex flex-wrap gap-2">
+          <>
             {app.live === "running" && app.url && (
-              <a href={app.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "px-3")}>
+              <a href={app.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: "outline" }))}>
                 <DIconExternalLink />
                 {t("app.open")}
               </a>
             )}
             {app.live === "running" && (
-              <Button variant="outline" size="lg" className="px-3" disabled={busy} onClick={() => void run(() => api.stopApp(id))}>
+              <Button variant="outline" disabled={busy} onClick={() => void run(() => api.stopApp(id))}>
                 <DIconSquareStop />
                 {t("app.stop")}
               </Button>
             )}
             {app.live === "stopped" && (
-              <Button variant="outline" size="lg" className="px-3" disabled={busy} onClick={() => void run(() => api.startApp(id))}>
+              <Button variant="outline" disabled={busy} onClick={() => void run(() => api.startApp(id))}>
                 <DIconPlay />
                 {t("app.start")}
               </Button>
             )}
-            {deploy}
-          </div>
+            <Button disabled={busy} onClick={() => void run(deploy)}>
+              <DIconRocket />
+              {t("app.deploy")}
+            </Button>
+          </>
         }
       />
-      <div className="flex flex-1 flex-col gap-4">
+      <PageHeader title={t(appSections.find((section) => section.slug === slug)!.title)} />
+      <div className="flex w-full max-w-5xl flex-1 flex-col gap-6">
         <FormError problem={failure} />
-        {!app.domain && <NoDomain app={app} onAdd={() => setSettings(true)} />}
-        {deployments.length === 0 ? (
-          <EmptyPage icon={DIconRocket} title={t("app.emptyTitle")} text={t("app.emptyText")} action={deploy} />
-        ) : (
-          <Tabs.Root defaultValue="deployments" className="space-y-4">
-            <Tabs.List className="flex gap-1 border-b text-sm">
-              {([["deployments", "app.deployments"], ["output", "app.output"]] as const).map(([value, title]) => (
-                <Tabs.Tab
-                  key={value}
-                  value={value}
-                  className="-mb-px border-b-2 border-transparent px-3 py-2 font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-active:border-primary data-active:text-foreground"
-                >
-                  {t(title)}
-                </Tabs.Tab>
-              ))}
-            </Tabs.List>
-            <Tabs.Panel value="deployments">
-              <Deployments deployments={deployments} onCancel={(d) => void run(() => api.cancelDeployment(d.id))} />
-            </Tabs.Panel>
-            <Tabs.Panel value="output">
-              <Output id={id} />
-            </Tabs.Panel>
-          </Tabs.Root>
-        )}
+        {children}
       </div>
-      {settings && (
-        <AppDialog
-          environmentId={environment.id}
-          app={app}
-          onClose={() => setSettings(false)}
-          onSaved={() => {
-            setSettings(false);
-            reload();
-          }}
-          onDeleted={() => router.replace(environmentPath(environment.id))}
-        />
-      )}
-    </>
+    </AppContext>
   );
-}
-
-const never = () => () => {};
-
-function NoDomain({ app, onAdd }: { app: App; onAdd: () => void }) {
-  const t = useText();
-  const local = useSyncExternalStore(never, () => window.location.hostname === "localhost", () => false);
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/40 px-4 py-3 text-sm">
-      <p className="flex items-start gap-2.5 text-muted-foreground">
-        <DIconGlobe className="mt-0.5 size-4 shrink-0" />
-        <span>
-          {t("app.noDomain")} {local && <RichText text={t("app.localDomain", { name: app.name })} />}
-        </span>
-      </p>
-      <Button variant="secondary" onClick={onAdd}>
-        {t("app.addDomain")}
-      </Button>
-    </div>
-  );
-}
-
-/** What the running version prints. */
-function Output({ id }: { id: number }) {
-  const t = useText();
-  const { data, error, reload } = useLoaded(useCallback(() => api.appLog(id), [id]), () => 3000);
-  if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  return data ? <LogView label={t("app.output")} text={data.log} empty={t("app.noOutput")} /> : null;
 }
