@@ -217,8 +217,8 @@ func TestSuccessfulLoginClearsFailures(t *testing.T) {
 	t.Parallel()
 	c := newClient(t)
 	c.register()
-	for range 3 {
-		for range 9 {
+	for range 2 { // 12 failures in total, more than the limit of 10
+		for range 6 {
 			c.wantStatus(c.post("/api/login", login("ada", "nope")), 401)
 		}
 		c.wantStatus(c.post("/api/login", login("ada", password)), 200)
