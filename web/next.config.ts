@@ -1,8 +1,10 @@
 import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
+import { version } from "./package.json";
 
 export default function config(phase: string): NextConfig {
   const shared: NextConfig = {
+    env: { NEXT_PUBLIC_VERSION: version },
     // Without this all 2,000+ icons would end up in the page.
     experimental: { optimizePackageImports: ["@dokedu/icons/react"] },
     turbopack: {

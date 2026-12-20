@@ -49,7 +49,13 @@ async function register(page: Page, link: string) {
   await page.getByLabel("Şifre", { exact: true }).fill(password);
   await page.getByLabel("Şifre tekrar", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Hesabı oluştur" }).click();
-  await expect(page.getByRole("heading", { name: "Projeler" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Genel bakış" })).toBeVisible();
+}
+
+async function logout(page: Page) {
+  const menu = page.getByRole("button", { name: "Menüyü aç" });
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole("button", { name: "Çıkış yap" }).click();
 }
 
 test("first user registers, the panel opens, registration closes", async ({ page, server }) => {
@@ -68,7 +74,7 @@ test("first user registers, the panel opens, registration closes", async ({ page
   expect(new URL(page.url()).pathname).toBe("/");
   await expect(page.getByText("ada", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Çıkış yap" }).click();
+  await logout(page);
   await expect(page).toHaveURL(`${server.url}/login`);
   await page.goto(server.link);
   await expect(page).toHaveURL(`${server.url}/login`);
@@ -79,7 +85,7 @@ test("first user registers, the panel opens, registration closes", async ({ page
   await expect(page.getByText("Kullanıcı adı veya şifre yanlış.")).toBeVisible();
   await page.getByLabel("Şifre", { exact: true }).fill(password);
   await page.getByLabel("Şifre", { exact: true }).press("Enter");
-  await expect(page.getByRole("heading", { name: "Projeler" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Genel bakış" })).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -103,8 +109,8 @@ test("two-factor login: turn on, sign in with the app and a recovery code, turn 
   });
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true });
   await register(page, server.link);
-  await page.getByRole("link", { name: "Güvenlik" }).click();
-  await expect(page).toHaveURL(`${server.url}/security`);
+  await page.getByRole("link", { name: "Güvenliğe git" }).click();
+  await expect(page).toHaveURL(`${server.url}/settings/security`);
   await page.getByRole("button", { name: "Aç", exact: true }).click();
   const secret = (await page.getByText(/^([A-Z2-7]{4} ){7}[A-Z2-7]{4}$/).textContent())!.replaceAll(" ", "");
 
@@ -148,7 +154,7 @@ test("two-factor login: turn on, sign in with the app and a recovery code, turn 
   await shot("2fa-on");
 
   async function passwordStep() {
-    await page.getByRole("button", { name: "Çıkış yap" }).click();
+    await logout(page);
     await page.getByLabel("Kullanıcı adı veya e-posta").fill("ada");
     await page.getByLabel("Şifre", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Giriş yap" }).click();
@@ -161,7 +167,7 @@ test("two-factor login: turn on, sign in with the app and a recovery code, turn 
   await shot("2fa-login");
   await page.getByLabel("6 haneli kod").fill(totp(secret, 1));
   await page.getByRole("button", { name: "Doğrula" }).click();
-  await expect(page.getByRole("heading", { name: "Projeler" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Genel bakış" })).toBeVisible();
 
   await passwordStep();
   await page.getByRole("button", { name: "Yedek kod kullan" }).click();
@@ -169,9 +175,9 @@ test("two-factor login: turn on, sign in with the app and a recovery code, turn 
   await page.setViewportSize({ width: 375, height: 667 });
   await shot("2fa-login-recovery-mobile");
   await page.getByRole("button", { name: "Doğrula" }).click();
-  await expect(page.getByRole("heading", { name: "Projeler" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Genel bakış" })).toBeVisible();
 
-  await page.getByRole("link", { name: "Güvenlik" }).click();
+  await page.goto(`${server.url}/settings/security`);
   await expect(page.getByText("9 yedek kodun kaldı.")).toBeVisible();
   await page.getByRole("button", { name: "Kapat" }).click();
   await page.getByLabel("6 haneli kod veya yedek kod").fill(codes[1]);
@@ -180,6 +186,52 @@ test("two-factor login: turn on, sign in with the app and a recovery code, turn 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
   await page.getByRole("button", { name: "Doğrulamayı kapat" }).click();
   await expect(page.getByText("Şu an kapalı.")).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test("every menu page opens, by click, by address and by search", async ({ page, server }, info) => {
+  const problems: string[] = [];
+  page.on("pageerror", (e) => problems.push(String(e)));
+  page.on("console", (m) => {
+    if (m.type() === "error" || /Content.Security.Policy/i.test(m.text())) problems.push(m.text());
+  });
+  page.on("response", (r) => {
+    if (r.status() >= 400) problems.push(`${r.status()} ${r.url()}`);
+  });
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+  await register(page, server.link);
+  problems.length = 0; // before signing in, /api/me answers 401
+
+  const menu = page.getByRole("navigation", { name: "Menü" });
+  for (const section of await menu.getByRole("button").all()) await section.click();
+  const links = await menu.getByRole("link").evaluateAll((all) => all.map((a) => [a.getAttribute("href")!, a.textContent!]));
+  expect(links).toHaveLength(20);
+  for (const [href, title] of links) {
+    await menu.locator(`a[href="${href}"]`).click();
+    await expect(page).toHaveURL(server.url + href);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    // Moving between pages must not fold what was opened by hand.
+    await expect(menu.getByRole("link")).toHaveCount(20);
+  }
+  await page.goto(`${server.url}/monitoring/logs`);
+  await expect(page.getByText("Bu bölüm henüz hazır değil.")).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Loglar" })).toHaveAttribute("aria-current", "page");
+  await shot("menu");
+
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("combobox").fill("guv");
+  await shot("menu-search");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`${server.url}/settings/security`);
+
+  await page.setViewportSize({ width: 375, height: 667 });
+  await expect(menu).toBeHidden();
+  await page.getByRole("button", { name: "Menüyü aç" }).click();
+  await shot("menu-mobile");
+  await menu.getByRole("link", { name: "Projeler" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Projeler");
+  await expect(menu).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
   expect(problems).toEqual([]);
 });
 
@@ -199,7 +251,7 @@ test("register form works at 375px width", async ({ page, server }) => {
 
 test("login is split in half with the form on the left", async ({ page, server }) => {
   await register(page, server.link);
-  await page.getByRole("button", { name: "Çıkış yap" }).click();
+  await logout(page);
   const button = page.getByRole("button", { name: "Giriş yap" });
   await expect(button).toBeVisible();
   for (const width of [1280, 800]) {
@@ -250,7 +302,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await shot("home");
     await page.setViewportSize({ width: 375, height: 667 });
     await shot("home-mobile");
-    await page.getByRole("button", { name: "Çıkış yap" }).click();
+    await logout(page);
     await expect(page.getByRole("heading", { name: "Giriş yap" })).toBeVisible();
     await shot("login-mobile");
     await page.setViewportSize({ width: 1280, height: 800 });
