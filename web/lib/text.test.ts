@@ -55,7 +55,7 @@ it("has no text that nothing uses", () => {
   );
   const source = files.map((f) => readFileSync(f, "utf8")).join("\n");
   const unused = (Object.keys(en) as Key[]).filter(
-    (key) => !/^(error|news)\./.test(key) && !/^password\.(length|upper|lower|digit|special)$/.test(key) && !source.includes(`"${key}"`),
+    (key) => !/^(error|news|status)\./.test(key) && !/^password\.(length|upper|lower|digit|special)$/.test(key) && !source.includes(`"${key}"`),
   );
   expect(unused).toEqual([]);
 });

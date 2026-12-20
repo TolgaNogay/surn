@@ -1,0 +1,138 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"time"
+
+	"surn/internal/store"
+)
+
+// appView is an app as the panel shows it.
+type appView struct {
+	store.App
+	Live   string       `json:"live"`   // none, running, stopped, or unknown without Docker
+	Latest store.Status `json:"latest"` // of the newest deployment, or empty
+	URL    string       `json:"url"`    // where visitors find it, or empty
+}
+
+func (s *server) viewApps(ctx context.Context, apps []store.App) []appView {
+	views := make([]appView, len(apps))
+	var running map[int64]bool
+	var err error
+	for i, a := range apps {
+		views[i] = appView{App: a, Live: "none", Latest: a.Latest, URL: s.deploys.URL(a.Domain)}
+		if a.Live == 0 {
+			continue
+		}
+		if running == nil && err == nil { // Docker is asked once, and only if it matters
+			running, err = s.deploys.Running(ctx)
+		}
+		switch {
+		case err != nil:
+			views[i].Live = "unknown"
+		case running[a.Live]:
+			views[i].Live = "running"
+		default:
+			views[i].Live = "stopped"
+		}
+	}
+	return views
+}
+
+func (s *server) apps(w http.ResponseWriter, r *http.Request) {
+	list, err := s.store.Apps(r.Context(), pathID(r))
+	s.reply(w, r, http.StatusOK, s.viewApps(r.Context(), list), err)
+}
+
+func (s *server) app(w http.ResponseWriter, r *http.Request) {
+	a, err := s.store.App(r.Context(), pathID(r))
+	if err != nil {
+		s.reply(w, r, 0, nil, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.viewApps(r.Context(), []store.App{a})[0])
+}
+
+// finishing lets a change to Docker end even when the browser does not wait for it.
+func finishing(r *http.Request) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(r.Context()), time.Minute)
+}
+
+func (s *server) updateApp(w http.ResponseWriter, r *http.Request) {
+	in, ok := s.readApp(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := finishing(r)
+	defer cancel()
+	before, err := s.store.App(ctx, pathID(r))
+	if err == nil {
+		err = s.store.UpdateApp(ctx, pathID(r), in)
+	}
+	if err == nil && before.Live != 0 && before.Domain != in.Domain {
+		err = s.deploys.Sync(ctx)
+	}
+	s.done(w, r, err)
+}
+
+func (s *server) deleteApp(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := finishing(r)
+	defer cancel()
+	s.done(w, r, s.deploys.RemoveApp(ctx, pathID(r)))
+}
+
+func (s *server) stopApp(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := finishing(r)
+	defer cancel()
+	s.done(w, r, s.deploys.Stop(ctx, pathID(r)))
+}
+
+func (s *server) startApp(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := finishing(r)
+	defer cancel()
+	s.done(w, r, s.deploys.Resume(ctx, pathID(r)))
+}
+
+func (s *server) appLog(w http.ResponseWriter, r *http.Request) {
+	text, err := s.deploys.AppLog(r.Context(), pathID(r))
+	s.reply(w, r, http.StatusOK, map[string]string{"log": text}, err)
+}
+
+func (s *server) deployments(w http.ResponseWriter, r *http.Request) {
+	if _, err := s.store.App(r.Context(), pathID(r)); err != nil {
+		s.reply(w, r, 0, nil, err)
+		return
+	}
+	list, err := s.store.Deployments(r.Context(), pathID(r))
+	s.reply(w, r, http.StatusOK, list, err)
+}
+
+func (s *server) deploy(w http.ResponseWriter, r *http.Request) {
+	d, err := s.deploys.Deploy(r.Context(), pathID(r))
+	s.reply(w, r, http.StatusCreated, d, err)
+}
+
+type deploymentView struct {
+	Deployment store.Deployment `json:"deployment"`
+	Log        string           `json:"log"`  // the part that starts at ?from=
+	Next       int64            `json:"next"` // where the next part starts
+}
+
+// deployment reads the state before the log. So once it is finished and the log part
+// is empty, the panel has everything.
+func (s *server) deployment(w http.ResponseWriter, r *http.Request) {
+	d, err := s.store.Deployment(r.Context(), pathID(r))
+	if err != nil {
+		s.reply(w, r, 0, nil, err)
+		return
+	}
+	from, _ := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
+	text, next, err := s.deploys.Log(d.ID, from)
+	s.reply(w, r, http.StatusOK, deploymentView{d, text, next}, err)
+}
+
+func (s *server) cancelDeployment(w http.ResponseWriter, r *http.Request) {
+	s.done(w, r, s.deploys.Cancel(r.Context(), pathID(r)))
+}

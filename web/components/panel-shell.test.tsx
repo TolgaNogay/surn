@@ -79,9 +79,9 @@ it("opens the account menu, with the number of unread news", async () => {
   expect(within(menu).getByText("ada@example.com")).toBeInTheDocument();
   const items = within(menu).getAllByRole("menuitem");
   expect(items.map((item) => item.getAttribute("href"))).toEqual([
-    "/settings/profile", "/settings/appearance", "/news", "/docs", "/feedback", "/sponsor", null,
+    "/settings/profile", "/settings/appearance", "/settings/language", "/news", "/docs", "/feedback", "/sponsor", null,
   ]);
-  expect(items[2]).toHaveTextContent(`Yenilikler${news.length > 9 ? "9+" : news.length}`);
+  expect(items[3]).toHaveTextContent(`Yenilikler${news.length > 9 ? "9+" : news.length}`);
   await userEvent.click(within(menu).getByRole("menuitem", { name: "Çıkış yap" }));
   await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/login"));
 });

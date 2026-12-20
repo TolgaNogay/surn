@@ -24,6 +24,7 @@ Terminalde çıkan linki aç ve admin hesabını oluştur. İlk kayıttan sonra 
 | `SURN_ADDR` | `127.0.0.1:8000`, yalnızca bu bilgisayardan erişilir |
 | `SURN_URL` | Linklerde gösterilecek panel adresi, boşsa dinlenen adresten üretilir |
 | `SURN_DATA_DIR` | Linux'ta `/var/lib/surn`, macOS'ta `~/.surn` |
+| `SURN_HTTP_PORT`, `SURN_HTTPS_PORT` | Yayınlanan sitelerin portları, `80` ve `443` |
 
 Panel şimdilik HTTP ile çalışır, internete açma. HTTPS, domain desteğiyle birlikte gelecek.
 
@@ -32,7 +33,7 @@ Panel şimdilik HTTP ile çalışır, internete açma. HTTPS, domain desteğiyle
 - `make dev`: panel `http://localhost:3000` adresinde açılır, kod değiştikçe kendini yeniler. `./surn serve` ile aynı hesabı kullanır. Durdurmak için Ctrl-C.
 - `make test`: Go ve panel testleri.
 - `make security`: paketlerde ve Go sürümünde bilinen güvenlik açığı var mı bakar.
-- `make e2e`: derlenmiş programı gerçek Chrome ile dener. Ekran görüntüleri `web/test-results/` klasörüne yazılır.
+- `make e2e`: derlenmiş programı gerçek Chrome ve Docker ile dener, kendi container'larını sonra siler. Ekran görüntüleri `web/test-results/` klasörüne yazılır.
 
 Tasarım ve planlar `docs/superpowers/` altında.
 

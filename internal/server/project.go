@@ -2,9 +2,11 @@ package server
 
 import (
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 
+	"surn/internal/deployer"
 	"surn/internal/problem"
 	"surn/internal/project"
 	"surn/internal/store"
@@ -23,6 +25,14 @@ func (s *server) projectRoutes(mux *http.ServeMux) {
 		"POST /api/environments/{id}/apps":     s.createApp,
 		"PUT /api/apps/{id}":                   s.updateApp,
 		"DELETE /api/apps/{id}":                s.deleteApp,
+		"GET /api/apps/{id}":                   s.app,
+		"GET /api/apps/{id}/logs":              s.appLog,
+		"POST /api/apps/{id}/stop":             s.stopApp,
+		"POST /api/apps/{id}/start":            s.startApp,
+		"GET /api/apps/{id}/deployments":       s.deployments,
+		"POST /api/apps/{id}/deployments":      s.deploy,
+		"GET /api/deployments/{id}":            s.deployment,
+		"POST /api/deployments/{id}/cancel":    s.cancelDeployment,
 	} {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if _, ok := s.session(w, r); ok {
@@ -103,11 +113,6 @@ func (s *server) deleteEnvironment(w http.ResponseWriter, r *http.Request) {
 	s.done(w, r, s.store.DeleteEnvironment(r.Context(), pathID(r)))
 }
 
-func (s *server) apps(w http.ResponseWriter, r *http.Request) {
-	list, err := s.store.Apps(r.Context(), pathID(r))
-	s.reply(w, r, http.StatusOK, list, err)
-}
-
 func (s *server) readApp(w http.ResponseWriter, r *http.Request) (a project.App, ok bool) {
 	if !s.readJSON(w, r, &a) {
 		return a, false
@@ -123,18 +128,8 @@ func (s *server) readApp(w http.ResponseWriter, r *http.Request) (a project.App,
 func (s *server) createApp(w http.ResponseWriter, r *http.Request) {
 	if in, ok := s.readApp(w, r); ok {
 		a, err := s.store.CreateApp(r.Context(), pathID(r), in)
-		s.reply(w, r, http.StatusCreated, a, err)
+		s.reply(w, r, http.StatusCreated, s.viewApps(r.Context(), []store.App{a})[0], err)
 	}
-}
-
-func (s *server) updateApp(w http.ResponseWriter, r *http.Request) {
-	if in, ok := s.readApp(w, r); ok {
-		s.done(w, r, s.store.UpdateApp(r.Context(), pathID(r), in))
-	}
-}
-
-func (s *server) deleteApp(w http.ResponseWriter, r *http.Request) {
-	s.done(w, r, s.store.DeleteApp(r.Context(), pathID(r)))
 }
 
 // pathID returns 0 for anything that is not a number, which no row has.
@@ -168,6 +163,15 @@ func (s *server) reply(w http.ResponseWriter, r *http.Request, status int, v any
 	case errors.Is(err, store.ErrLastEnvironment):
 		writeError(w, http.StatusConflict, problem.LastEnvironment)
 	default:
-		internalError(w, r, err)
+		code, known := deployer.ProblemOf(err)
+		switch {
+		case !known:
+			internalError(w, r, err)
+		case code == problem.NotDeployed || code == problem.DeploymentNotActive:
+			writeError(w, http.StatusConflict, code)
+		default:
+			log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+			writeError(w, http.StatusServiceUnavailable, code)
+		}
 	}
 }

@@ -4,6 +4,7 @@ import { RichText } from "@/components/rich-text";
 import { useText } from "@/lib/language";
 
 const topics = [
+  ["docs.deploy.title", "docs.deploy.text"],
   ["docs.password.title", "docs.password.text"],
   ["docs.phone.title", "docs.phone.text"],
   ["docs.data.title", "docs.data.text"],

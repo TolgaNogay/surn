@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"surn/internal/auth"
+	"surn/internal/deployer"
 	"surn/internal/problem"
 	"surn/internal/store"
 )
@@ -20,6 +21,7 @@ const maxBody = 64 << 10
 
 type server struct {
 	store   *store.Store
+	deploys *deployer.Deployer
 	dataDir string
 	logins  *auth.Limiter // wrong passwords per address
 	codes   *auth.Limiter // wrong second-step codes, see codeKey
@@ -28,13 +30,14 @@ type server struct {
 	bodyTimeout time.Duration
 }
 
-func New(st *store.Store, dataDir string, panel fs.FS) http.Handler {
-	return newServer(st, dataDir, 10*time.Second).handler(panel)
+func New(st *store.Store, deploys *deployer.Deployer, dataDir string, panel fs.FS) http.Handler {
+	return newServer(st, deploys, dataDir, 10*time.Second).handler(panel)
 }
 
-func newServer(st *store.Store, dataDir string, bodyTimeout time.Duration) *server {
+func newServer(st *store.Store, deploys *deployer.Deployer, dataDir string, bodyTimeout time.Duration) *server {
 	return &server{
 		store:   st,
+		deploys: deploys,
 		dataDir: dataDir,
 		logins:  auth.NewLimiter(10, 15*time.Minute, time.Now),
 		codes:   auth.NewLimiter(10, 15*time.Minute, time.Now),

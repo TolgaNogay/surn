@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"surn/internal/auth"
+	"surn/internal/deployer"
+	"surn/internal/deployer/deploytest"
 	"surn/internal/store"
 )
 
@@ -33,6 +35,9 @@ type client struct {
 	dir  string
 	st   *store.Store
 	code string
+
+	docker  *deploytest.Docker // a stand-in
+	deploys *deployer.Deployer
 }
 
 func newClient(t *testing.T) *client {
@@ -48,8 +53,14 @@ func newClient(t *testing.T) *client {
 		t.Fatal(err)
 	}
 	jar, _ := cookiejar.New(nil)
-	c := &client{t: t, http: &http.Client{Jar: jar}, dir: dir, st: st, code: code}
-	c.serve(newServer(st, dir, 10*time.Second))
+	c := &client{t: t, http: &http.Client{Jar: jar}, dir: dir, st: st, code: code, docker: &deploytest.Docker{}}
+	timing := deployer.Timing{BuildLimit: time.Minute, Health: time.Second, Interval: time.Millisecond, Drain: time.Millisecond}
+	c.deploys = deployer.New(st, c.docker, c.docker, dir, timing)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { c.deploys.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	c.serve(newServer(st, c.deploys, dir, 10*time.Second))
 	return c
 }
 
@@ -304,7 +315,7 @@ func TestRequiresJSON(t *testing.T) {
 func TestSlowBodyIsCutOff(t *testing.T) {
 	t.Parallel()
 	c := newClient(t)
-	srv := httptest.NewServer(newServer(c.st, c.dir, 100*time.Millisecond).handler(fstest.MapFS{}))
+	srv := httptest.NewServer(newServer(c.st, c.deploys, c.dir, 100*time.Millisecond).handler(fstest.MapFS{}))
 	defer srv.Close()
 	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
 	if err != nil {

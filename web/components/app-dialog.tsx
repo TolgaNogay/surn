@@ -15,10 +15,16 @@ const suggestName = (repo: string) =>
     .slice(0, 40)
     .replace(/^-|-$/g, "");
 
-type Props = { environmentId: number; app?: App; onClose: () => void; onSaved: () => void };
+type Props = {
+  environmentId: number;
+  app?: App;
+  onClose: () => void;
+  onSaved: (id: number) => void;
+  onDeleted?: () => void;
+};
 
 /** Adds an app to an environment, or changes the given one. */
-export function AppDialog({ environmentId, app, onClose, onSaved }: Props) {
+export function AppDialog({ environmentId, app, onClose, onSaved, onDeleted }: Props) {
   const t = useText();
   const [repo, setRepo] = useState(app?.repo ?? "");
   const [typedName, setTypedName] = useState(app?.name);
@@ -30,16 +36,17 @@ export function AppDialog({ environmentId, app, onClose, onSaved }: Props) {
   async function submit() {
     // The server explains what is wrong with a port that is not a number.
     const input = { name, repo, branch, domain, port: /^\d{1,9}$/.test(port.trim()) ? Number(port) : -1 };
-    if (app) await api.updateApp(app.id, input);
-    else await api.createApp(environmentId, input);
-    onSaved();
+    if (app) {
+      await api.updateApp(app.id, input);
+      onSaved(app.id);
+    } else onSaved((await api.createApp(environmentId, input)).id);
   }
 
   const plain = { autoComplete: "off", autoCapitalize: "none", spellCheck: false };
   return (
     <FormDialog
       icon={DIconFolderGit}
-      text={app ? app.name : t("resource.newText")}
+      text={t(app ? "app.settingsText" : "resource.newText")}
       title={t(app ? "resource.settings" : "resource.new")}
       submitLabel={t(app ? "action.save" : "action.add")}
       onSubmit={submit}
@@ -49,7 +56,7 @@ export function AppDialog({ environmentId, app, onClose, onSaved }: Props) {
           label: t("resource.delete"),
           run: async () => {
             await api.deleteApp(app.id);
-            onSaved();
+            onDeleted?.();
           },
         }
       }

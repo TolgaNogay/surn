@@ -320,3 +320,30 @@ func TestDisableTwoFactor(t *testing.T) {
 		t.Errorf("login after disable = %d, want 200", status)
 	}
 }
+
+func TestOnlyOnePanelPerDataDirectory(t *testing.T) {
+	before := lockWait
+	lockWait = 50 * time.Millisecond
+	t.Cleanup(func() { lockWait = before })
+	dir := t.TempDir()
+	_, _, stop := serve(t, dir)
+	var o output
+	if code := Run(context.Background(), []string{"serve"}, envFor(dir, "127.0.0.1:0"), strings.NewReader(""), &o, &o); code != 1 || !strings.Contains(o.String(), "another panel already runs") {
+		t.Errorf("second panel = %d %s", code, o.String())
+	}
+	stop()
+	_, _, stop = serve(t, dir)
+	stop()
+}
+
+func TestServeRejectsWrongPorts(t *testing.T) {
+	for _, port := range []string{"0", "abc", "70000", "-1"} {
+		var o output
+		env := func(key string) string {
+			return map[string]string{"SURN_DATA_DIR": t.TempDir(), "SURN_ADDR": "127.0.0.1:0", "SURN_HTTP_PORT": port}[key]
+		}
+		if code := Run(context.Background(), []string{"serve"}, env, strings.NewReader(""), &o, &o); code != 1 || !strings.Contains(o.String(), "SURN_HTTP_PORT") {
+			t.Errorf("port %q = %d %s", port, code, o.String())
+		}
+	}
+}

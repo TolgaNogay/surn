@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { findPage, pages, searchPages } from "./menu";
+import { findPage, menuPath, pages, searchPages } from "./menu";
 import { translator } from "./text";
 
 const tr = translator("tr");
@@ -20,6 +20,10 @@ it.each([
   ["ISIM", undefined],
 ])("searches %j without caring about case or Turkish letters", (query, href) => {
   expect(searchPages(query, tr)[0]?.href).toBe(href);
+});
+
+it("marks Projects in the sidebar for the pages inside of a project", () => {
+  expect(["/project", "/app", "/docs"].map(menuPath)).toEqual(["/projects", "/projects", "/docs"]);
 });
 
 it("finds every page of a section, and all pages for an empty search", () => {

@@ -6,6 +6,7 @@ import {
   DIconHeart,
   DIconHome,
   DIconKey,
+  DIconLanguages,
   DIconMessageCircle,
   DIconPaintbrush,
   DIconPlug,
@@ -128,6 +129,7 @@ export const accountMenu: Page[][] = [
   [
     { title: "menu.profile", icon: DIconUser, href: "/settings/profile" },
     { title: "menu.appearance", icon: DIconPaintbrush, href: "/settings/appearance" },
+    { title: "menu.language", icon: DIconLanguages, href: "/settings/language" },
   ],
   aboutPages,
 ];
@@ -141,7 +143,7 @@ export const pages: Page[] = menu
   .concat(aboutPages);
 
 /** The menu entry that stands for an address, also for pages that have none themselves. */
-export const menuPath = (path: string) => (path === "/project" ? "/projects" : path);
+export const menuPath = (path: string) => (path === "/project" || path === "/app" ? "/projects" : path);
 
 export const findPage = (path: string) => pages.find((page) => page.href === path);
 

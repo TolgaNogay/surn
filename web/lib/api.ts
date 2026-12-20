@@ -20,8 +20,32 @@ export type Project = {
   resources: number;
 };
 export type AppInput = { name: string; repo: string; branch: string; domain: string; port: number };
-export type App = AppInput & { id: number };
+export type DeploymentStatus = "queued" | "building" | "starting" | "live" | "failed" | "cancelled" | "superseded";
+export type App = AppInput & {
+  id: number;
+  environmentId: number;
+  /** Whether the version that visitors see is running. Unknown while Docker cannot be reached. */
+  live: "none" | "running" | "stopped" | "unknown";
+  /** How the newest deployment is going, or empty before the first one. */
+  latest: DeploymentStatus | "";
+  /** Where visitors find it, or empty without a domain. */
+  url: string;
+};
+export type Deployment = {
+  id: number;
+  appId: number;
+  status: DeploymentStatus;
+  commit: string;
+  message: string;
+  /** The code of what went wrong, or empty. */
+  problem: string;
+  /** Unix seconds */
+  createdAt: number;
+  /** 0 while it is going on. */
+  finishedAt: number;
+};
 
+export const appPath = (id: number) => `/app?id=${id}`;
 export const environmentPath = (id: number) => `/project?env=${id}`;
 
 export class ApiError extends Error {
@@ -90,6 +114,16 @@ export const api = {
   createApp: (environmentId: number, app: AppInput) => request<App>("POST", `/api/environments/${environmentId}/apps`, app),
   updateApp: (id: number, app: AppInput) => request<void>("PUT", `/api/apps/${id}`, app),
   deleteApp: (id: number) => request<void>("DELETE", `/api/apps/${id}`),
+  app: (id: number) => request<App>("GET", `/api/apps/${id}`),
+  appLog: (id: number) => request<{ log: string }>("GET", `/api/apps/${id}/logs`),
+  stopApp: (id: number) => request<void>("POST", `/api/apps/${id}/stop`),
+  startApp: (id: number) => request<void>("POST", `/api/apps/${id}/start`),
+  deployments: (appId: number) => request<Deployment[]>("GET", `/api/apps/${appId}/deployments`),
+  deploy: (appId: number) => request<Deployment>("POST", `/api/apps/${appId}/deployments`),
+  /** Also returns the log from a position on, and where the next part starts. */
+  deployment: (id: number, from: number) =>
+    request<{ deployment: Deployment; log: string; next: number }>("GET", `/api/deployments/${id}?from=${from}`),
+  cancelDeployment: (id: number) => request<void>("POST", `/api/deployments/${id}/cancel`),
 };
 
 export const toApiError = (e: unknown) => (e instanceof ApiError ? e : new ApiError(0, "unexpected"));

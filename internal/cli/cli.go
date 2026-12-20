@@ -14,12 +14,16 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/term"
 
 	"surn/internal/auth"
+	"surn/internal/deployer"
+	"surn/internal/docker"
 	"surn/internal/panel"
 	"surn/internal/problem"
 	"surn/internal/server"
@@ -35,22 +39,28 @@ const usage = `Usage: surn <command>
   disable-2fa      Turns off two-factor login (when the phone and recovery codes are lost)
 
 Settings (environment variables):
-  SURN_ADDR      Address to listen on (default 127.0.0.1:8000)
-  SURN_DATA_DIR  Data directory
-  SURN_URL       Panel address to show in links
+  SURN_ADDR        Address to listen on (default 127.0.0.1:8000)
+  SURN_DATA_DIR    Data directory
+  SURN_URL         Panel address to show in links
+  SURN_HTTP_PORT   Port for the websites (default 80)
+  SURN_HTTPS_PORT  Port for the websites with HTTPS (default 443)
 `
 
 type app struct {
 	addr, dataDir string
 	url           string // how the panel is reached, when that differs from addr
+	env           func(string) string
 	stdin         io.Reader
 	stdout        io.Writer
 }
 
+// lockWait is how long a new panel waits for the one before it. Short in tests.
+var lockWait = 10 * time.Second
+
 // Run executes one command and returns the process exit code:
 // 0 for success, 1 for a failure and 2 for wrong usage.
 func Run(ctx context.Context, args []string, env func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
-	a := &app{addr: env("SURN_ADDR"), dataDir: env("SURN_DATA_DIR"), url: strings.TrimRight(env("SURN_URL"), "/"), stdin: stdin, stdout: stdout}
+	a := &app{addr: env("SURN_ADDR"), dataDir: env("SURN_DATA_DIR"), url: strings.TrimRight(env("SURN_URL"), "/"), env: env, stdin: stdin, stdout: stdout}
 	commands := map[string]func(context.Context, *store.Store) error{
 		"serve":          a.serve,
 		"setup-link":     a.setupLink,
@@ -111,6 +121,15 @@ func defaultDataDir() (string, error) {
 }
 
 func (a *app) serve(ctx context.Context, st *store.Store) error {
+	unlock, err := a.lock(ctx)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	deploys, err := a.deployer(ctx, st)
+	if err != nil {
+		return err
+	}
 	has, err := st.HasAdmin(ctx)
 	if err != nil {
 		return err
@@ -120,7 +139,7 @@ func (a *app) serve(ctx context.Context, st *store.Store) error {
 		return fmt.Errorf("cannot listen on %s, another program may be using it: %w", a.addr, err)
 	}
 	srv := &http.Server{
-		Handler:           server.New(st, a.dataDir, panel.FS()),
+		Handler:           server.New(st, deploys, a.dataDir, panel.FS()),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 		MaxHeaderBytes:    64 << 10,
@@ -139,6 +158,18 @@ func (a *app) serve(ctx context.Context, st *store.Store) error {
 	}
 	fmt.Fprintf(a.stdout, "Panel: %s\n", url)
 
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stopped := make(chan struct{})
+	go func() { deploys.Run(ctx); close(stopped) }()
+	defer func() {
+		cancel()
+		select {
+		case <-stopped:
+		case <-time.After(10 * time.Second): // what it leaves behind is repaired at the next start
+		}
+	}()
+
 	failed := make(chan error, 1)
 	go func() { failed <- srv.Serve(listener) }()
 	select {
@@ -147,12 +178,69 @@ func (a *app) serve(ctx context.Context, st *store.Store) error {
 	case <-ctx.Done():
 	}
 	// Give open requests a moment, then close whatever is left.
-	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
-	defer cancel()
+	stopCtx, done := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer done()
 	if err := srv.Shutdown(stopCtx); err != nil {
 		return srv.Close()
 	}
 	return nil
+}
+
+// lock keeps a second panel away from the data directory, as both would remove each
+// other's containers. The one before may need a moment to stop.
+func (a *app) lock(ctx context.Context) (unlock func(), err error) {
+	f, err := os.OpenFile(filepath.Join(a.dataDir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	for range 50 {
+		if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
+			return func() { f.Close() }, nil
+		}
+		select {
+		case <-ctx.Done():
+			f.Close()
+			return nil, ctx.Err()
+		case <-time.After(lockWait / 50):
+		}
+	}
+	f.Close()
+	return nil, fmt.Errorf("another panel already runs with the data directory %s", a.dataDir)
+}
+
+func (a *app) deployer(ctx context.Context, st *store.Store) (*deployer.Deployer, error) {
+	id, err := st.InstanceID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := filepath.Abs(a.dataDir) // Docker takes no relative paths
+	if err != nil {
+		return nil, err
+	}
+	engine := docker.New(id)
+	caddy := &docker.Caddy{Docker: engine, Dir: filepath.Join(dir, "caddy")}
+	if runtime.GOOS == "darwin" {
+		caddy.BindIP = "127.0.0.1" // a computer for trying things out, not a server
+	}
+	if caddy.HTTPPort, err = a.port("SURN_HTTP_PORT", 80); err != nil {
+		return nil, err
+	}
+	if caddy.HTTPSPort, err = a.port("SURN_HTTPS_PORT", 443); err != nil {
+		return nil, err
+	}
+	return deployer.New(st, engine, caddy, dir, deployer.Usual), nil
+}
+
+func (a *app) port(name string, usual int) (int, error) {
+	text := a.env(name)
+	if text == "" {
+		return usual, nil
+	}
+	port, err := strconv.ParseUint(text, 10, 16)
+	if err != nil || port == 0 {
+		return 0, fmt.Errorf("%s must be a number from 1 to 65535, not %q", name, text)
+	}
+	return int(port), nil
 }
 
 func (a *app) setupLink(ctx context.Context, st *store.Store) error {

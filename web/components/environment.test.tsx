@@ -16,10 +16,10 @@ const projects = [
   { id: 1, name: "Blog", description: "", createdAt: 1, resources: 2, environments: [{ id: 10, name: "production" }, { id: 11, name: "staging" }] },
   { id: 2, name: "Mağaza", description: "", createdAt: 2, resources: 0, environments: [{ id: 20, name: "production" }] },
 ];
-const app = (id: number, name: string, domain = "") => ({ id, name, repo: `https://github.com/ada/${name}`, branch: "main", domain, port: 3000 });
+const app = (id: number, name: string, domain = "") => ({ id, name, repo: `https://github.com/ada/${name}`, branch: "main", domain, port: 3000, environmentId: 10, live: "none", latest: "", url: domain && `https://${domain}` });
 const replies = {
   "GET /api/projects": { status: 200, body: projects },
-  "GET /api/environments/10/apps": { status: 200, body: [app(1, "web", "example.com"), app(2, "api")] },
+  "GET /api/environments/10/apps": { status: 200, body: [{ ...app(1, "web", "example.com"), live: "running", latest: "live" }, app(2, "api")] },
 };
 const rows = () => screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent);
 
@@ -29,7 +29,9 @@ it("shows the resources in a table that can be searched and sorted", async () =>
   expect(await screen.findByRole("heading", { level: 1, name: "production" })).toBeInTheDocument();
   expect(screen.getByText(/2 kaynak/)).toHaveTextContent("Blog içinde 2 kaynak");
   expect(rows()).toEqual(["api", "web"]);
-  expect(screen.getAllByRole("row")[2]).toHaveTextContent("Yayınlanmadı");
+  expect(screen.getAllByRole("row")[2]).toHaveTextContent("Yayında");
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent("Yayınlanmadı");
+  expect(screen.getByRole("link", { name: "web" })).toHaveAttribute("href", "/app?id=1");
   expect(screen.getByRole("link", { name: "example.com" })).toHaveAttribute("href", "https://example.com");
   await userEvent.click(screen.getByRole("button", { name: "Kaynak" }));
   expect(rows()).toEqual(["web", "api"]);
@@ -50,7 +52,7 @@ it("adds a resource", async () => {
   await waitFor(() => expect(screen.getByLabelText("Domain (isteğe bağlı)")).toHaveAccessibleDescription("Bu domain başka bir uygulamada kullanılıyor."));
   const fetchMock = stubApi({ ...replies, "POST /api/environments/10/apps": { status: 201, body: app(3, "yeni-site") } });
   await userEvent.click(screen.getByRole("button", { name: "Ekle" }));
-  await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/project?env=10"));
+  await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/app?id=3"));
   expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
     name: "yeni-site", repo: "https://github.com/ada/Yeni_Site.git", branch: "main", domain: "example.com", port: 3000,
   });

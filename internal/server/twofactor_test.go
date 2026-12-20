@@ -173,7 +173,7 @@ func TestCodeGuessesAreLimitedAcrossClients(t *testing.T) {
 	c := newClient(t)
 	c.register()
 	secret, _ := c.enable()
-	s := newServer(c.st, c.dir, time.Second)
+	s := newServer(c.st, c.deploys, c.dir, time.Second)
 	for range 10 {
 		s.codes.Fail(codeKey)
 	}

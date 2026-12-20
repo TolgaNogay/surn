@@ -1,16 +1,19 @@
 "use client";
 
 import { DIconArrowLeft, DIconArrowRight, DIconChevronUp, DIconFolderGit } from "@dokedu/icons/react";
+import Link from "next/link";
 import { useState } from "react";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import type { App } from "@/lib/api";
+import { appPath, type App } from "@/lib/api";
 import { useLanguage, useText } from "@/lib/language";
+import { appStatus } from "@/lib/status";
 
 const PAGE = 50;
 const sortable = { name: "resource.column", domain: "resource.domain" } as const;
 type Key = keyof typeof sortable;
 
-export function AppTable({ apps, onOpen }: { apps: App[]; onOpen: (app: App) => void }) {
+export function AppTable({ apps }: { apps: App[] }) {
   const t = useText();
   const { language } = useLanguage();
   const [sort, setSort] = useState<{ key: Key; down: boolean }>({ key: "name", down: false });
@@ -51,25 +54,23 @@ export function AppTable({ apps, onOpen }: { apps: App[]; onOpen: (app: App) => 
             {sorted.slice(first, first + PAGE).map((app) => (
               <tr key={app.id} className="hover:bg-muted/40">
                 <td className="px-4 py-3">
-                  <button
-                    type="button"
-                    onClick={() => onOpen(app)}
+                  <Link
+                    href={appPath(app.id)}
                     className="flex items-center gap-3 rounded-lg font-semibold outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
                   >
                     <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
                       <DIconFolderGit className="size-4" />
                     </span>
                     {app.name}
-                  </button>
+                  </Link>
                 </td>
                 <td className="px-4 py-3 text-muted-foreground">{t("resource.app")}</td>
-                <td className="px-4 py-3 whitespace-nowrap">
-                  <span className="mr-2 inline-block size-2 rounded-full bg-foreground/30" />
-                  {t("resource.notDeployed")}
+                <td className="px-4 py-3">
+                  <StatusBadge {...appStatus(app)} />
                 </td>
                 <td className="px-4 py-3 text-muted-foreground">
                   {app.domain ? (
-                    <a href={`https://${app.domain}`} target="_blank" rel="noreferrer" className="hover:text-foreground hover:underline">
+                    <a href={app.url} target="_blank" rel="noreferrer" className="hover:text-foreground hover:underline">
                       {app.domain}
                     </a>
                   ) : (

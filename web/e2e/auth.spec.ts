@@ -1,56 +1,7 @@
-import { spawn, type ChildProcess } from "node:child_process";
 import { createHmac } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { expect, test as base, type Page } from "@playwright/test";
-
-type Server = { url: string; link: string };
-
-// Every test gets its own copy of the real binary with an empty data directory.
-const test = base.extend<{ server: Server }>({
-  server: async ({}, provide) => {
-    const dir = await mkdtemp(join(tmpdir(), "surn-e2e-"));
-    const child: ChildProcess = spawn(process.env.SURN_BIN ?? "../surn", ["serve"], {
-      env: { ...process.env, SURN_DATA_DIR: dir, SURN_ADDR: "127.0.0.1:0" },
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    try {
-      await provide(await started(child));
-    } finally {
-      const closed = new Promise((resolve) => child.once("close", resolve));
-      if (child.exitCode === null && child.kill()) await closed;
-      await rm(dir, { recursive: true });
-    }
-  },
-});
-
-function started(child: ChildProcess): Promise<Server> {
-  return new Promise((resolve, reject) => {
-    let out = "";
-    child.once("error", reject);
-    child.once("exit", (code) => reject(new Error(`server exited with ${code}: ${out}`)));
-    child.stdout!.on("data", (chunk) => {
-      out += chunk;
-      const url = /Panel: (\S+)/.exec(out)?.[1];
-      const link = /\S+register\?code=\S+/.exec(out)?.[0];
-      if (url && link) resolve({ url, link });
-    });
-  });
-}
-
-const password = "Şeker-Çayı-42";
-
-async function register(page: Page, link: string) {
-  await page.goto(link);
-  await page.getByLabel("Ad soyad").fill("Ada Lovelace");
-  await page.getByLabel("Kullanıcı adı").fill("ada");
-  await page.getByLabel("E-posta").fill("ada@example.com");
-  await page.getByLabel("Şifre", { exact: true }).fill(password);
-  await page.getByLabel("Şifre tekrar", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Hesabı oluştur" }).click();
-  await expect(page.getByRole("heading", { name: "Genel bakış" })).toBeVisible();
-}
+import { readFile } from "node:fs/promises";
+import { expect, type Page } from "@playwright/test";
+import { password, register, test } from "./server";
 
 async function logout(page: Page) {
   const menu = page.getByRole("button", { name: "Menüyü aç" });
@@ -230,7 +181,7 @@ test("every menu page opens, by click, by address and by search", async ({ page,
   await shot("account");
   await page.getByRole("menuitem", { name: /Yenilikler/ }).click();
   await expect(page).toHaveURL(`${server.url}/news`);
-  for (const [name, path] of [["Profil", "/settings/profile"], ["Görünüm", "/settings/appearance"], ["Dokümantasyon", "/docs"], ["Geri bildirim", "/feedback"], ["Destek ol", "/sponsor"]]) {
+  for (const [name, path] of [["Profil", "/settings/profile"], ["Görünüm", "/settings/appearance"], ["Dil", "/settings/language"], ["Dokümantasyon", "/docs"], ["Geri bildirim", "/feedback"], ["Destek ol", "/sponsor"]]) {
     await account.click();
     await page.getByRole("menuitem", { name }).click();
     await expect(page).toHaveURL(server.url + path);
@@ -344,12 +295,17 @@ test("projects: create, add resources, switch environments, delete", async ({ pa
   await page.getByLabel("Port").fill("8080");
   await page.getByLabel("Domain").fill("https://Blog.Example.com/");
   await page.getByRole("button", { name: "Ekle" }).click();
+  await expect(title).toHaveText("web");
+  await expect(page.getByText("Henüz yayınlanmadı")).toBeVisible();
+  await page.getByRole("link", { name: "production" }).click();
   await expect(page.getByRole("link", { name: "blog.example.com" })).toBeVisible();
   for (const name of ["api", "worker"]) {
     await page.getByRole("button", { name: "Yeni Kaynak" }).click();
     await page.getByLabel("Repo adresi").fill(`https://github.com/ada/${name}`);
     await page.getByRole("button", { name: "Ekle" }).click();
-    await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+    await expect(title).toHaveText(name);
+    await page.getByRole("link", { name: "production" }).click();
+    await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
   }
   await page.reload();
   await expect(page.getByText("Blog içinde 3 kaynak")).toBeVisible();
@@ -357,7 +313,8 @@ test("projects: create, add resources, switch environments, delete", async ({ pa
   await expect(page.getByRole("navigation", { name: "Menü" }).getByRole("link", { name: "Projeler" })).toHaveAttribute("aria-current", "page");
   await shot("environment");
 
-  await page.getByRole("button", { name: "web", exact: true }).click();
+  await page.getByRole("link", { name: "web", exact: true }).click();
+  await page.getByRole("button", { name: "Uygulama ayarları" }).click();
   await expect(page.getByLabel("Port")).toHaveValue("8080");
   await page.getByRole("button", { name: "Uygulamayı sil" }).click();
   await page.getByRole("button", { name: "Evet, sil" }).click();
@@ -415,21 +372,21 @@ for (const language of ["tr", "en", "de", "fr", "ko"]) test(`every page fits in 
     };
     const id = (await send("/api/projects", { name: "Blog", description: "" })).environments[0].id;
     await send(`/api/environments/${id}/apps`, { name: "web", repo: "https://github.com/ada/web", branch: "main", domain: "", port: 3000 });
-    return id;
+    return id; // the app has the id 1
   });
   const menu = page.getByRole("navigation").first();
   for (const section of await menu.getByRole("button").all()) await section.click();
   const links = await menu.getByRole("link").evaluateAll((all) => all.map((a) => a.getAttribute("href")!));
-  const paths = [...links, "/news", "/docs", "/feedback", "/sponsor", `/project?env=${env}`, `/project?env=${env}&new=1`];
+  const paths = [...links, "/news", "/docs", "/feedback", "/sponsor", `/project?env=${env}`, `/project?env=${env}&new=1`, "/app?id=1"];
 
   await page.evaluate((code) => localStorage.setItem("language", code), language);
   for (const path of paths) {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(server.url + path);
     await expect(page.locator("main h1")).toBeVisible();
-    if (path.startsWith("/settings") || path.startsWith("/project")) await page.waitForLoadState("networkidle");
+    if (path.startsWith("/settings") || path.startsWith("/project") || path.startsWith("/app")) await page.waitForLoadState("networkidle");
     await expect(page.locator("html")).toHaveAttribute("lang", language);
-    if (["/", "/projects", "/settings/language", "/settings/security", `/project?env=${env}&new=1`].includes(path)) {
+    if (["/", "/projects", "/settings/language", "/settings/security", "/app?id=1", `/project?env=${env}&new=1`].includes(path)) {
       await page.screenshot({ path: info.outputPath(`${language}${path.replace(/\W+/g, "-")}.png`), animations: "disabled" });
     }
     for (const width of [1280, 375]) {
@@ -441,7 +398,7 @@ for (const language of ["tr", "en", "de", "fr", "ko"]) test(`every page fits in 
           .filter((el) => el.offsetWidth > 1 && el.scrollWidth > el.offsetWidth + 1 && !el.querySelector(".truncate, .sr-only"))
           .map((el) => el.textContent),
         // "menu.docs" or "{count}" instead of a text
-        raw: document.body.innerText.match(/\b(menu|soon|action|error|twoFactor|projects?|environment|resource|docs|news)\.[a-z]\w*|\{\w+\}/g),
+        raw: document.body.innerText.match(/\b(menu|soon|action|error|twoFactor|projects?|environment|resource|docs|news|app|status|deployment)\.[a-z]\w*|\{\w+\}/g),
       }));
       expect.soft(found, `${language} ${path} at ${width}`).toEqual({ page: 0, cut: [], raw: null });
     }

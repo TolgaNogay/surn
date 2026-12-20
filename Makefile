@@ -25,8 +25,9 @@ test: packages
 	go test -race $(GO_PACKAGES)
 	cd web && npm run lint && npm test -- --run
 
-# Drives the built binary with the installed Google Chrome.
+# Deploys with the real Docker, then drives the built binary with the installed Google Chrome.
 e2e: build
+	go test -count 1 -tags e2e -run TestReal ./internal/deployer
 	cd web && npm run e2e
 
 # Checks dependencies and the Go toolchain against known vulnerabilities.

@@ -54,4 +54,18 @@ const (
 	PortInvalid     Code = "port_invalid"
 	NotEmpty        Code = "not_empty"
 	LastEnvironment Code = "last_environment"
+
+	// Deployments
+	DockerUnavailable   Code = "docker_unavailable"
+	DeployCheckout      Code = "deploy_checkout"
+	DeployNoDockerfile  Code = "deploy_no_dockerfile"
+	DeployBuild         Code = "deploy_build"
+	DeployStart         Code = "deploy_start"
+	DeployCrashed       Code = "deploy_crashed"
+	DeployUnhealthy     Code = "deploy_unhealthy"
+	DeployInterrupted   Code = "deploy_interrupted"
+	ProxyPortUsed       Code = "proxy_port_used"
+	ProxyFailed         Code = "proxy_failed"
+	DeploymentNotActive Code = "deployment_not_active"
+	NotDeployed         Code = "not_deployed"
 )

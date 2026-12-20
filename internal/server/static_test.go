@@ -24,7 +24,7 @@ var site = fstest.MapFS{
 
 func get(panel fs.FS, path string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	New(nil, "", panel).ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+	New(nil, nil, "", panel).ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 	return w
 }
 
@@ -113,7 +113,7 @@ func TestContentSecurityPolicy(t *testing.T) {
 func TestStaticRejectsPost(t *testing.T) {
 	t.Parallel()
 	w := httptest.NewRecorder()
-	New(nil, "", site).ServeHTTP(w, httptest.NewRequest("POST", "/login", nil))
+	New(nil, nil, "", site).ServeHTTP(w, httptest.NewRequest("POST", "/login", nil))
 	if w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("status = %d, want 405", w.Code)
 	}
