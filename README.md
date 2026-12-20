@@ -1,10 +1,10 @@
 # Surn
 
-Kendi sunucunda çalışan deploy paneli. Şu an kayıt, giriş, projeler ve ortamlar var. Deploy bir sonraki aşamada geliyor.
+Kendi sunucunda çalışan deploy paneli. Herkese açık bir Git reposunu `Dockerfile` ile derler, çalıştırır ve domain'ine bağlar. Yeni sürüm cevap vermeden eskisi kapanmaz.
 
 ## Çalıştırma
 
-Go 1.26.12+ ve Node 24+ gerekir. Node yalnızca derlerken kullanılır.
+Go 1.26.12+ ve Node 24+ gerekir. Node yalnızca derlerken kullanılır. Yayın için `git` ve çalışan bir Docker da gerekir (Mac'te OrbStack).
 
 ```
 make build
@@ -26,7 +26,7 @@ Terminalde çıkan linki aç ve admin hesabını oluştur. İlk kayıttan sonra 
 | `SURN_DATA_DIR` | Linux'ta `/var/lib/surn`, macOS'ta `~/.surn` |
 | `SURN_HTTP_PORT`, `SURN_HTTPS_PORT` | Yayınlanan sitelerin portları, `80` ve `443` |
 
-Panel şimdilik HTTP ile çalışır, internete açma. HTTPS, domain desteğiyle birlikte gelecek.
+Panel şimdilik HTTP ile çalışır, internete açma. Yayınladığın siteler ise HTTPS sertifikasını kendiliğinden alır; `.localhost` ile biten domainler bu bilgisayarda denemek içindir ve HTTP kullanır.
 
 ## Geliştirme
 
