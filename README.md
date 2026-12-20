@@ -1,0 +1,31 @@
+# Kloudera
+
+Kendi sunucunda çalışan deploy paneli. Şu an ilk aşamada: kayıt, giriş ve boş ana ekran var. Proje ekleme ve deploy bir sonraki aşamada geliyor.
+
+## Çalıştırma
+
+Go 1.26+ ve Node 24+ gerekir. Node yalnızca derlerken kullanılır.
+
+```
+make build
+./kloudera serve
+```
+
+Terminalde çıkan linki aç ve admin hesabını oluştur. İlk kayıttan sonra kayıt kapanır. Linki kaybedersen `./kloudera setup-link` tekrar gösterir.
+
+Şifreni unutursan: `./kloudera reset-password`
+
+| Ayar | Varsayılan |
+|---|---|
+| `KLOUDERA_ADDR` | `127.0.0.1:8000`, yalnızca bu bilgisayardan erişilir |
+| `KLOUDERA_DATA_DIR` | Linux'ta `/var/lib/kloudera`, macOS'ta `~/.kloudera` |
+
+Panel şimdilik HTTP ile çalışır, internete açma. HTTPS, domain desteğiyle birlikte gelecek.
+
+## Geliştirme
+
+- `make dev`: canlı yenilenen panel. Terminaldeki kayıt linkini `8000` yerine `3000` portuyla aç. Veriler `.dev-data/` klasöründe durur.
+- `make test`: Go ve panel testleri.
+- `make e2e`: derlenmiş programı gerçek Chrome ile dener. Ekran görüntüleri `web/test-results/` klasörüne yazılır.
+
+Tasarım ve planlar `docs/superpowers/` altında.

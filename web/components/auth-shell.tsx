@@ -24,5 +24,5 @@ export function FormError({ message }: { message: string }) {
 }
 
 export function Code({ children }: { children: string }) {
-  return <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em] text-foreground">{children}</code>;
+  return <code className="whitespace-nowrap rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em] text-foreground">{children}</code>;
 }

@@ -8,3 +8,4 @@ internal/panel/dist/*
 test-results
 playwright-report
 .superpowers/
+.dev-data/

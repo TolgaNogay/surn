@@ -1,0 +1,239 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+const oldPassword, newPassword = "Kloudera2026!", "Yepyeni-Sifre-7"
+
+var linkPattern = regexp.MustCompile(`http://localhost:\d+/register\?code=[\w-]{43}`)
+
+// output is a buffer that one goroutine may write while another reads.
+type output struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (o *output) Write(p []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.buf.Write(p)
+}
+
+func (o *output) String() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.buf.String()
+}
+
+func envFor(dir, addr string) func(string) string {
+	return func(key string) string {
+		return map[string]string{"KLOUDERA_DATA_DIR": dir, "KLOUDERA_ADDR": addr}[key]
+	}
+}
+
+func run(dir, stdin string, args ...string) (code int, out string) {
+	var o output
+	code = Run(context.Background(), args, envFor(dir, ""), strings.NewReader(stdin), &o, &o)
+	return code, o.String()
+}
+
+// serve starts the server on a free port and returns its URL and output.
+// stop cancels it and returns the exit code.
+func serve(t *testing.T, dir string) (url string, out *output, stop func() int) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	out = &output{}
+	done := make(chan int, 1)
+	go func() {
+		done <- Run(ctx, []string{"serve"}, envFor(dir, "127.0.0.1:0"), strings.NewReader(""), out, out)
+	}()
+	t.Cleanup(cancel)
+	panel := regexp.MustCompile(`Panel: (http://localhost:\d+)\n`)
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if m := panel.FindStringSubmatch(out.String()); m != nil {
+			url = m[1]
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("server did not start: %s", out)
+		}
+	}
+	return url, out, func() int {
+		cancel()
+		select {
+		case code := <-done:
+			return code
+		case <-time.After(5 * time.Second):
+			t.Fatal("server did not stop within 5s")
+			return -1
+		}
+	}
+}
+
+func post(t *testing.T, c *http.Client, url, body string) int {
+	t.Helper()
+	res, err := c.Post(url, "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	return res.StatusCode
+}
+
+func newHTTPClient() *http.Client {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Jar: jar}
+}
+
+func register(t *testing.T, c *http.Client, url, dir string) {
+	t.Helper()
+	_, link := run(dir, "", "setup-link")
+	_, code, _ := strings.Cut(strings.TrimSpace(link), "code=")
+	body := fmt.Sprintf(`{"code":%q,"fullName":"Ada","username":"ada","email":"ada@example.com","password":%q,"passwordConfirm":%q}`,
+		code, oldPassword, oldPassword)
+	if status := post(t, c, url+"/api/register", body); status != 201 {
+		t.Fatalf("register = %d, link %q", status, link)
+	}
+}
+
+func TestServePrintsSetupLinkOnlyWithoutAdmin(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir() + "/data" // serve creates it
+	url, out, stop := serve(t, dir)
+	if link := linkPattern.FindString(out.String()); !strings.HasPrefix(link, url+"/register") {
+		t.Errorf("no setup link for %s in %q", url, out)
+	}
+	register(t, newHTTPClient(), url, dir)
+	stop()
+	_, out, stop = serve(t, dir)
+	defer stop()
+	if strings.Contains(out.String(), "code=") {
+		t.Errorf("setup link printed after registration: %q", out)
+	}
+}
+
+func TestServeShutsDownOnCancel(t *testing.T) {
+	t.Parallel()
+	_, _, stop := serve(t, t.TempDir())
+	if code := stop(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+}
+
+func TestServePortInUse(t *testing.T) {
+	t.Parallel()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	var out output
+	code := Run(context.Background(), []string{"serve"}, envFor(t.TempDir(), l.Addr().String()), nil, &out, &out)
+	if code != 1 || !strings.Contains(out.String(), l.Addr().String()) {
+		t.Errorf("code %d, output %q", code, &out)
+	}
+}
+
+func TestSetupLink(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	code, first := run(dir, "", "setup-link")
+	if code != 0 || !strings.HasPrefix(first, "http://localhost:8000/register?code=") {
+		t.Fatalf("code %d, output %q", code, first)
+	}
+	if _, again := run(dir, "", "setup-link"); again != first {
+		t.Errorf("link changed from %q to %q", first, again)
+	}
+}
+
+func TestSetupLinkAfterRegistration(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	url, _, stop := serve(t, dir)
+	defer stop()
+	register(t, newHTTPClient(), url, dir)
+	if code, out := run(dir, "", "setup-link"); code != 1 || !strings.Contains(out, "Kayıt kapalı") {
+		t.Errorf("code %d, output %q", code, out)
+	}
+}
+
+func TestResetPassword(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if code, out := run(dir, newPassword+"\n"+newPassword+"\n", "reset-password"); code != 1 || !strings.Contains(out, "setup-link") {
+		t.Errorf("without admin: code %d, output %q", code, out)
+	}
+	url, _, stop := serve(t, dir)
+	defer stop()
+	c := newHTTPClient()
+	register(t, c, url, dir)
+
+	for name, stdin := range map[string]string{
+		"weak":     "zayif\nzayif\n",
+		"mismatch": newPassword + "\n" + newPassword + "x\n",
+		"empty":    "",
+	} {
+		if code, out := run(dir, stdin, "reset-password"); code != 1 || strings.Contains(out, newPassword) {
+			t.Errorf("%s: code %d, output %q", name, code, out)
+		}
+	}
+	login := func(password string) int {
+		return post(t, newHTTPClient(), url+"/api/login", fmt.Sprintf(`{"login":"ada","password":%q}`, password))
+	}
+	if status := login(oldPassword); status != 200 {
+		t.Fatalf("old password after rejected resets = %d", status)
+	}
+
+	if code, out := run(dir, newPassword+"\r\n"+newPassword+"\r\n", "reset-password"); code != 0 {
+		t.Fatalf("code %d, output %q", code, out)
+	}
+	if status := login(oldPassword); status != 401 {
+		t.Errorf("old password = %d, want 401", status)
+	}
+	if status := login(newPassword); status != 200 {
+		t.Errorf("new password = %d, want 200", status)
+	}
+	res, err := c.Get(url + "/api/me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 401 {
+		t.Errorf("old session = %d, want 401", res.StatusCode)
+	}
+}
+
+func TestUnknownCommand(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{nil, {"nope"}, {"serve", "extra"}} {
+		if code, out := run(t.TempDir(), "", args...); code != 2 || !strings.Contains(out, "reset-password") {
+			t.Errorf("%v: code %d, output %q", args, code, out)
+		}
+	}
+}
+
+func TestPanelURL(t *testing.T) {
+	t.Parallel()
+	for addr, want := range map[string]string{
+		"127.0.0.1:8000": "http://localhost:8000",
+		":8000":          "http://localhost:8000",
+		"0.0.0.0:80":     "http://localhost:80",
+		"[::]:8000":      "http://localhost:8000",
+		"192.0.2.7:8000": "http://192.0.2.7:8000",
+	} {
+		if got := panelURL(addr); got != want {
+			t.Errorf("panelURL(%q) = %q, want %q", addr, got, want)
+		}
+	}
+}
