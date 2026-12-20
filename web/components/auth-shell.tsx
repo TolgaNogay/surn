@@ -1,16 +1,26 @@
 import type { ReactNode } from "react";
+import { DeployFlow } from "@/components/deploy-flow";
 import { Logo } from "@/components/logo";
 
 export function AuthShell({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
   return (
-    <main className="grid min-h-dvh place-items-center px-4 py-10">
-      <div className="w-full max-w-sm">
-        <Logo />
-        <h1 className="mt-8 text-2xl font-semibold tracking-tight">{title}</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">{intro}</p>
-        <div className="mt-7">{children}</div>
+    <div className="grid min-h-dvh md:grid-cols-2">
+      <main data-half="form" className="grid place-items-center px-4 py-10 md:px-8">
+        <div className="w-full max-w-sm">
+          <Logo />
+          <h1 className="mt-8 text-2xl font-semibold tracking-tight">{title}</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">{intro}</p>
+          <div className="mt-7">{children}</div>
+        </div>
+      </main>
+      <div
+        data-half="flow"
+        aria-hidden="true"
+        className="hidden place-items-center bg-teal-900 p-8 text-white md:grid lg:p-12"
+      >
+        <DeployFlow />
       </div>
-    </main>
+    </div>
   );
 }
 

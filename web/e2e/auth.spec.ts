@@ -96,6 +96,24 @@ test("register form works at 375px width", async ({ page, server }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
 
+test("login is split in half with the form on the left", async ({ page, server }) => {
+  await register(page, server.link);
+  await page.getByRole("button", { name: "Çıkış yap" }).click();
+  const button = page.getByRole("button", { name: "Giriş yap" });
+  await expect(button).toBeVisible();
+  for (const width of [1280, 800]) {
+    await page.setViewportSize({ width, height: 800 });
+    const form = (await page.locator("[data-half=form]").boundingBox())!;
+    const flow = (await page.locator("[data-half=flow]").boundingBox())!;
+    expect([form.x, form.width, flow.x, flow.width]).toEqual([0, width / 2, width / 2, width / 2]);
+    expect(form.height).toBe(800);
+    expect(flow.height).toBe(800);
+  }
+  await page.setViewportSize({ width: 375, height: 667 });
+  await expect(page.locator("[data-half=flow]")).toBeHidden();
+  await expect(button).toBeVisible();
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`screens in ${colorScheme} mode`, async ({ page, server }, info) => {
     const shot = (name: string) =>
@@ -114,5 +132,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Çıkış yap" }).click();
     await expect(page.getByRole("heading", { name: "Giriş yap" })).toBeVisible();
     await shot("login-mobile");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await shot("login");
   });
 }
