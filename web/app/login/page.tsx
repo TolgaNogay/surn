@@ -23,6 +23,7 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -56,6 +57,8 @@ function LoginForm() {
           label="Şifre"
           autoComplete="current-password"
           required
+          hint={capsLock ? "Caps Lock açık" : undefined}
+          onKeyUp={(e) => setCapsLock(e.getModifierState("CapsLock"))}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />

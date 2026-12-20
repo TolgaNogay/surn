@@ -1,11 +1,11 @@
 export type PasswordRule = "length" | "upper" | "lower" | "digit" | "special";
 
 export const passwordRules: { rule: PasswordRule; label: string }[] = [
-  { rule: "length", label: "En az 12 karakter" },
-  { rule: "upper", label: "Büyük harf" },
-  { rule: "lower", label: "Küçük harf" },
-  { rule: "digit", label: "Rakam" },
-  { rule: "special", label: "Özel işaret" },
+  { rule: "length", label: "12 karakter" },
+  { rule: "upper", label: "büyük harf" },
+  { rule: "lower", label: "küçük harf" },
+  { rule: "digit", label: "rakam" },
+  { rule: "special", label: "özel işaret" },
 ];
 
 // Must agree with failedRules in internal/auth/validate.go.
@@ -20,4 +20,11 @@ export function failedRules(password: string): PasswordRule[] {
     special: /[^\p{L}\p{N}\p{M}\s]/u.test(p),
   };
   return passwordRules.map(({ rule }) => rule).filter((rule) => !met[rule]);
+}
+
+/** What the password still needs, such as "Eksik: rakam", or "" when it is fine. */
+export function missingText(password: string): string {
+  const failed = failedRules(password);
+  const labels = passwordRules.filter(({ rule }) => failed.includes(rule)).map(({ label }) => label);
+  return labels.length ? `Eksik: ${labels.join(", ")}` : "";
 }

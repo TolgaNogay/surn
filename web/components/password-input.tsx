@@ -18,7 +18,7 @@ export function PasswordInput(props: Omit<FieldProps, "type" | "action">) {
         <button
           type="button"
           onClick={() => setVisible(!visible)}
-          aria-label={visible ? "Gizle" : "Göster"}
+          aria-label={`${props.label}: ${visible ? "gizle" : "göster"}`}
           className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-r-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <Icon className="size-4" aria-hidden="true" />

@@ -6,12 +6,17 @@ export type FieldProps = Omit<ComponentProps<"input">, "id" | "name"> & {
   name: string;
   label: string;
   error?: string;
+  /** Shown under the input when there is no error. */
+  hint?: string;
+  /** Colors the hint as a success. */
+  ok?: boolean;
   /** Drawn over the right edge of the input. */
   action?: ReactNode;
 };
 
-export function Field({ name, label, error, action, className = "", ...input }: FieldProps) {
-  const errorId = `${name}-error`;
+export function Field({ name, label, error, hint, ok, action, className = "", ...input }: FieldProps) {
+  const noteId = `${name}-note`;
+  const note = error || hint;
   return (
     <div className="space-y-2">
       <Label htmlFor={name}>{label}</Label>
@@ -20,15 +25,18 @@ export function Field({ name, label, error, action, className = "", ...input }: 
           id={name}
           name={name}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={note ? noteId : undefined}
           className={`h-10 px-3 ${className}`}
           {...input}
         />
         {action}
       </div>
-      {error && (
-        <p id={errorId} className="text-sm text-destructive">
-          {error}
+      {note && (
+        <p
+          id={noteId}
+          className={`text-sm ${error ? "text-destructive" : ok ? "text-primary" : "text-muted-foreground"}`}
+        >
+          {note}
         </p>
       )}
     </div>

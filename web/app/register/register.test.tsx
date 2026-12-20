@@ -14,6 +14,7 @@ const password = "Kloudera2026!";
 async function fill(values: { password?: string; confirm?: string } = {}) {
   const user = userEvent.setup();
   await user.type(await screen.findByLabelText("Ad soyad"), "Ada Lovelace");
+  await user.clear(screen.getByLabelText("Kullanıcı adı"));
   await user.type(screen.getByLabelText("Kullanıcı adı"), "ada");
   await user.type(screen.getByLabelText("E-posta"), "ada@example.com");
   await user.type(screen.getByLabelText("Şifre"), values.password ?? password);
@@ -58,14 +59,34 @@ it("register shows a server field error under its field and keeps the typed valu
   expect(screen.getByLabelText("Şifre")).toHaveValue(password);
 });
 
-it("marks the password rules while typing", async () => {
+it("says what the password still needs while typing", async () => {
   window.history.replaceState(null, "", "/register?code=abc");
   stubApi(needed);
   render(<RegisterPage />);
-  await userEvent.type(await screen.findByLabelText("Şifre"), "kloudera2026");
-  expect(screen.getByText("En az 12 karakter").closest("li")).toHaveAttribute("data-met", "true");
-  expect(screen.getByText("Büyük harf").closest("li")).toHaveAttribute("data-met", "false");
-  expect(screen.getByText("Özel işaret").closest("li")).toHaveAttribute("data-met", "false");
+  const input = await screen.findByLabelText("Şifre");
+  await userEvent.type(input, "kloudera2026");
+  expect(input).toHaveAccessibleDescription("Eksik: büyük harf, özel işaret");
+  await userEvent.type(input, "K!");
+  expect(input).toHaveAccessibleDescription("Şifre uygun");
+  const confirm = screen.getByLabelText("Şifre tekrar");
+  await userEvent.type(confirm, "kloudera2026K");
+  expect(confirm).toHaveAccessibleDescription("Şifreler henüz aynı değil");
+  await userEvent.type(confirm, "!");
+  expect(confirm).toHaveAccessibleDescription("Şifreler aynı");
+});
+
+it("suggests a username from the name until the user types one", async () => {
+  window.history.replaceState(null, "", "/register?code=abc");
+  stubApi(needed);
+  render(<RegisterPage />);
+  const name = await screen.findByLabelText("Ad soyad");
+  const username = screen.getByLabelText("Kullanıcı adı");
+  await userEvent.type(name, "Şükrü Çağlı");
+  expect(username).toHaveValue("sukru");
+  await userEvent.clear(username);
+  await userEvent.type(username, "patron");
+  await userEvent.type(name, " Bey");
+  expect(username).toHaveValue("patron");
 });
 
 it("does not send a weak or mismatched password", async () => {

@@ -46,7 +46,7 @@ async function register(page: Page, link: string) {
   await page.getByLabel("Kullanıcı adı").fill("ada");
   await page.getByLabel("E-posta").fill("ada@example.com");
   await page.getByLabel("Şifre", { exact: true }).fill(password);
-  await page.getByLabel("Şifre tekrar").fill(password);
+  await page.getByLabel("Şifre tekrar", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Hesabı oluştur" }).click();
   await expect(page.getByRole("heading", { name: "Projeler" })).toBeVisible();
 }
@@ -57,7 +57,7 @@ test("first user registers, the panel opens, registration closes", async ({ page
 
   await page.goto(server.link);
   await page.getByLabel("Şifre", { exact: true }).fill("zayif");
-  await expect(page.locator('li[data-met="true"]')).toHaveText(["Küçük harf(tamam)"]);
+  await expect(page.getByText("Eksik: 12 karakter, büyük harf, rakam, özel işaret")).toBeVisible();
 
   await register(page, server.link);
   expect(new URL(page.url()).pathname).toBe("/");

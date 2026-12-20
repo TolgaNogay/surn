@@ -1,6 +1,5 @@
 "use client";
 
-import { Check, Circle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AuthShell, Code, FormError } from "@/components/auth-shell";
@@ -9,7 +8,8 @@ import { PasswordInput } from "@/components/password-input";
 import { SessionGate } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, errorMessage } from "@/lib/api";
-import { failedRules, passwordRules } from "@/lib/password";
+import { failedRules, missingText, passwordRules } from "@/lib/password";
+import { suggestUsername } from "@/lib/username";
 
 export default function RegisterPage() {
   return (
@@ -43,6 +43,7 @@ function RegisterForm({ code, onRejected }: { code: string; onRejected: (message
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [ownUsername, setOwnUsername] = useState(false);
 
   const bind = (name: keyof typeof empty) => ({
     name,
@@ -50,10 +51,17 @@ function RegisterForm({ code, onRejected }: { code: string; onRejected: (message
     error: fields[name],
     required: true,
     onChange: (e: { target: { value: string } }) => {
-      setValues({ ...values, [name]: e.target.value });
+      const next = { ...values, [name]: e.target.value };
+      if (name === "username") setOwnUsername(next.username !== "");
+      if (name === "fullName" && !ownUsername) next.username = suggestUsername(next.fullName);
+      setValues(next);
       setFields({ ...fields, [name]: "" });
     },
   });
+
+  const missing = missingText(values.password);
+  const metCount = passwordRules.length - failedRules(values.password).length;
+  const same = values.password === values.passwordConfirm;
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -65,8 +73,8 @@ function RegisterForm({ code, onRejected }: { code: string; onRejected: (message
     };
     setError("");
     const problems: Record<string, string> = {};
-    if (failedRules(values.password).length) problems.password = "Şifre aşağıdaki kuralların hepsine uymalı";
-    if (values.password !== values.passwordConfirm) problems.passwordConfirm = "Şifreler aynı değil";
+    if (missing) problems.password = missing;
+    if (!same) problems.passwordConfirm = "Şifreler aynı değil";
     if (Object.keys(problems).length) return fail(problems);
 
     setBusy(true);
@@ -82,7 +90,6 @@ function RegisterForm({ code, onRejected }: { code: string; onRejected: (message
     }
   }
 
-  const failed = failedRules(values.password);
   return (
     <AuthShell title="Admin hesabını oluştur" intro="İlk hesap admin olur, sonra kayıt kapanır.">
       <form onSubmit={submit} noValidate className="space-y-5">
@@ -95,27 +102,30 @@ function RegisterForm({ code, onRejected }: { code: string; onRejected: (message
           {...bind("username")}
         />
         <Field label="E-posta" type="email" autoComplete="email" {...bind("email")} />
-        <div className="space-y-3">
-          <PasswordInput label="Şifre" autoComplete="new-password" {...bind("password")} />
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm" aria-label="Şifre kuralları">
-            {passwordRules.map(({ rule, label }) => {
-              const met = !failed.includes(rule);
-              const Icon = met ? Check : Circle;
-              return (
-                <li
-                  key={rule}
-                  data-met={met}
-                  className="flex items-center gap-2 text-muted-foreground data-[met=true]:text-primary"
-                >
-                  <Icon className={met ? "size-4" : "size-4 scale-50"} aria-hidden="true" />
-                  <span>{label}</span>
-                  {met && <span className="sr-only">(tamam)</span>}
-                </li>
-              );
-            })}
-          </ul>
+        <div className="space-y-2">
+          <PasswordInput
+            label="Şifre"
+            autoComplete="new-password"
+            hint={missing.replace("Eksik", values.password ? "Eksik" : "Gerekli") || "Şifre uygun"}
+            ok={!missing}
+            {...bind("password")}
+          />
+          <div className="grid grid-cols-5 gap-1" aria-hidden="true">
+            {passwordRules.map(({ rule }, i) => (
+              <i
+                key={rule}
+                className={`h-1 rounded-full transition-colors ${i < metCount ? "bg-primary" : "bg-muted"}`}
+              />
+            ))}
+          </div>
         </div>
-        <PasswordInput label="Şifre tekrar" autoComplete="new-password" {...bind("passwordConfirm")} />
+        <PasswordInput
+          label="Şifre tekrar"
+          autoComplete="new-password"
+          hint={values.passwordConfirm && (same ? "Şifreler aynı" : "Şifreler henüz aynı değil")}
+          ok={same}
+          {...bind("passwordConfirm")}
+        />
         <FormError message={error} />
         <Button type="submit" disabled={busy} className="h-10 w-full">
           {busy ? "Oluşturuluyor..." : "Hesabı oluştur"}
