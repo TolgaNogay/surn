@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { createHmac } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test as base, type Page } from "@playwright/test";
@@ -79,6 +80,106 @@ test("first user registers, the panel opens, registration closes", async ({ page
   await page.getByLabel("Şifre", { exact: true }).fill(password);
   await page.getByLabel("Şifre", { exact: true }).press("Enter");
   await expect(page.getByRole("heading", { name: "Projeler" })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+/** The code an authenticator app would show, steps*30 seconds from now. */
+function totp(secret: string, steps = 0): string {
+  const bits = [...secret].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const counter = Buffer.alloc(8);
+  counter.writeBigInt64BE(BigInt(Math.floor(Date.now() / 30_000) + steps));
+  const sum = createHmac("sha1", Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)))).update(counter).digest();
+  return String((sum.readUInt32BE(sum[19] & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+test("two-factor login: turn on, sign in with the app and a recovery code, turn off", async ({ page, server }, info) => {
+  const problems: string[] = [];
+  page.on("pageerror", (e) => problems.push(String(e)));
+  page.on("console", (m) => {
+    if (/Content.Security.Policy/i.test(m.text())) problems.push(m.text());
+  });
+  page.on("response", (r) => {
+    if (r.status() === 404) problems.push(`404 ${r.url()}`);
+  });
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true });
+  await register(page, server.link);
+  await page.getByRole("link", { name: "Güvenlik" }).click();
+  await expect(page).toHaveURL(`${server.url}/security`);
+  await page.getByRole("button", { name: "Aç", exact: true }).click();
+  const secret = (await page.getByText(/^([A-Z2-7]{4} ){7}[A-Z2-7]{4}$/).textContent())!.replaceAll(" ", "");
+
+  // Read the QR code the way a phone does, where the browser can.
+  const scanned = await page.evaluate(async () => {
+    type Detector = { detect(i: ImageBitmapSource): Promise<{ rawValue: string }[]> };
+    const Detector = (window as unknown as { BarcodeDetector?: new (o: object) => Detector }).BarcodeDetector;
+    if (!Detector) return null;
+    const svg = document.querySelector("svg[role=img]")!.cloneNode(true) as SVGElement;
+    svg.setAttribute("width", "400");
+    svg.setAttribute("height", "400");
+    const image = new Image();
+    image.src = `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 400;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, 400, 400);
+    context.drawImage(image, 0, 0);
+    return (await new Detector({ formats: ["qr_code"] }).detect(canvas))[0]?.rawValue ?? "";
+  });
+  info.annotations.push({ type: "qr", description: scanned === null ? "not readable in this browser" : "scanned" });
+  if (scanned !== null) expect(scanned).toBe(`otpauth://totp/Surn:ada?secret=${secret}&issuer=Surn`);
+
+  await page.getByLabel("Uygulamadaki 6 haneli kod").fill(totp(secret));
+  await page.getByLabel("Şifren", { exact: true }).fill("yanlış");
+  await page.getByRole("button", { name: "Doğrula ve aç" }).click();
+  await expect(page.getByText("Şifre yanlış.")).toBeVisible();
+  await shot("2fa-setup");
+  await page.getByLabel("Uygulamadaki 6 haneli kod").fill(totp(secret));
+  await page.getByLabel("Şifren", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Doğrula ve aç" }).click();
+  await expect(page.getByText("bir daha gösterilmeyecek")).toBeVisible();
+  const codes = await page.locator("main li").allTextContents();
+  expect(codes).toHaveLength(10);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "İndir" }).click()]);
+  expect(await readFile(await file.path(), "utf8")).toContain(codes.join("\n"));
+  await shot("2fa-codes");
+  await page.getByRole("button", { name: "Kaydettim" }).click();
+  await shot("2fa-on");
+
+  async function passwordStep() {
+    await page.getByRole("button", { name: "Çıkış yap" }).click();
+    await page.getByLabel("Kullanıcı adı veya e-posta").fill("ada");
+    await page.getByLabel("Şifre", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Giriş yap" }).click();
+    await expect(page.getByRole("heading", { name: "Doğrulama kodu" })).toBeVisible();
+  }
+  await passwordStep();
+  await page.getByLabel("6 haneli kod").fill("abc");
+  await page.getByRole("button", { name: "Doğrula" }).click();
+  await expect(page.getByText("Kod yanlış veya daha önce kullanıldı.")).toBeVisible();
+  await shot("2fa-login");
+  await page.getByLabel("6 haneli kod").fill(totp(secret, 1));
+  await page.getByRole("button", { name: "Doğrula" }).click();
+  await expect(page.getByRole("heading", { name: "Projeler" })).toBeVisible();
+
+  await passwordStep();
+  await page.getByRole("button", { name: "Yedek kod kullan" }).click();
+  await page.getByLabel("Yedek kod").fill(codes[0].toLowerCase());
+  await page.setViewportSize({ width: 375, height: 667 });
+  await shot("2fa-login-recovery-mobile");
+  await page.getByRole("button", { name: "Doğrula" }).click();
+  await expect(page.getByRole("heading", { name: "Projeler" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Güvenlik" }).click();
+  await expect(page.getByText("9 yedek kodun kaldı.")).toBeVisible();
+  await page.getByRole("button", { name: "Kapat" }).click();
+  await page.getByLabel("6 haneli kod veya yedek kod").fill(codes[1]);
+  await page.getByLabel("Şifren", { exact: true }).fill(password);
+  await shot("2fa-disable-mobile");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  await page.getByRole("button", { name: "Doğrulamayı kapat" }).click();
+  await expect(page.getByText("Şu an kapalı.")).toBeVisible();
   expect(problems).toEqual([]);
 });
 

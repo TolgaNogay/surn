@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"surn/internal/auth"
 )
 
 const oldPassword, newPassword = "Istanbul2026!", "Yepyeni-Sifre-7"
@@ -272,5 +274,49 @@ func TestLinksUseConfiguredURL(t *testing.T) {
 	code := Run(context.Background(), []string{"setup-link"}, env, strings.NewReader(""), &out, &out)
 	if code != 0 || !strings.HasPrefix(out.String(), "https://panel.example.com/register?code=") {
 		t.Errorf("code %d, output %q", code, &out)
+	}
+}
+
+func TestDisableTwoFactor(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if code, out := run(dir, "", "disable-2fa"); code != 1 || !strings.Contains(out, "setup-link") {
+		t.Errorf("without admin: code %d, output %q", code, out)
+	}
+	url, _, stop := serve(t, dir)
+	defer stop()
+	c := newHTTPClient()
+	register(t, c, url, dir)
+	if code, out := run(dir, "", "disable-2fa"); code != 0 || !strings.Contains(out, "zaten kapalı") {
+		t.Errorf("while off: code %d, output %q", code, out)
+	}
+
+	secret := auth.NewTOTPSecret()
+	raw, err := auth.DecodeTOTPSecret(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enable := fmt.Sprintf(`{"secret":%q,"password":%q,"code":%q}`, secret, oldPassword, auth.TOTPCode(raw, time.Now().Unix()/30))
+	if status := post(t, c, url+"/api/2fa/enable", enable); status != 200 {
+		t.Fatalf("enable = %d", status)
+	}
+	login := func(password string) int {
+		return post(t, newHTTPClient(), url+"/api/login", fmt.Sprintf(`{"login":"ada","password":%q}`, password))
+	}
+	if status := login(oldPassword); status != 401 {
+		t.Errorf("login without code = %d, want 401", status)
+	}
+	// A new password alone must not switch the second step off, but should say how to.
+	if code, out := run(dir, newPassword+"\n"+newPassword+"\n", "reset-password"); code != 0 || !strings.Contains(out, "surn disable-2fa") {
+		t.Errorf("reset-password: code %d, output %q", code, out)
+	}
+	if status := login(newPassword); status != 401 {
+		t.Errorf("login after reset = %d, want 401", status)
+	}
+	if code, out := run(dir, "", "disable-2fa"); code != 0 || !strings.Contains(out, "kapatıldı") {
+		t.Errorf("code %d, output %q", code, out)
+	}
+	if status := login(newPassword); status != 200 {
+		t.Errorf("login after disable = %d, want 200", status)
 	}
 }

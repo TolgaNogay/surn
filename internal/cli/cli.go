@@ -30,6 +30,7 @@ const usage = `Kullanım: surn <komut>
   serve            Paneli başlatır
   setup-link       İlk kayıt için gereken linki gösterir
   reset-password   Admin şifresini değiştirir ve açık oturumları kapatır
+  disable-2fa      İki adımlı doğrulamayı kapatır (telefon ve yedek kodlar kaybolduysa)
 
 Ayarlar (ortam değişkeni):
   SURN_ADDR      Dinlenecek adres (varsayılan 127.0.0.1:8000)
@@ -52,6 +53,7 @@ func Run(ctx context.Context, args []string, env func(string) string, stdin io.R
 		"serve":          a.serve,
 		"setup-link":     a.setupLink,
 		"reset-password": a.resetPassword,
+		"disable-2fa":    a.disableTwoFactor,
 	}
 	if len(args) != 1 || commands[args[0]] == nil {
 		fmt.Fprint(stderr, usage)
@@ -60,7 +62,7 @@ func Run(ctx context.Context, args []string, env func(string) string, stdin io.R
 	if a.addr == "" {
 		a.addr = "127.0.0.1:8000"
 	}
-	if err := a.withStore(ctx, args[0] != "reset-password", commands[args[0]]); err != nil {
+	if err := a.withStore(ctx, args[0] == "serve" || args[0] == "setup-link", commands[args[0]]); err != nil {
 		fmt.Fprintln(stderr, "Hata:", err)
 		return 1
 	}
@@ -204,6 +206,30 @@ func (a *app) resetPassword(ctx context.Context, st *store.Store) error {
 		return err
 	}
 	fmt.Fprintln(a.stdout, "Şifre değişti, açık oturumlar kapatıldı.")
+	if tf, err := st.TwoFactor(ctx); err != nil {
+		return err
+	} else if tf.Secret != nil {
+		fmt.Fprintln(a.stdout, "Girişte doğrulama kodu da istenecek. Telefonun ve yedek kodların yoksa `surn disable-2fa` çalıştır.")
+	}
+	return nil
+}
+
+func (a *app) disableTwoFactor(ctx context.Context, st *store.Store) error {
+	tf, err := st.TwoFactor(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return a.noAdmin()
+	}
+	if err != nil {
+		return err
+	}
+	if tf.Secret == nil {
+		fmt.Fprintln(a.stdout, "İki adımlı doğrulama zaten kapalı.")
+		return nil
+	}
+	if err := st.DisableTwoFactor(ctx); err != nil {
+		return err
+	}
+	fmt.Fprintln(a.stdout, "İki adımlı doğrulama kapatıldı. Artık sadece şifrenle girebilirsin, panelden tekrar açmayı unutma.")
 	return nil
 }
 

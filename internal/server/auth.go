@@ -65,7 +65,7 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	form, fields := in.Registration.Validate()
 	if len(fields) > 0 {
-		writeJSON(w, http.StatusUnprocessableEntity, errorBody{"Formdaki hataları düzelt.", fields})
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: "Formdaki hataları düzelt.", Fields: fields})
 		return
 	}
 	s.hashing <- struct{}{}
@@ -101,19 +101,14 @@ var dummyHash = sync.OnceValue(func() string {
 })
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Login, Password string }
+	var in struct{ Login, Password, Code string }
 	if !s.readJSON(w, r, &in) {
 		return
 	}
 	key := clientKey(r.RemoteAddr)
-	if ok, retry := s.logins.Allowed(key); !ok {
-		w.Header().Set("Retry-After", strconv.Itoa(int(retry.Seconds())+1))
-		minutes := int(math.Ceil(retry.Minutes()))
-		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("Çok fazla hatalı deneme. %d dakika sonra tekrar dene.", minutes))
+	if !attempt(w, s.logins, key) {
 		return
 	}
-	// Count the attempt before the slow check, so parallel guesses cannot slip through.
-	s.logins.Fail(key)
 
 	admin, err := s.store.AdminByLogin(r.Context(), strings.ToLower(strings.TrimSpace(in.Login)))
 	known := err == nil
@@ -123,14 +118,33 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, err)
 		return
 	}
-	s.hashing <- struct{}{}
-	match := auth.VerifyPassword(admin.PasswordHash, in.Password)
-	<-s.hashing
-	if !known || !match {
+	if match := s.passwordMatches(admin.PasswordHash, in.Password); !known || !match {
 		// The typed name is left out: people sometimes type their password there.
 		log.Printf("login failed from %s", key)
 		writeError(w, http.StatusUnauthorized, "Kullanıcı adı veya şifre yanlış.")
 		return
+	}
+	tf, err := s.store.TwoFactor(r.Context())
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	if tf.Secret != nil {
+		if withoutSpaces(in.Code) == "" {
+			writeJSON(w, http.StatusUnauthorized, errorBody{Error: "Doğrulama kodu gerekli.", CodeNeeded: true})
+			return
+		}
+		switch result, err := s.useCode(w, r.Context(), tf.Secret, in.Code); {
+		case err != nil:
+			internalError(w, r, err)
+			return
+		case result == codeBlocked:
+			return
+		case result == codeWrong:
+			log.Printf("login with the right password but a wrong code from %s", key)
+			writeJSON(w, http.StatusUnauthorized, errorBody{Error: wrongCode, CodeNeeded: true})
+			return
+		}
 	}
 	s.logins.Reset(key)
 	log.Printf("login succeeded from %s", key)
@@ -138,6 +152,26 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		log.Printf("delete expired sessions: %v", err)
 	}
 	s.startSession(w, r, http.StatusOK, admin)
+}
+
+func (s *server) passwordMatches(hash, password string) bool {
+	s.hashing <- struct{}{}
+	defer func() { <-s.hashing }()
+	return auth.VerifyPassword(hash, password)
+}
+
+// attempt counts a guess before it is checked, so parallel guesses cannot slip through.
+// The caller resets the key after a right one. When there were too many, it answers
+// the request and returns false.
+func attempt(w http.ResponseWriter, l *auth.Limiter, key string) bool {
+	if ok, retry := l.Allowed(key); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(retry.Seconds())+1))
+		minutes := int(math.Ceil(retry.Minutes()))
+		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("Çok fazla hatalı deneme. %d dakika sonra tekrar dene.", minutes))
+		return false
+	}
+	l.Fail(key)
+	return true
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
@@ -152,16 +186,23 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *server) me(w http.ResponseWriter, r *http.Request) {
-	valid := false
+// session returns the token hash of the signed-in user, or answers the request and returns false.
+func (s *server) session(w http.ResponseWriter, r *http.Request) (tokenHash []byte, ok bool) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
-		if valid, err = s.store.SessionValid(r.Context(), hashToken(c.Value), time.Now()); err != nil {
+		tokenHash = hashToken(c.Value)
+		if ok, err = s.store.SessionValid(r.Context(), tokenHash, time.Now()); err != nil {
 			internalError(w, r, err)
-			return
+			return nil, false
 		}
 	}
-	if !valid {
+	if !ok {
 		writeError(w, http.StatusUnauthorized, "Oturum açman gerekiyor.")
+	}
+	return tokenHash, ok
+}
+
+func (s *server) me(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.session(w, r); !ok {
 		return
 	}
 	admin, err := s.store.Admin(r.Context())

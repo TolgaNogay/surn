@@ -49,19 +49,14 @@ func (s *Store) admin(ctx context.Context, where string, args ...any) (Admin, er
 
 // SetPassword replaces the password hash and ends every session.
 func (s *Store) SetPassword(ctx context.Context, hash string) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "UPDATE admin SET password_hash = ?", hash)
+		if err := requireRow(res, err, ErrNotFound); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "DELETE FROM session")
 		return err
-	}
-	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, "UPDATE admin SET password_hash = ?", hash)
-	if err := requireRow(res, err, ErrNotFound); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM session"); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
 }
 
 func requireRow(res sql.Result, err, none error) error {

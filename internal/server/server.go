@@ -20,7 +20,8 @@ const maxBody = 64 << 10
 type server struct {
 	store   *store.Store
 	dataDir string
-	logins  *auth.Limiter
+	logins  *auth.Limiter // wrong passwords per address
+	codes   *auth.Limiter // wrong second-step codes, see codeKey
 	hashing chan struct{} // bounds concurrent Argon2 runs, 19 MiB each
 
 	bodyTimeout time.Duration
@@ -35,6 +36,7 @@ func newServer(st *store.Store, dataDir string, bodyTimeout time.Duration) *serv
 		store:   st,
 		dataDir: dataDir,
 		logins:  auth.NewLimiter(10, 15*time.Minute, time.Now),
+		codes:   auth.NewLimiter(10, 15*time.Minute, time.Now),
 		hashing: make(chan struct{}, 4),
 
 		bodyTimeout: bodyTimeout,
@@ -48,6 +50,10 @@ func (s *server) handler(panel fs.FS) http.Handler {
 	mux.HandleFunc("POST /api/login", s.login)
 	mux.HandleFunc("POST /api/logout", s.logout)
 	mux.HandleFunc("GET /api/me", s.me)
+	mux.HandleFunc("GET /api/2fa", s.twoFactor)
+	mux.HandleFunc("POST /api/2fa/setup", s.setupTwoFactor)
+	mux.HandleFunc("POST /api/2fa/enable", s.enableTwoFactor)
+	mux.HandleFunc("POST /api/2fa/disable", s.disableTwoFactor)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "Böyle bir adres yok.")
 	})
@@ -71,8 +77,9 @@ func securityHeaders(policy string, next http.Handler) http.Handler {
 }
 
 type errorBody struct {
-	Error  string            `json:"error"`
-	Fields map[string]string `json:"fields,omitempty"`
+	Error      string            `json:"error"`
+	Fields     map[string]string `json:"fields,omitempty"`
+	CodeNeeded bool              `json:"codeNeeded,omitempty"` // the password was right, the second step is missing
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -84,6 +91,10 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, errorBody{Error: message})
+}
+
+func fieldError(w http.ResponseWriter, field, message string) {
+	writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: message, Fields: map[string]string{field: message}})
 }
 
 func internalError(w http.ResponseWriter, r *http.Request, err error) {

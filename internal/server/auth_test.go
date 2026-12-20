@@ -47,10 +47,17 @@ func newClient(t *testing.T) *client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(New(st, dir, fstest.MapFS{}))
-	t.Cleanup(srv.Close)
 	jar, _ := cookiejar.New(nil)
-	return &client{t, &http.Client{Jar: jar}, srv.URL, dir, st, code}
+	c := &client{t: t, http: &http.Client{Jar: jar}, dir: dir, st: st, code: code}
+	c.serve(newServer(st, dir, 10*time.Second))
+	return c
+}
+
+// serve points the client at s.
+func (c *client) serve(s *server) {
+	srv := httptest.NewServer(s.handler(fstest.MapFS{}))
+	c.t.Cleanup(srv.Close)
+	c.url = srv.URL
 }
 
 type reply struct {

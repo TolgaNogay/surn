@@ -7,7 +7,7 @@ import { Field } from "@/components/field";
 import { PasswordInput } from "@/components/password-input";
 import { SessionGate } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
-import { api, errorMessage } from "@/lib/api";
+import { api, ApiError, errorMessage } from "@/lib/api";
 
 export default function LoginPage() {
   return (
@@ -24,18 +24,80 @@ function LoginForm() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
+  const [step, setStep] = useState<"password" | "code">("password");
+  const [code, setCode] = useState("");
+  const [recovery, setRecovery] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
     setBusy(true);
     try {
-      await api.login(login, password);
+      await api.login(login, password, code);
       router.replace("/");
     } catch (e) {
       setBusy(false);
-      setError(errorMessage(e));
+      const codeNeeded = e instanceof ApiError && e.codeNeeded;
+      if (codeNeeded) setStep("code");
+      // The first time, the code field itself says what is missing.
+      if (!codeNeeded || code) setError(errorMessage(e));
     }
+  }
+
+  function changeCodeKind(useRecovery: boolean) {
+    setRecovery(useRecovery);
+    setCode("");
+    setError("");
+  }
+
+  if (step === "code") {
+    return (
+      <AuthShell
+        title="Doğrulama kodu"
+        intro={recovery ? "Kaydettiğin yedek kodlardan birini yaz." : "Telefonundaki doğrulama uygulamasında görünen kodu yaz."}
+      >
+        <form onSubmit={submit} className="space-y-5">
+          <Field
+            key={recovery ? "recovery" : "app"}
+            name="code"
+            label={recovery ? "Yedek kod" : "6 haneli kod"}
+            inputMode={recovery ? "text" : "numeric"}
+            autoComplete={recovery ? "off" : "one-time-code"}
+            autoCapitalize="none"
+            spellCheck={false}
+            autoFocus
+            required
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+          <FormError message={error} />
+          <Button type="submit" disabled={busy} className="h-10 w-full">
+            {busy ? "Doğrulanıyor..." : "Doğrula"}
+          </Button>
+        </form>
+        <div className="mt-4 flex justify-between">
+          <Button
+            variant="link"
+            className="px-0"
+            onClick={() => {
+              changeCodeKind(false);
+              setPassword("");
+              setStep("password");
+            }}
+          >
+            Geri dön
+          </Button>
+          <Button variant="link" className="px-0" onClick={() => changeCodeKind(!recovery)}>
+            {recovery ? "Uygulamadaki kodu kullan" : "Yedek kod kullan"}
+          </Button>
+        </div>
+        {recovery && (
+          <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+            Yedek kodun da yoksa sunucuda <Code>surn disable-2fa</Code> çalıştır.
+          </p>
+        )}
+      </AuthShell>
+    );
   }
 
   return (

@@ -131,6 +131,7 @@ Deploy logları dosyada tutulur, SQLite'a yazılmaz.
 
 - Kayıt yalnızca kurulumun verdiği, içinde tek kullanımlık kod olan linkle yapılır. Böylece başkası önce davranamaz.
 - Parola Argon2id ile saklanır, giriş denemeleri sınırlandırılır, oturum çerezi `HttpOnly` ve `SameSite` olur.
+- İki adımlı doğrulama isteğe bağlıdır (TOTP ve 10 yedek kod). Her kod bir kez çalışır, yanlış kodlar tüm adreslerden toplam sınırlıdır. Açmak ve kapatmak şifreyi tekrar ister. Telefon ve yedek kodlar kaybolursa sunucuda `surn disable-2fa` çalıştırılır.
 - Gizli değerler AES-256-GCM ile şifrelenir. Anahtar yalnızca root'un okuyabildiği ayrı bir dosyadadır. Anahtar kaybolursa bu değerler kurtarılamaz.
 - Bilinen gizli değerler loglarda maskelenir.
 - Uygulamalara Docker erişimi ve ayrıcalıklı mod verilmez.

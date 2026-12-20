@@ -3,7 +3,7 @@ package store
 
 import (
 	"database/sql"
-	_ "embed"
+	"embed"
 	"errors"
 	"fmt"
 	"net/url"
@@ -13,14 +13,17 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 1
+// schemaVersion is the number of the last file in schema/. A released file never
+// changes: every database runs the ones it has not seen yet, in order.
+const schemaVersion = 2
 
-//go:embed schema.sql
-var schema string
+//go:embed schema/*.sql
+var schema embed.FS
 
 var (
 	ErrNotFound    = errors.New("not found")
 	ErrAdminExists = errors.New("admin already exists")
+	ErrTwoFactorOn = errors.New("two-factor login is already on")
 )
 
 type Store struct{ db *sql.DB }
@@ -72,8 +75,14 @@ func migrate(db *sql.DB) error {
 	case version > schemaVersion:
 		return fmt.Errorf("schema version %d is newer than this program supports (%d)", version, schemaVersion)
 	}
-	if _, err := tx.Exec(schema); err != nil {
-		return err
+	for v := version + 1; v <= schemaVersion; v++ {
+		step, err := schema.ReadFile(fmt.Sprintf("schema/%d.sql", v))
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(string(step)); err != nil {
+			return fmt.Errorf("schema %d: %w", v, err)
+		}
 	}
 	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
 		return err

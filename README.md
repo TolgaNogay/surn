@@ -17,6 +17,8 @@ Terminalde çıkan linki aç ve admin hesabını oluştur. İlk kayıttan sonra 
 
 Şifreni unutursan: `./surn reset-password`
 
+İki adımlı doğrulama açıkken telefonunu ve yedek kodlarını kaybedersen: `./surn disable-2fa`
+
 | Ayar | Varsayılan |
 |---|---|
 | `SURN_ADDR` | `127.0.0.1:8000`, yalnızca bu bilgisayardan erişilir |
