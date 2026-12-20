@@ -9,6 +9,8 @@ import { api, ApiError, SESSION_ENDED, type User } from "@/lib/api";
 const paths = { register: "/register", login: "/login", home: "/" };
 type Page = keyof typeof paths;
 type Target = { page: Page; user: User | null };
+/** failed holds the server's message, or "" when it could not be reached. */
+type Failure = { failed: string };
 
 async function findTarget(): Promise<Target> {
   if ((await api.setup()).needed) return { page: "register", user: null };
@@ -33,7 +35,7 @@ export function useUser(): User {
 export function SessionGate({ page, children }: { page: Page; children: ReactNode }) {
   const router = useRouter();
   const [attempt, setAttempt] = useState(0);
-  const [target, setTarget] = useState<Target | "offline" | null>(null);
+  const [target, setTarget] = useState<Target | Failure | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -43,14 +45,14 @@ export function SessionGate({ page, children }: { page: Page; children: ReactNod
         if (found.page === page) setTarget(found);
         else router.replace(paths[found.page]);
       },
-      () => current && setTarget("offline"),
+      (e) => current && setTarget({ failed: e instanceof ApiError && e.status > 0 ? e.message : "" }),
     );
     return () => {
       current = false;
     };
   }, [page, router, attempt]);
 
-  const ready = target !== null && target !== "offline";
+  const ready = target !== null && !("failed" in target);
   useEffect(() => {
     if (!ready || page !== "home") return;
     const toLogin = () => router.replace(paths.login);
@@ -61,11 +63,13 @@ export function SessionGate({ page, children }: { page: Page; children: ReactNod
   if (ready) return <UserContext value={target.user}>{children}</UserContext>;
   return (
     <main className="grid min-h-dvh place-items-center p-6">
-      {target === "offline" ? (
+      {target ? (
         <div className="space-y-4 text-center" role="alert">
           <div className="space-y-1">
-            <h1 className="text-lg font-semibold">Sunucuya ulaşılamıyor</h1>
-            <p className="text-sm text-muted-foreground">Kloudera çalışıyor mu, kontrol et.</p>
+            <h1 className="text-lg font-semibold">{target.failed || "Sunucuya ulaşılamıyor"}</h1>
+            <p className="text-sm text-muted-foreground">
+              {target.failed ? "Ayrıntı için sunucudaki Kloudera loglarına bak." : "Kloudera çalışıyor mu, kontrol et."}
+            </p>
           </div>
           <Button
             size="lg"

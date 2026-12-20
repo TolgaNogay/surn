@@ -1,6 +1,8 @@
 package server
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -66,14 +68,45 @@ func TestSecurityHeaders(t *testing.T) {
 	for _, path := range []string{"/", "/api/x"} {
 		h := get(site, path).Header()
 		for name, want := range map[string]string{
-			"X-Content-Type-Options":  "nosniff",
-			"Referrer-Policy":         "no-referrer",
-			"Content-Security-Policy": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+			"X-Content-Type-Options": "nosniff",
+			"Referrer-Policy":        "no-referrer",
 		} {
 			if h.Get(name) != want {
 				t.Errorf("%s %s = %q", path, name, h.Get(name))
 			}
 		}
+	}
+}
+
+// Only the inline scripts that were built into the panel may run.
+func TestContentSecurityPolicy(t *testing.T) {
+	t.Parallel()
+	h := get(fstest.MapFS{
+		"index.html": {Data: []byte(`<script src="/a.js" async=""></script><script>one()</script>`)},
+		"login.html": {Data: []byte("<script id=\"x\">two(\n)</script><script>one()</script>")},
+	}, "/").Header().Get("Content-Security-Policy")
+	hash := func(script string) string {
+		sum := sha256.Sum256([]byte(script))
+		return " 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	}
+	directives := map[string]string{}
+	for _, d := range strings.Split(h, "; ") {
+		name, value, _ := strings.Cut(d, " ")
+		directives[name] = value
+	}
+	for name, want := range map[string]string{
+		"default-src": "'self'", "object-src": "'none'", "frame-ancestors": "'none'",
+		"base-uri": "'self'", "form-action": "'self'", "style-src": "'self'",
+	} {
+		if directives[name] != want {
+			t.Errorf("%s = %q, want %q", name, directives[name], want)
+		}
+	}
+	scripts := directives["script-src"]
+	if !strings.HasPrefix(scripts, "'self'") || strings.Contains(scripts, "unsafe") ||
+		strings.Count(scripts, "sha256-") != 2 ||
+		!strings.Contains(scripts, hash("one()")) || !strings.Contains(scripts, hash("two(\n)")) {
+		t.Errorf("script-src = %q", scripts)
 	}
 }
 

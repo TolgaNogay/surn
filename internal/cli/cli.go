@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/netip"
@@ -57,14 +58,20 @@ func Run(ctx context.Context, args []string, env func(string) string, stdin io.R
 	if a.addr == "" {
 		a.addr = "127.0.0.1:8000"
 	}
-	if err := a.withStore(ctx, commands[args[0]]); err != nil {
+	if err := a.withStore(ctx, args[0] != "reset-password", commands[args[0]]); err != nil {
 		fmt.Fprintln(stderr, "Hata:", err)
 		return 1
 	}
 	return 0
 }
 
-func (a *app) withStore(ctx context.Context, command func(context.Context, *store.Store) error) error {
+// noAdmin names the directory, since looking in the wrong one is the likely cause.
+func (a *app) noAdmin() error {
+	return fmt.Errorf("%s klasöründe admin hesabı yok. Panel başka bir veri klasörüyle çalışıyorsa aynı KLOUDERA_DATA_DIR ile dene. "+
+		"Henüz kayıt olmadıysan `kloudera setup-link` çalıştır", a.dataDir)
+}
+
+func (a *app) withStore(ctx context.Context, create bool, command func(context.Context, *store.Store) error) error {
 	if a.dataDir == "" {
 		dir, err := defaultDataDir()
 		if err != nil {
@@ -72,10 +79,16 @@ func (a *app) withStore(ctx context.Context, command func(context.Context, *stor
 		}
 		a.dataDir = dir
 	}
+	db := filepath.Join(a.dataDir, "kloudera.db")
+	if !create {
+		if _, err := os.Stat(db); errors.Is(err, fs.ErrNotExist) {
+			return a.noAdmin()
+		}
+	}
 	if err := os.MkdirAll(a.dataDir, 0o700); err != nil {
 		return fmt.Errorf("veri klasörü açılamadı: %w", err)
 	}
-	st, err := store.Open(filepath.Join(a.dataDir, "kloudera.db"))
+	st, err := store.Open(db)
 	if err != nil {
 		return fmt.Errorf("veritabanı açılamadı: %w", err)
 	}
@@ -104,6 +117,7 @@ func (a *app) serve(ctx context.Context, st *store.Store) error {
 		Handler:           server.New(st, a.dataDir, panel.FS()),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    64 << 10,
 	}
 	url := panelURL(listener.Addr().String())
 	if !has {
@@ -113,6 +127,9 @@ func (a *app) serve(ctx context.Context, st *store.Store) error {
 			return err
 		}
 		fmt.Fprintf(a.stdout, "Admin hesabını oluşturmak için bu linki aç:\n\n  %s\n\n", link)
+	}
+	if isPublic(listener.Addr().String()) {
+		fmt.Fprint(a.stdout, "DİKKAT: Panel ağdan erişilebilir ve bağlantı şifresiz (HTTP). İnternete bu haliyle açma.\n\n")
 	}
 	fmt.Fprintf(a.stdout, "Panel: %s\n", url)
 
@@ -156,7 +173,7 @@ func (a *app) registerLink(panelURL string) (string, error) {
 func (a *app) resetPassword(ctx context.Context, st *store.Store) error {
 	admin, err := st.Admin(ctx)
 	if errors.Is(err, store.ErrNotFound) {
-		return errors.New("henüz admin hesabı yok, önce `kloudera setup-link` ile kayıt ol")
+		return a.noAdmin()
 	}
 	if err != nil {
 		return err
@@ -231,6 +248,12 @@ func (a *app) readHidden(ctx context.Context, fd int, prompt string) (string, er
 		term.Restore(fd, before)
 		return "", errors.New("vazgeçildi, şifre değişmedi")
 	}
+}
+
+// isPublic reports whether other machines can reach addr.
+func isPublic(addr string) bool {
+	ap, err := netip.ParseAddrPort(addr)
+	return err != nil || !ap.Addr().IsLoopback()
 }
 
 // panelURL turns a listen address into one that opens in a browser on this machine.

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -234,6 +235,29 @@ func TestPanelURL(t *testing.T) {
 	} {
 		if got := panelURL(addr); got != want {
 			t.Errorf("panelURL(%q) = %q, want %q", addr, got, want)
+		}
+	}
+}
+
+func TestResetPasswordInWrongDirectory(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir() + "/wrong"
+	code, out := run(dir, "", "reset-password")
+	if code != 1 || !strings.Contains(out, dir) || !strings.Contains(out, "KLOUDERA_DATA_DIR") {
+		t.Errorf("code %d, output %q", code, out)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("the wrong directory was created: %v", err)
+	}
+}
+
+func TestWarnsWhenReachableWithoutHTTPS(t *testing.T) {
+	t.Parallel()
+	for addr, want := range map[string]bool{
+		"127.0.0.1:8000": false, "[::1]:8000": false, "[::]:8000": true, "192.0.2.7:8000": true,
+	} {
+		if got := isPublic(addr); got != want {
+			t.Errorf("isPublic(%q) = %v, want %v", addr, got, want)
 		}
 	}
 }

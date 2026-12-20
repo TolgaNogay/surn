@@ -54,6 +54,10 @@ async function register(page: Page, link: string) {
 test("first user registers, the panel opens, registration closes", async ({ page, server }) => {
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(String(e)));
+  // A script or style blocked by the Content-Security-Policy only shows up here.
+  page.on("console", (m) => {
+    if (/Content.Security.Policy/i.test(m.text())) problems.push(m.text());
+  });
 
   await page.goto(server.link);
   await page.getByLabel("Şifre", { exact: true }).fill("zayif");

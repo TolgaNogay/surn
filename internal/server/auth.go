@@ -46,7 +46,7 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		Code string `json:"code"`
 		auth.Registration
 	}
-	if !readJSON(w, r, &in) {
+	if !s.readJSON(w, r, &in) {
 		return
 	}
 	closed := func() { writeError(w, http.StatusConflict, "Kayıt kapalı, admin hesabı zaten var.") }
@@ -102,7 +102,7 @@ var dummyHash = sync.OnceValue(func() string {
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Login, Password string }
-	if !readJSON(w, r, &in) {
+	if !s.readJSON(w, r, &in) {
 		return
 	}
 	key := clientKey(r.RemoteAddr)
@@ -127,10 +127,13 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	match := auth.VerifyPassword(admin.PasswordHash, in.Password)
 	<-s.hashing
 	if !known || !match {
+		// The typed name is left out: people sometimes type their password there.
+		log.Printf("login failed from %s", key)
 		writeError(w, http.StatusUnauthorized, "Kullanıcı adı veya şifre yanlış.")
 		return
 	}
 	s.logins.Reset(key)
+	log.Printf("login succeeded from %s", key)
 	if err := s.store.DeleteExpiredSessions(r.Context(), time.Now()); err != nil {
 		log.Printf("delete expired sessions: %v", err)
 	}

@@ -1,4 +1,4 @@
-.PHONY: build web test e2e dev
+.PHONY: build web test e2e dev security
 
 # Not ./..., which would also pick up Go files inside web/node_modules.
 GO_PACKAGES = ./cmd/... ./internal/...
@@ -24,6 +24,11 @@ test: web/node_modules
 # Drives the built binary with the installed Google Chrome.
 e2e: build
 	cd web && npm run e2e
+
+# Checks dependencies and the Go toolchain against known vulnerabilities.
+security:
+	go run golang.org/x/vuln/cmd/govulncheck@latest $(GO_PACKAGES)
+	cd web && npm audit
 
 # Panel with live reload on http://localhost:3000, API on port 8000.
 dev: web/node_modules

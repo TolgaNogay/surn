@@ -1,10 +1,15 @@
 package server
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"log"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -13,6 +18,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"kloudera/internal/auth"
 	"kloudera/internal/store"
@@ -285,4 +291,47 @@ func TestRequiresJSON(t *testing.T) {
 	c.wantStatus(c.do("POST", "/api/login", "login=ada", form), 415)
 	c.wantStatus(c.do("POST", "/api/login", "{", nil), 400)
 	c.wantStatus(c.do("POST", "/api/login", `{"login":"`+strings.Repeat("a", 70<<10)+`"}`, nil), 400)
+}
+
+// A client that sends its body forever slowly must not hold a connection open.
+func TestSlowBodyIsCutOff(t *testing.T) {
+	t.Parallel()
+	c := newClient(t)
+	srv := httptest.NewServer(newServer(c.st, c.dir, 100*time.Millisecond).handler(fstest.MapFS{}))
+	defer srv.Close()
+	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	fmt.Fprint(conn, "POST /api/login HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 50\r\n\r\n{")
+	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatalf("no answer to a stalled body: %v", err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 400 {
+		t.Errorf("status = %d, want 400", res.StatusCode)
+	}
+}
+
+// Not parallel: it captures the process-wide logger.
+func TestLoginsAreLoggedWithoutSecrets(t *testing.T) {
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	defer log.SetOutput(os.Stderr)
+	c := newClient(t)
+	c.register()
+	c.post("/api/login", login("typed-my-password-here", "wrong-secret"))
+	c.post("/api/login", login("ada", password))
+	got := out.String()
+	if !strings.Contains(got, "login failed from 127.0.0.1") || !strings.Contains(got, "login succeeded from 127.0.0.1") {
+		t.Errorf("log = %q", got)
+	}
+	for _, secret := range []string{"typed-my-password-here", "wrong-secret", password, c.code} {
+		if strings.Contains(got, secret) {
+			t.Errorf("log contains %q", secret)
+		}
+	}
 }

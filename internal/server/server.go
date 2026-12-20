@@ -22,15 +22,26 @@ type server struct {
 	dataDir string
 	logins  *auth.Limiter
 	hashing chan struct{} // bounds concurrent Argon2 runs, 19 MiB each
+
+	bodyTimeout time.Duration
 }
 
 func New(st *store.Store, dataDir string, panel fs.FS) http.Handler {
-	s := &server{
+	return newServer(st, dataDir, 10*time.Second).handler(panel)
+}
+
+func newServer(st *store.Store, dataDir string, bodyTimeout time.Duration) *server {
+	return &server{
 		store:   st,
 		dataDir: dataDir,
 		logins:  auth.NewLimiter(10, 15*time.Minute, time.Now),
 		hashing: make(chan struct{}, 4),
+
+		bodyTimeout: bodyTimeout,
 	}
+}
+
+func (s *server) handler(panel fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/setup", s.setup)
 	mux.HandleFunc("POST /api/register", s.register)
@@ -46,15 +57,15 @@ func New(st *store.Store, dataDir string, panel fs.FS) http.Handler {
 	crossOrigin.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "Başka bir siteden gelen istek reddedildi.")
 	}))
-	return securityHeaders(crossOrigin.Handler(mux))
+	return securityHeaders(contentPolicy(panel), crossOrigin.Handler(mux))
 }
 
-func securityHeaders(next http.Handler) http.Handler {
+func securityHeaders(policy string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer") // the setup code is part of a URL
-		h.Set("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+		h.Set("Content-Security-Policy", policy)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -81,11 +92,15 @@ func internalError(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 // readJSON decodes the body into v. On failure it answers the request and returns false.
-func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+func (s *server) readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "İstek JSON olmalı.")
 		return false
 	}
+	// A body that trickles in must not hold the connection open. Unsupported only in tests.
+	// After a failure the deadline stays, as net/http still drains the body before answering.
+	conn := http.NewResponseController(w)
+	conn.SetReadDeadline(time.Now().Add(s.bodyTimeout))
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	err := dec.Decode(v)
 	if err == nil {
@@ -97,5 +112,6 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 		writeError(w, http.StatusBadRequest, "İstek okunamadı.")
 		return false
 	}
+	conn.SetReadDeadline(time.Time{})
 	return true
 }

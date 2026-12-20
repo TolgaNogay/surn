@@ -135,7 +135,18 @@ Deploy logları dosyada tutulur, SQLite'a yazılmaz.
 - Bilinen gizli değerler loglarda maskelenir.
 - Uygulamalara Docker erişimi ve ayrıcalıklı mod verilmez.
 - `kloudera` Docker'ı yönettiği için sunucuda root yetkisine denktir. Panelin güvenliği sunucunun güvenliğidir.
-- Panel domaini ayarlanana kadar erişim şifresiz HTTP üzerindendir. Panel, domain bağlamayı ilk adım olarak ister.
+- Panel internete hiçbir zaman şifresiz HTTP ile açılmaz. Kurulum panel domainini sorar ve HTTPS ile açar. Domain yoksa panel yalnızca sunucunun içinden veya SSH tüneliyle erişilir. (Öneri)
+- HTTPS ile birlikte oturum çerezi `Secure` ve `__Host-` önekli olur, HSTS açılır. Giriş deneme sınırı gerçek istemci IP'sini yalnızca Caddy'den geliyorsa kabul eder.
+- Panel yalnızca kendi dosyalarını ve derlemede üretilen scriptleri çalıştırır (CSP). Girişler IP adresiyle loglanır, yazılan ad ve şifre loglanmaz.
+- Go sürümü ve paketler `make security` ile taranır. Her aşama sıfır bilinen açıkla biter.
+
+### Çalıştırılan uygulamalar (2. aşamadan itibaren, Öneri)
+
+- Container'lar `no-new-privileges` ile başlar, gereksiz Linux yetkileri kapatılır, işlem sayısı ve RAM sınırı vardır. Biri çökerse veya ele geçirilirse sunucuyu kilitleyememelidir.
+- Sunucunun klasörleri bağlanamaz, yalnızca Kloudera'nın oluşturduğu kalıcı diskler kullanılır.
+- Uygulamalar panele, Caddy yönetimine ve başka projelerin ağlarına erişemez. Bu, testle doğrulanır.
+- Ortam değişkenleri şifreli saklanır, panelde gizli gösterilir, build ve uygulama loglarında maskelenir.
+- Repo adresi, branch, domain ve klasör girdileri komuta veya Caddy ayarına karışamayacak şekilde doğrulanır.
 
 ## Desteklenen ortam
 

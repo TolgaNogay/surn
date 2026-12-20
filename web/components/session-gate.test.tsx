@@ -58,3 +58,11 @@ it("shows retry when the server is unreachable", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Tekrar dene" }));
   expect(await screen.findByText("panel")).toBeInTheDocument();
 });
+
+it("shows the server's own message when it answers with an error", async () => {
+  stubApi({ "GET /api/setup": { status: 500, body: { error: "Sunucuda bir hata oluştu." } } });
+  render(<SessionGate page="home">panel</SessionGate>);
+  expect(await screen.findByText("Sunucuda bir hata oluştu.")).toBeInTheDocument();
+  expect(screen.queryByText("Sunucuya ulaşılamıyor")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Tekrar dene" })).toBeInTheDocument();
+});
