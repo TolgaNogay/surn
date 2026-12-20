@@ -16,6 +16,19 @@ func TestCleanName(t *testing.T) {
 	}
 }
 
+func TestCleanDescription(t *testing.T) {
+	for typed, want := range map[string]string{"": "", "  ": "", " ilk\nsatır ": "ilk satır", strings.Repeat("ş", 200): strings.Repeat("ş", 200)} {
+		if got, wrong := CleanDescription(typed); got != want || wrong != "" {
+			t.Errorf("%q: got %q, %q", typed, got, wrong)
+		}
+	}
+	for _, bad := range []string{strings.Repeat("ş", 201), "a\x00b"} {
+		if _, wrong := CleanDescription(bad); wrong == "" {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
 func TestCleanSlug(t *testing.T) {
 	if got, msg := CleanSlug(" Production "); got != "production" || msg != "" {
 		t.Errorf("got %q, %q", got, msg)

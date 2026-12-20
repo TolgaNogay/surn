@@ -166,7 +166,7 @@ func TestSetupLinkAfterRegistration(t *testing.T) {
 	url, _, stop := serve(t, dir)
 	defer stop()
 	register(t, newHTTPClient(), url, dir)
-	if code, out := run(dir, "", "setup-link"); code != 1 || !strings.Contains(out, "Kayıt kapalı") {
+	if code, out := run(dir, "", "setup-link"); code != 1 || !strings.Contains(out, "registration is closed") {
 		t.Errorf("code %d, output %q", code, out)
 	}
 }
@@ -182,13 +182,13 @@ func TestResetPassword(t *testing.T) {
 	c := newHTTPClient()
 	register(t, c, url, dir)
 
-	for name, stdin := range map[string]string{
-		"weak":     "zayif\nzayif\n",
-		"mismatch": newPassword + "\n" + newPassword + "x\n",
-		"empty":    "",
+	for stdin, want := range map[string]string{
+		"zayif\nzayif\n":                         "at least 12 characters",
+		newPassword + "\n" + newPassword + "x\n": "not the same",
+		"":                                       "cannot read the password",
 	} {
-		if code, out := run(dir, stdin, "reset-password"); code != 1 || strings.Contains(out, newPassword) {
-			t.Errorf("%s: code %d, output %q", name, code, out)
+		if code, out := run(dir, stdin, "reset-password"); code != 1 || strings.Contains(out, newPassword) || !strings.Contains(out, want) {
+			t.Errorf("%q: code %d, output %q", stdin, code, out)
 		}
 	}
 	login := func(password string) int {
@@ -287,7 +287,7 @@ func TestDisableTwoFactor(t *testing.T) {
 	defer stop()
 	c := newHTTPClient()
 	register(t, c, url, dir)
-	if code, out := run(dir, "", "disable-2fa"); code != 0 || !strings.Contains(out, "zaten kapalı") {
+	if code, out := run(dir, "", "disable-2fa"); code != 0 || !strings.Contains(out, "already off") {
 		t.Errorf("while off: code %d, output %q", code, out)
 	}
 
@@ -313,7 +313,7 @@ func TestDisableTwoFactor(t *testing.T) {
 	if status := login(newPassword); status != 401 {
 		t.Errorf("login after reset = %d, want 401", status)
 	}
-	if code, out := run(dir, "", "disable-2fa"); code != 0 || !strings.Contains(out, "kapatıldı") {
+	if code, out := run(dir, "", "disable-2fa"); code != 0 || !strings.Contains(out, "is off") {
 		t.Errorf("code %d, output %q", code, out)
 	}
 	if status := login(newPassword); status != 200 {

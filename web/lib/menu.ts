@@ -20,112 +20,114 @@ import {
   type Icon,
 } from "@dokedu/icons/react";
 import { matches } from "@/lib/search";
+import type { Key, Translate } from "@/lib/text";
 
 type Leaf = {
-  title: string;
+  title: Key;
   href: string;
   /** Marks a page that is not built yet, and says what it will be for. */
-  soon?: string;
+  soon?: Key;
   /** The page draws its own title, with buttons next to it. */
   ownTitle?: boolean;
 };
-export type MenuItem = { icon: Icon } & (Leaf | { title: string; pages: Leaf[] });
-export type MenuGroup = { title?: string; items: MenuItem[] };
+export type MenuItem = { icon: Icon } & (Leaf | { title: Key; pages: Leaf[] });
+export type MenuGroup = { title?: Key; items: MenuItem[] };
 
 export const menu: MenuGroup[] = [
   {
     items: [
-      { title: "Genel bakış", icon: DIconHome, href: "/" },
-      { title: "Projeler", icon: DIconGrid, href: "/projects", ownTitle: true },
+      { title: "menu.overview", icon: DIconHome, href: "/" },
+      { title: "menu.projects", icon: DIconGrid, href: "/projects", ownTitle: true },
       {
-        title: "İzleme",
+        title: "menu.monitoring",
         icon: DIconActivity,
         pages: [
-          { title: "Kaynaklar", href: "/monitoring/resources", soon: "Uygulamaların işlemci, bellek ve disk kullanımı." },
-          { title: "Loglar", href: "/monitoring/logs", soon: "Uygulamalarının canlı logları tek ekranda." },
+          { title: "menu.usage", href: "/monitoring/resources", soon: "soon.usage" },
+          { title: "menu.logs", href: "/monitoring/logs", soon: "soon.logs" },
         ],
       },
-      { title: "Terminal", icon: DIconTerminal, href: "/terminal", soon: "Uygulamalarının içinde tarayıcıdan komut çalıştırma." },
+      { title: "menu.terminal", icon: DIconTerminal, href: "/terminal", soon: "soon.terminal" },
     ],
   },
   {
-    title: "Altyapı",
+    title: "menu.infrastructure",
     items: [
-      { title: "Sunucular", icon: DIconServer, href: "/servers", soon: "Sunucunun durumu ve yeni sunucu ekleme." },
+      { title: "menu.servers", icon: DIconServer, href: "/servers", soon: "soon.servers" },
       {
-        title: "Entegrasyonlar",
+        title: "menu.integrations",
         icon: DIconPlug,
         pages: [
-          { title: "GitHub", href: "/integrations/github", soon: "Repolarını bağla, her push kendiliğinden yayına çıksın." },
-          { title: "Yedek deposu", href: "/integrations/storage", soon: "Veritabanı yedeklerinin gideceği S3 uyumlu depo." },
+          { title: "menu.github", href: "/integrations/github", soon: "soon.github" },
+          { title: "menu.storage", href: "/integrations/storage", soon: "soon.storage" },
         ],
       },
       {
-        title: "Ortak değişkenler",
+        title: "menu.variables",
         icon: DIconVariable,
         pages: [
-          { title: "Genel", href: "/variables/global", soon: "Bütün projelerde kullanılacak ortam değişkenleri." },
-          { title: "Projeye özel", href: "/variables/project", soon: "Bir projenin bütün uygulamalarında geçerli değişkenler." },
+          { title: "menu.variablesGlobal", href: "/variables/global", soon: "soon.variablesGlobal" },
+          { title: "menu.variablesProject", href: "/variables/project", soon: "soon.variablesProject" },
         ],
       },
     ],
   },
   {
-    title: "Yönetim",
+    title: "menu.administration",
     items: [
       {
-        title: "Ekip",
+        title: "menu.team",
         icon: DIconUsers,
         pages: [
-          { title: "Üyeler", href: "/team/members", soon: "Panele girebilen kişiler ve yetkileri." },
-          { title: "Davetler", href: "/team/invites", soon: "Ekibine link ile yeni kişi ekleme." },
+          { title: "menu.members", href: "/team/members", soon: "soon.members" },
+          { title: "menu.invites", href: "/team/invites", soon: "soon.invites" },
         ],
       },
       {
-        title: "Bildirimler",
+        title: "menu.notifications",
         icon: DIconBell,
         pages: [
-          { title: "E-posta", href: "/notifications/email", soon: "Yayın bitince veya hata olunca e-posta." },
-          { title: "Telegram", href: "/notifications/telegram", soon: "Yayın bitince veya hata olunca Telegram mesajı." },
-          { title: "Discord", href: "/notifications/discord", soon: "Yayın bitince veya hata olunca Discord mesajı." },
+          { title: "menu.email", href: "/notifications/email", soon: "soon.email" },
+          { title: "menu.telegram", href: "/notifications/telegram", soon: "soon.telegram" },
+          { title: "menu.discord", href: "/notifications/discord", soon: "soon.discord" },
         ],
       },
       {
-        title: "Anahtarlar",
+        title: "menu.keys",
         icon: DIconKey,
         pages: [
-          { title: "SSH anahtarları", href: "/keys/ssh", soon: "Özel repolara ve sunuculara bağlanmak için anahtarlar." },
-          { title: "API anahtarları", href: "/keys/api", soon: "Surn'ü kendi scriptlerinden kullanmak için anahtarlar." },
+          { title: "menu.sshKeys", href: "/keys/ssh", soon: "soon.sshKeys" },
+          { title: "menu.apiKeys", href: "/keys/api", soon: "soon.apiKeys" },
         ],
       },
-      { title: "Etiketler", icon: DIconTag, href: "/tags", soon: "Uygulamaları etiketleyip topluca yönetme." },
+      { title: "menu.tags", icon: DIconTag, href: "/tags", soon: "soon.tags" },
       {
-        title: "Ayarlar",
+        title: "menu.settings",
         icon: DIconSettings,
         pages: [
-          { title: "Profil", href: "/settings/profile" },
-          { title: "Görünüm", href: "/settings/appearance" },
-          { title: "Güvenlik", href: "/settings/security" },
+          { title: "menu.profile", href: "/settings/profile" },
+          { title: "menu.appearance", href: "/settings/appearance" },
+          { title: "menu.language", href: "/settings/language" },
+          { title: "menu.security", href: "/settings/security" },
         ],
       },
     ],
   },
 ];
 
-export type Page = Leaf & { icon: Icon; parent?: string };
+export type Page = Leaf & { icon: Icon; parent?: Key };
 
 const aboutPages: Page[] = [
-  { title: "Yenilikler", icon: DIconSparkles, href: "/news" },
-  { title: "Dokümantasyon", icon: DIconBook, href: "/docs" },
-  { title: "Geri bildirim", icon: DIconMessageCircle, href: "/feedback", soon: "Hata bildirip öneri yazacağın yer." },
-  { title: "Destek ol", icon: DIconHeart, href: "/sponsor", soon: "Surn'ün gelişmesine destek olabileceğin yer." },
+  { title: "menu.news", icon: DIconSparkles, href: "/news" },
+  { title: "menu.docs", icon: DIconBook, href: "/docs" },
+  { title: "menu.feedback", icon: DIconMessageCircle, href: "/feedback", soon: "soon.feedback" },
+  { title: "menu.sponsor", icon: DIconHeart, href: "/sponsor", soon: "soon.sponsor" },
 ];
 
 /** The menu behind the account button, in groups. */
 export const accountMenu: Page[][] = [
   [
-    { title: "Profil", icon: DIconUser, href: "/settings/profile" },
-    { title: "Görünüm", icon: DIconPaintbrush, href: "/settings/appearance" },
+    { title: "menu.profile", icon: DIconUser, href: "/settings/profile" },
+    { title: "menu.appearance", icon: DIconPaintbrush, href: "/settings/appearance" },
   ],
   aboutPages,
 ];
@@ -143,6 +145,6 @@ export const menuPath = (path: string) => (path === "/project" ? "/projects" : p
 
 export const findPage = (path: string) => pages.find((page) => page.href === path);
 
-export function searchPages(query: string): Page[] {
-  return pages.filter((page) => matches(`${page.parent ?? ""} ${page.title}`, query));
+export function searchPages(query: string, t: Translate): Page[] {
+  return pages.filter((page) => matches(`${page.parent ? t(page.parent) : ""} ${t(page.title)}`, query));
 }

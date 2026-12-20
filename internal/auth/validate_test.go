@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"surn/internal/problem"
 )
 
 const goodPassword = "Istanbul2026!"
@@ -56,7 +58,7 @@ func TestPasswordTooLong(t *testing.T) {
 
 func TestPasswordMismatch(t *testing.T) {
 	f := CheckPassword(goodPassword, goodPassword+"x")
-	if len(f) != 1 || f["passwordConfirm"] != "Şifreler aynı değil" {
+	if len(f) != 1 || f["passwordConfirm"] != problem.PasswordMismatch {
 		t.Errorf("got %v", f)
 	}
 }

@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
 export type FieldProps = Omit<ComponentProps<"input">, "id" | "name"> & {
   name: string;
@@ -10,11 +11,13 @@ export type FieldProps = Omit<ComponentProps<"input">, "id" | "name"> & {
   hint?: string;
   /** Colors the hint as a success. */
   ok?: boolean;
+  /** Gives room for a few lines. */
+  multiline?: boolean;
   /** Drawn over the right edge of the input. */
   action?: ReactNode;
 };
 
-export function Field({ name, label, error, hint, ok, action, className = "", ...input }: FieldProps) {
+export function Field({ name, label, error, hint, ok, multiline, action, className = "", ...input }: FieldProps) {
   const noteId = `${name}-note`;
   const note = error || hint;
   return (
@@ -26,7 +29,8 @@ export function Field({ name, label, error, hint, ok, action, className = "", ..
           name={name}
           aria-invalid={error ? true : undefined}
           aria-describedby={note ? noteId : undefined}
-          className={`h-10 px-3 ${className}`}
+          render={multiline ? <textarea rows={3} /> : undefined}
+          className={cn("h-10 px-3", multiline && "block h-auto resize-none py-2.5", className)}
           {...input}
         />
         {action}

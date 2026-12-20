@@ -17,4 +17,4 @@ export function stubApi(replies: Record<string, Reply>) {
 }
 
 export const ada = { fullName: "Ada Lovelace", username: "ada", email: "ada@example.com", avatar: "" };
-export const unauthorized = { status: 401, body: { error: "Oturum açman gerekiyor." } };
+export const unauthorized = { status: 401, body: { error: "session_needed" } };

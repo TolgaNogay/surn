@@ -4,13 +4,14 @@ import { DIconLoader } from "@dokedu/icons/react";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { api, ApiError, SESSION_ENDED, type User } from "@/lib/api";
+import { api, ApiError, SESSION_ENDED, toApiError, type User } from "@/lib/api";
+import { useText } from "@/lib/language";
+import { problemText } from "@/lib/text";
 
 const paths = { register: "/register", login: "/login", home: "/" };
 type Page = keyof typeof paths;
 type Target = { page: Page; user: User | null };
-/** failed holds the server's message, or "" when it could not be reached. */
-type Failure = { failed: string };
+type Failure = { failed: ApiError };
 
 async function findTarget(): Promise<Target> {
   if ((await api.setup()).needed) return { page: "register", user: null };
@@ -37,6 +38,7 @@ export const useSetUser = () => useContext(SetUserContext);
 
 /** Shows children only on the page the visitor belongs to, and sends them there otherwise. */
 export function SessionGate({ page, children }: { page: Page; children: ReactNode }) {
+  const t = useText();
   const router = useRouter();
   const [attempt, setAttempt] = useState(0);
   const [target, setTarget] = useState<Target | Failure | null>(null);
@@ -49,7 +51,7 @@ export function SessionGate({ page, children }: { page: Page; children: ReactNod
         if (found.page === page) setTarget(found);
         else router.replace(paths[found.page]);
       },
-      (e) => current && setTarget({ failed: e instanceof ApiError && e.status > 0 ? e.message : "" }),
+      (e) => current && setTarget({ failed: toApiError(e) }),
     );
     return () => {
       current = false;
@@ -77,9 +79,9 @@ export function SessionGate({ page, children }: { page: Page; children: ReactNod
       {target ? (
         <div className="space-y-4 text-center" role="alert">
           <div className="space-y-1">
-            <h1 className="text-lg font-semibold">{target.failed || "Sunucuya ulaşılamıyor"}</h1>
+            <h1 className="text-lg font-semibold">{problemText(t, target.failed)}</h1>
             <p className="text-sm text-muted-foreground">
-              {target.failed ? "Ayrıntı için sunucudaki Surn loglarına bak." : "Surn çalışıyor mu, kontrol et."}
+              {t(target.failed.status > 0 ? "gate.logs" : "gate.running")}
             </p>
           </div>
           <Button
@@ -89,11 +91,11 @@ export function SessionGate({ page, children }: { page: Page; children: ReactNod
               setAttempt((n) => n + 1);
             }}
           >
-            Tekrar dene
+            {t("action.retry")}
           </Button>
         </div>
       ) : (
-        <span role="status" aria-label="Yükleniyor">
+        <span role="status" aria-label={t("loading")}>
           <DIconLoader className="size-6 animate-spin text-muted-foreground" />
         </span>
       )}

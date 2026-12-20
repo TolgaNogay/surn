@@ -47,13 +47,13 @@ it("register shows a server field error under its field and keeps the typed valu
     ...needed,
     "POST /api/register": {
       status: 422,
-      body: { error: "Formdaki hataları düzelt.", fields: { username: "Bu ad olmaz" } },
+      body: { error: "form_invalid", fields: { username: "username_invalid" } },
     },
   });
   render(<RegisterPage />);
   await fill();
   const username = screen.getByLabelText("Kullanıcı adı");
-  await waitFor(() => expect(username).toHaveAccessibleDescription("Bu ad olmaz"));
+  await waitFor(() => expect(username).toHaveAccessibleDescription(/^3-32 karakter/));
   expect(username).toBeInvalid();
   expect(username).toHaveValue("ada");
   expect(screen.getByLabelText("Şifre")).toHaveValue(password);
@@ -101,7 +101,7 @@ it("does not send a weak or mismatched password", async () => {
 
 it("explains how to get a new link when the code is rejected", async () => {
   window.history.replaceState(null, "", "/register?code=old");
-  stubApi({ ...needed, "POST /api/register": { status: 403, body: { error: "Kayıt linki geçersiz." } } });
+  stubApi({ ...needed, "POST /api/register": { status: 403, body: { error: "link_invalid" } } });
   render(<RegisterPage />);
   await fill();
   expect(await screen.findByText("surn setup-link")).toBeInTheDocument();
@@ -111,7 +111,7 @@ it("explains how to get a new link when the code is rejected", async () => {
 
 it("goes to login when registration has closed meanwhile", async () => {
   window.history.replaceState(null, "", "/register?code=abc");
-  stubApi({ ...needed, "POST /api/register": { status: 409, body: { error: "Kayıt kapalı." } } });
+  stubApi({ ...needed, "POST /api/register": { status: 409, body: { error: "registration_closed" } } });
   render(<RegisterPage />);
   await fill();
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));

@@ -15,11 +15,13 @@ const list = [project(1, "Şirket", 2), project(2, "Blog"), project(3, "Çiçek�
 const names = () => screen.getAllByRole("listitem").map((card) => within(card).getAllByRole("link")[0].textContent);
 
 it("creates the first project and opens it", async () => {
-  stubApi({ "GET /api/projects": { status: 200, body: [] }, "POST /api/projects": { status: 422, body: { error: "x", fields: { name: "Bu ad zaten kullanılıyor." } } } });
+  stubApi({ "GET /api/projects": { status: 200, body: [] }, "POST /api/projects": { status: 422, body: { error: "x", fields: { name: "name_taken" } } } });
   render(<Projects />);
   expect(await screen.findByText("Henüz projen yok.")).toBeInTheDocument();
   await userEvent.click(screen.getAllByRole("button", { name: "Yeni Proje" })[0]);
-  await userEvent.type(await screen.findByLabelText("Proje adı"), "Blog");
+  expect(await screen.findByRole("dialog", { name: "Yeni Proje" })).toHaveAccessibleDescription(/production ortamı hazır gelir/);
+  await waitFor(() => expect(screen.getByLabelText("Proje adı")).toHaveFocus());
+  await userEvent.keyboard("Blog");
   await userEvent.click(screen.getByRole("button", { name: "Oluştur" }));
   await waitFor(() => expect(screen.getByLabelText("Proje adı")).toHaveAccessibleDescription("Bu ad zaten kullanılıyor."));
 
@@ -51,7 +53,7 @@ it("lists, searches and sorts", async () => {
 it("asks before deleting, and says why it cannot", async () => {
   const fetchMock = stubApi({
     "GET /api/projects": { status: 200, body: list },
-    "DELETE /api/projects/1": { status: 409, body: { error: "Önce içindeki kaynakları sil." } },
+    "DELETE /api/projects/1": { status: 409, body: { error: "not_empty" } },
   });
   render(<Projects />);
   await userEvent.click(await screen.findByRole("button", { name: "Şirket: ayarlar" }));

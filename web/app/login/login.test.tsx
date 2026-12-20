@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 it("shows the server error, then opens the panel after a good login", async () => {
   const closed = { "GET /api/setup": { status: 200, body: { needed: false } }, "GET /api/me": unauthorized };
-  stubApi({ ...closed, "POST /api/login": { status: 401, body: { error: "Kullanıcı adı veya şifre yanlış." } } });
+  stubApi({ ...closed, "POST /api/login": { status: 401, body: { error: "login_wrong" } } });
   render(<LoginPage />);
   await userEvent.type(await screen.findByLabelText("Kullanıcı adı veya e-posta"), "ada");
   await userEvent.type(screen.getByLabelText("Şifre"), "x");
@@ -34,7 +34,7 @@ it("warns while Caps Lock is on", async () => {
 
 it("asks for the second step, then signs in with the same password", async () => {
   const closed = { "GET /api/setup": { status: 200, body: { needed: false } }, "GET /api/me": unauthorized };
-  stubApi({ ...closed, "POST /api/login": { status: 401, body: { error: "Doğrulama kodu gerekli.", codeNeeded: true } } });
+  stubApi({ ...closed, "POST /api/login": { status: 401, body: { error: "code_needed", codeNeeded: true } } });
   render(<LoginPage />);
   await userEvent.type(await screen.findByLabelText("Kullanıcı adı veya e-posta"), "ada");
   await userEvent.type(screen.getByLabelText("Şifre"), "gizli");
@@ -44,10 +44,10 @@ it("asks for the second step, then signs in with the same password", async () =>
   expect(code).toHaveAttribute("autocomplete", "one-time-code");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
-  stubApi({ ...closed, "POST /api/login": { status: 401, body: { error: "Kod yanlış.", codeNeeded: true } } });
+  stubApi({ ...closed, "POST /api/login": { status: 401, body: { error: "code_wrong", codeNeeded: true } } });
   await userEvent.type(code, "111111");
   await userEvent.click(screen.getByRole("button", { name: "Doğrula" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Kod yanlış.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Kod yanlış veya daha önce kullanıldı.");
 
   const fetchMock = stubApi({ ...closed, "POST /api/login": { status: 200, body: ada } });
   await userEvent.click(screen.getByRole("button", { name: "Yedek kod kullan" }));
@@ -62,7 +62,7 @@ it("goes back from the second step with an empty password", async () => {
   stubApi({
     "GET /api/setup": { status: 200, body: { needed: false } },
     "GET /api/me": unauthorized,
-    "POST /api/login": { status: 401, body: { error: "Doğrulama kodu gerekli.", codeNeeded: true } },
+    "POST /api/login": { status: 401, body: { error: "code_needed", codeNeeded: true } },
   });
   render(<LoginPage />);
   await userEvent.type(await screen.findByLabelText("Kullanıcı adı veya e-posta"), "ada");

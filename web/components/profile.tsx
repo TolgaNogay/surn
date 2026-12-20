@@ -6,23 +6,25 @@ import { FormError } from "@/components/auth-shell";
 import { Avatar } from "@/components/avatar";
 import { useSetUser, useUser } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
-import { api, errorMessage, type User } from "@/lib/api";
+import { api, ApiError, toApiError, type User } from "@/lib/api";
+import { useText } from "@/lib/language";
 import { squarePhoto } from "@/lib/photo";
 
 export function Profile() {
+  const t = useText();
   const user = useUser();
   const setUser = useSetUser();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ApiError | null>(null);
 
   async function save(request: () => Promise<User>) {
-    setError("");
+    setError(null);
     setBusy(true);
     try {
       setUser(await request());
     } catch (e) {
-      setError(errorMessage(e));
+      setError(toApiError(e));
     } finally {
       setBusy(false);
     }
@@ -36,37 +38,37 @@ export function Profile() {
     try {
       photo = await squarePhoto(file);
     } catch {
-      setError("Bu dosya açılamadı. JPG veya PNG dene.");
+      setError(new ApiError(0, "photo_not_opened"));
       return;
     }
     await save(() => api.setAvatar(photo));
   }
 
   const rows = [
-    ["Ad soyad", user.fullName],
-    ["Kullanıcı adı", user.username],
-    ["E-posta", user.email],
+    [t("register.fullName"), user.fullName],
+    [t("register.username"), user.username],
+    [t("register.email"), user.email],
   ];
   return (
     <div className="max-w-xl rounded-xl border bg-card px-5 sm:px-6">
       <div className="flex flex-wrap items-center gap-4 py-5">
         <Avatar user={user} className="size-16 text-xl" />
         <div className="flex flex-wrap gap-2">
-          <input ref={input} type="file" accept="image/*" aria-label="Fotoğraf seç" className="sr-only" tabIndex={-1} onChange={choose} />
+          <input ref={input} type="file" accept="image/*" aria-label={t("profile.choose")} className="sr-only" tabIndex={-1} onChange={choose} />
           <Button variant="secondary" size="lg" disabled={busy} onClick={() => input.current?.click()}>
             <DIconCamera />
-            {user.avatar ? "Fotoğrafı Değiştir" : "Fotoğraf Yükle"}
+            {t(user.avatar ? "profile.change" : "profile.upload")}
           </Button>
           {user.avatar && (
             <Button variant="ghost" size="lg" disabled={busy} onClick={() => save(api.deleteAvatar)}>
-              Kaldır
+              {t("profile.remove")}
             </Button>
           )}
         </div>
       </div>
       {error && (
         <div className="pb-5">
-          <FormError message={error} />
+          <FormError problem={error} />
         </div>
       )}
       <dl className="divide-y border-t">

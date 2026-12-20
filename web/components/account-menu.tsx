@@ -8,23 +8,26 @@ import { Fragment, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { useUser } from "@/components/session-gate";
 import { menuPopup, menuRow } from "@/components/ui/menu";
-import { api, errorMessage } from "@/lib/api";
+import { api, toApiError, type ApiError } from "@/lib/api";
+import { useText } from "@/lib/language";
 import { accountMenu } from "@/lib/menu";
 import { useUnreadNews } from "@/lib/news";
+import { problemText } from "@/lib/text";
 
 export function AccountMenu() {
+  const t = useText();
   const router = useRouter();
   const user = useUser();
   const unread = useUnreadNews();
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ApiError | null>(null);
 
   async function logout() {
-    setError("");
+    setError(null);
     try {
       await api.logout();
       router.replace("/login");
     } catch (e) {
-      setError(errorMessage(e));
+      setError(toApiError(e));
     }
   }
 
@@ -32,12 +35,12 @@ export function AccountMenu() {
     <div className="min-w-0 flex-1">
       {error && (
         <p role="alert" className="mb-2 px-1 text-sm text-destructive">
-          {error}
+          {problemText(t, error)}
         </p>
       )}
       <Menu.Root>
         <Menu.Trigger
-          aria-label="Hesap menüsü"
+          aria-label={t("account.menu")}
           className="group flex w-full items-center gap-2.5 rounded-lg border border-b-2 bg-background p-1.5 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 md:group-data-narrow/side:p-0.5"
         >
           <span className="relative shrink-0">
@@ -60,7 +63,7 @@ export function AccountMenu() {
                   {group.map(({ href, title, icon: Icon }) => (
                     <Menu.LinkItem key={href} closeOnClick render={<Link href={href} />} className={menuRow}>
                       <Icon className={`size-4 ${href === "/sponsor" ? "text-pink-600 dark:text-pink-400" : ""}`} />
-                      {title}
+                      {t(title)}
                       {href === "/news" && unread > 0 && (
                         <span className="ml-auto rounded-full bg-red-600 px-1.5 text-xs leading-5 text-white">{unread > 9 ? "9+" : unread}</span>
                       )}
@@ -71,7 +74,7 @@ export function AccountMenu() {
               <Menu.Separator className="my-1.5 h-px bg-border" />
               <Menu.Item onClick={logout} className={menuRow}>
                 <DIconLogout className="size-4" />
-                Çıkış yap
+                {t("account.logout")}
               </Menu.Item>
             </Menu.Popup>
           </Menu.Positioner>

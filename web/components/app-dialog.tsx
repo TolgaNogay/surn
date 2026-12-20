@@ -1,9 +1,11 @@
 "use client";
 
+import { DIconFolderGit } from "@dokedu/icons/react";
 import { useState } from "react";
 import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
 import { api, type App } from "@/lib/api";
+import { useText } from "@/lib/language";
 
 /** "https://github.com/ada/Yeni_Site.git" suggests "yeni-site". */
 const suggestName = (repo: string) =>
@@ -17,6 +19,7 @@ type Props = { environmentId: number; app?: App; onClose: () => void; onSaved: (
 
 /** Adds an app to an environment, or changes the given one. */
 export function AppDialog({ environmentId, app, onClose, onSaved }: Props) {
+  const t = useText();
   const [repo, setRepo] = useState(app?.repo ?? "");
   const [typedName, setTypedName] = useState(app?.name);
   const [branch, setBranch] = useState(app?.branch ?? "main");
@@ -35,13 +38,15 @@ export function AppDialog({ environmentId, app, onClose, onSaved }: Props) {
   const plain = { autoComplete: "off", autoCapitalize: "none", spellCheck: false };
   return (
     <FormDialog
-      title={app ? "Uygulama ayarları" : "Yeni Kaynak"}
-      submitLabel={app ? "Kaydet" : "Ekle"}
+      icon={DIconFolderGit}
+      text={app ? app.name : t("resource.newText")}
+      title={t(app ? "resource.settings" : "resource.new")}
+      submitLabel={t(app ? "action.save" : "action.add")}
       onSubmit={submit}
       onClose={onClose}
       deletion={
         app && {
-          label: "Uygulamayı sil",
+          label: t("resource.delete"),
           run: async () => {
             await api.deleteApp(app.id);
             onSaved();
@@ -53,8 +58,8 @@ export function AppDialog({ environmentId, app, onClose, onSaved }: Props) {
         <>
           <Field
             name="repo"
-            label="Repo adresi"
-            placeholder="https://github.com/kullanici/repo"
+            label={t("resource.repo")}
+            placeholder={t("resource.repoExample")}
             inputMode="url"
             required
             {...plain}
@@ -62,15 +67,15 @@ export function AppDialog({ environmentId, app, onClose, onSaved }: Props) {
             value={repo}
             onChange={(e) => setRepo(e.target.value)}
           />
-          <Field name="name" label="Ad" required {...plain} error={errors.name} value={name} onChange={(e) => setTypedName(e.target.value)} />
+          <Field name="name" label={t("resource.name")} required {...plain} error={errors.name} value={name} onChange={(e) => setTypedName(e.target.value)} />
           <div className="grid grid-cols-2 items-start gap-4">
-            <Field name="branch" label="Branch" required {...plain} error={errors.branch} value={branch} onChange={(e) => setBranch(e.target.value)} />
-            <Field name="port" label="Port" inputMode="numeric" required {...plain} error={errors.port} value={port} onChange={(e) => setPort(e.target.value)} />
+            <Field name="branch" label={t("resource.branch")} required {...plain} error={errors.branch} value={branch} onChange={(e) => setBranch(e.target.value)} />
+            <Field name="port" label={t("resource.port")} inputMode="numeric" required {...plain} error={errors.port} value={port} onChange={(e) => setPort(e.target.value)} />
           </div>
           <Field
             name="domain"
-            label="Domain (isteğe bağlı)"
-            placeholder="blog.ornek.com"
+            label={t("resource.domainOptional")}
+            placeholder={t("resource.domainExample")}
             inputMode="url"
             {...plain}
             error={errors.domain}

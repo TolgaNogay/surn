@@ -21,21 +21,23 @@ import (
 
 	"surn/internal/auth"
 	"surn/internal/panel"
+	"surn/internal/problem"
 	"surn/internal/server"
 	"surn/internal/store"
 )
 
-const usage = `Kullanım: surn <komut>
+// The terminal speaks English only: a fresh server rarely knows the language of its owner.
+const usage = `Usage: surn <command>
 
-  serve            Paneli başlatır
-  setup-link       İlk kayıt için gereken linki gösterir
-  reset-password   Admin şifresini değiştirir ve açık oturumları kapatır
-  disable-2fa      İki adımlı doğrulamayı kapatır (telefon ve yedek kodlar kaybolduysa)
+  serve            Starts the panel
+  setup-link       Shows the link for the first registration
+  reset-password   Changes the admin password and signs out everywhere
+  disable-2fa      Turns off two-factor login (when the phone and recovery codes are lost)
 
-Ayarlar (ortam değişkeni):
-  SURN_ADDR      Dinlenecek adres (varsayılan 127.0.0.1:8000)
-  SURN_DATA_DIR  Veri klasörü
-  SURN_URL       Linklerde gösterilecek panel adresi
+Settings (environment variables):
+  SURN_ADDR      Address to listen on (default 127.0.0.1:8000)
+  SURN_DATA_DIR  Data directory
+  SURN_URL       Panel address to show in links
 `
 
 type app struct {
@@ -63,7 +65,7 @@ func Run(ctx context.Context, args []string, env func(string) string, stdin io.R
 		a.addr = "127.0.0.1:8000"
 	}
 	if err := a.withStore(ctx, args[0] == "serve" || args[0] == "setup-link", commands[args[0]]); err != nil {
-		fmt.Fprintln(stderr, "Hata:", err)
+		fmt.Fprintln(stderr, "Error:", err)
 		return 1
 	}
 	return 0
@@ -71,8 +73,8 @@ func Run(ctx context.Context, args []string, env func(string) string, stdin io.R
 
 // noAdmin names the directory, since looking in the wrong one is the likely cause.
 func (a *app) noAdmin() error {
-	return fmt.Errorf("%s klasöründe admin hesabı yok. Panel başka bir veri klasörüyle çalışıyorsa aynı SURN_DATA_DIR ile dene. "+
-		"Henüz kayıt olmadıysan `surn setup-link` çalıştır", a.dataDir)
+	return fmt.Errorf("there is no admin account in %s. If the panel uses another data directory, set the same SURN_DATA_DIR. "+
+		"If you have not registered yet, run `surn setup-link`", a.dataDir)
 }
 
 func (a *app) withStore(ctx context.Context, create bool, command func(context.Context, *store.Store) error) error {
@@ -90,11 +92,11 @@ func (a *app) withStore(ctx context.Context, create bool, command func(context.C
 		}
 	}
 	if err := os.MkdirAll(a.dataDir, 0o700); err != nil {
-		return fmt.Errorf("veri klasörü açılamadı: %w", err)
+		return fmt.Errorf("cannot open the data directory: %w", err)
 	}
 	st, err := store.Open(db)
 	if err != nil {
-		return fmt.Errorf("veritabanı açılamadı: %w", err)
+		return fmt.Errorf("cannot open the database: %w", err)
 	}
 	defer st.Close()
 	return command(ctx, st)
@@ -115,7 +117,7 @@ func (a *app) serve(ctx context.Context, st *store.Store) error {
 	}
 	listener, err := net.Listen("tcp", a.addr)
 	if err != nil {
-		return fmt.Errorf("%s adresi dinlenemiyor, başka bir program kullanıyor olabilir: %w", a.addr, err)
+		return fmt.Errorf("cannot listen on %s, another program may be using it: %w", a.addr, err)
 	}
 	srv := &http.Server{
 		Handler:           server.New(st, a.dataDir, panel.FS()),
@@ -130,10 +132,10 @@ func (a *app) serve(ctx context.Context, st *store.Store) error {
 			listener.Close()
 			return err
 		}
-		fmt.Fprintf(a.stdout, "Admin hesabını oluşturmak için bu linki aç:\n\n  %s\n\n", link)
+		fmt.Fprintf(a.stdout, "Open this link to create the admin account:\n\n  %s\n\n", link)
 	}
 	if isPublic(listener.Addr().String()) {
-		fmt.Fprint(a.stdout, "DİKKAT: Panel ağdan erişilebilir ve bağlantı şifresiz (HTTP). İnternete bu haliyle açma.\n\n")
+		fmt.Fprint(a.stdout, "WARNING: The panel can be reached from the network and the connection is not encrypted (HTTP). Do not expose it to the internet like this.\n\n")
 	}
 	fmt.Fprintf(a.stdout, "Panel: %s\n", url)
 
@@ -159,7 +161,7 @@ func (a *app) setupLink(ctx context.Context, st *store.Store) error {
 		return err
 	}
 	if has {
-		return errors.New("Kayıt kapalı, admin hesabı zaten var. Şifreni unuttuysan `surn reset-password` çalıştır.")
+		return errors.New("registration is closed, the admin account exists. If you forgot the password, run `surn reset-password`")
 	}
 	link, err := a.registerLink(a.panelURL(a.addr))
 	if err != nil {
@@ -174,6 +176,12 @@ func (a *app) registerLink(panelURL string) (string, error) {
 	return panelURL + "/register?code=" + code, err
 }
 
+var passwordProblems = map[problem.Code]string{
+	problem.PasswordWeak:     "the password needs at least 12 characters, with an uppercase letter, a lowercase letter, a digit and a symbol",
+	problem.PasswordLong:     "the password can have at most 128 characters",
+	problem.PasswordMismatch: "the passwords are not the same",
+}
+
 func (a *app) resetPassword(ctx context.Context, st *store.Store) error {
 	admin, err := st.Admin(ctx)
 	if errors.Is(err, store.ErrNotFound) {
@@ -182,20 +190,20 @@ func (a *app) resetPassword(ctx context.Context, st *store.Store) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.stdout, "%s için yeni şifre belirle. En az 12 karakter; büyük harf, küçük harf, rakam ve özel işaret içermeli.\n", admin.Username)
+	fmt.Fprintf(a.stdout, "Choose a new password for %s.\n", admin.Username)
 	ask := a.passwordReader(ctx)
-	password, err := ask("Yeni şifre: ")
+	password, err := ask("New password: ")
 	if err != nil {
 		return err
 	}
-	confirm, err := ask("Yeni şifre tekrar: ")
+	confirm, err := ask("Repeat new password: ")
 	if err != nil {
 		return err
 	}
 	fields := auth.CheckPassword(password, confirm)
 	for _, name := range []string{"password", "passwordConfirm"} {
 		if fields[name] != "" {
-			return errors.New(fields[name])
+			return errors.New(passwordProblems[fields[name]])
 		}
 	}
 	hash, err := auth.HashPassword(password)
@@ -205,11 +213,11 @@ func (a *app) resetPassword(ctx context.Context, st *store.Store) error {
 	if err := st.SetPassword(ctx, hash); err != nil {
 		return err
 	}
-	fmt.Fprintln(a.stdout, "Şifre değişti, açık oturumlar kapatıldı.")
+	fmt.Fprintln(a.stdout, "Password changed, all sessions are signed out.")
 	if tf, err := st.TwoFactor(ctx); err != nil {
 		return err
 	} else if tf.Secret != nil {
-		fmt.Fprintln(a.stdout, "Girişte doğrulama kodu da istenecek. Telefonun ve yedek kodların yoksa `surn disable-2fa` çalıştır.")
+		fmt.Fprintln(a.stdout, "Signing in still needs a verification code. Without your phone and recovery codes, run `surn disable-2fa`.")
 	}
 	return nil
 }
@@ -223,13 +231,13 @@ func (a *app) disableTwoFactor(ctx context.Context, st *store.Store) error {
 		return err
 	}
 	if tf.Secret == nil {
-		fmt.Fprintln(a.stdout, "İki adımlı doğrulama zaten kapalı.")
+		fmt.Fprintln(a.stdout, "Two-factor login is already off.")
 		return nil
 	}
 	if err := st.DisableTwoFactor(ctx); err != nil {
 		return err
 	}
-	fmt.Fprintln(a.stdout, "İki adımlı doğrulama kapatıldı. Artık sadece şifrenle girebilirsin, panelden tekrar açmayı unutma.")
+	fmt.Fprintln(a.stdout, "Two-factor login is off. Your password alone is enough now, so remember to turn it on again in the panel.")
 	return nil
 }
 
@@ -245,7 +253,7 @@ func (a *app) passwordReader(ctx context.Context) func(prompt string) (string, e
 			err = nil
 		}
 		if err != nil {
-			return "", errors.New("şifre okunamadı")
+			return "", errors.New("cannot read the password")
 		}
 		return strings.TrimRight(line, "\r\n"), nil
 	}
@@ -274,7 +282,7 @@ func (a *app) readHidden(ctx context.Context, fd int, prompt string) (string, er
 		return string(r.line), r.err
 	case <-ctx.Done():
 		term.Restore(fd, before)
-		return "", errors.New("vazgeçildi, şifre değişmedi")
+		return "", errors.New("cancelled, the password did not change")
 	}
 }
 

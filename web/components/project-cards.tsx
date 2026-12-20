@@ -6,8 +6,10 @@ import { useState } from "react";
 import { ProjectDialog } from "@/components/project-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { environmentPath, type Project } from "@/lib/api";
+import { useText } from "@/lib/language";
 
 export function ProjectCards({ projects, onChanged }: { projects: Project[]; onChanged: () => void }) {
+  const t = useText();
   const [editing, setEditing] = useState<Project | null>(null);
   return (
     <>
@@ -30,12 +32,12 @@ export function ProjectCards({ projects, onChanged }: { projects: Project[]; onC
               </div>
               <div className="flex items-center border-t py-2 text-xs text-muted-foreground">
                 <p className="flex-1">
-                  <b className="text-foreground">{project.environments.length}</b> ortam · <b className="text-foreground">{project.resources}</b> kaynak
+                  {t("projects.environments", { count: project.environments.length })} {"·"} {t("projects.resources", { count: project.resources })}
                 </p>
                 <Link
                   href={`${path}&new=1`}
-                  aria-label={`${project.name}: yeni kaynak`}
-                  title="Yeni kaynak"
+                  aria-label={t("projects.addTo", { project: project.name })}
+                  title={t("resource.new")}
                   className={buttonVariants({ variant: "ghost", size: "icon", className: "relative" })}
                 >
                   <DIconPlus />
@@ -44,8 +46,8 @@ export function ProjectCards({ projects, onChanged }: { projects: Project[]; onC
                   variant="ghost"
                   size="icon"
                   className="relative"
-                  aria-label={`${project.name}: ayarlar`}
-                  title="Ayarlar"
+                  aria-label={t("projects.settingsOf", { project: project.name })}
+                  title={t("projects.settings")}
                   onClick={() => setEditing(project)}
                 >
                   <DIconSettings />

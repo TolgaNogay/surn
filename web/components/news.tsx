@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect } from "react";
+import { useLanguage, useText } from "@/lib/language";
 import { markNewsRead, news } from "@/lib/news";
 
-const day = new Intl.DateTimeFormat("tr", { dateStyle: "long", timeZone: "UTC" });
-
 export function News() {
+  const t = useText();
+  const { language } = useLanguage();
+  const day = new Intl.DateTimeFormat(language, { dateStyle: "long", timeZone: "UTC" });
   useEffect(markNewsRead, []);
   return (
     <ol className="max-w-xl divide-y rounded-xl border bg-card px-5 sm:px-6">
@@ -14,8 +16,8 @@ export function News() {
           <time dateTime={item.date} className="text-xs text-muted-foreground">
             {day.format(new Date(item.date))}
           </time>
-          <h2 className="font-semibold">{item.title}</h2>
-          <p className="text-muted-foreground">{item.text}</p>
+          <h2 className="font-semibold">{t(`news.${item.id}.title`)}</h2>
+          <p className="text-muted-foreground">{t(`news.${item.id}.text`)}</p>
         </li>
       ))}
     </ol>

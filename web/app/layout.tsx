@@ -1,24 +1,25 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Inter_Tight } from "next/font/google";
-import { THEME_SCRIPT } from "@/lib/theme-script";
+import { HEAD_SCRIPT } from "@/lib/head-script";
+import { FALLBACK } from "@/lib/languages";
 import "./globals.css";
 
-// latin-ext carries the Turkish letters ğ, ş, ı and İ.
+// latin-ext carries the Turkish letters ğ, ş, ı and İ. Korean comes from the fonts of the system.
 const sans = Inter_Tight({ variable: "--font-inter-tight", subsets: ["latin", "latin-ext"] });
 const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin", "latin-ext"] });
 
 export const metadata: Metadata = {
   title: "Surn",
-  description: "Kendi sunucunda deploy paneli",
+  description: "Deploy panel for your own server",
   robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // The theme script changes the class before React starts.
-    <html lang="tr" className={`${sans.variable} ${mono.variable} antialiased`} suppressHydrationWarning>
+    // The head script sets the class and language before React starts.
+    <html lang={FALLBACK} className={`${sans.variable} ${mono.variable} antialiased`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: HEAD_SCRIPT }} />
       </head>
       <body>{children}</body>
     </html>

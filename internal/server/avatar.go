@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"time"
 
+	"surn/internal/problem"
 	"surn/internal/store"
 )
 
@@ -24,7 +25,7 @@ func (s *server) avatar(w http.ResponseWriter, r *http.Request) {
 	}
 	photo, err := s.store.Avatar(r.Context())
 	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "Profil fotoğrafı yok.")
+		writeError(w, http.StatusNotFound, problem.PhotoMissing)
 		return
 	}
 	if err != nil {
@@ -41,7 +42,7 @@ func (s *server) setAvatar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Header.Get("Content-Type") != "image/jpeg" {
-		writeError(w, http.StatusUnsupportedMediaType, "Fotoğraf JPEG olmalı.")
+		writeError(w, http.StatusUnsupportedMediaType, problem.PhotoNotJPEG)
 		return
 	}
 	conn := http.NewResponseController(w)
@@ -52,7 +53,7 @@ func (s *server) setAvatar(w http.ResponseWriter, r *http.Request) {
 		body, err = cleanPhoto(body)
 	}
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "Fotoğraf okunamadı.")
+		writeError(w, http.StatusBadRequest, problem.PhotoUnreadable)
 		return
 	}
 	sum := sha256.Sum256(body)

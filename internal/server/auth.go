@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"log"
 	"math"
 	"net/http"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"surn/internal/auth"
+	"surn/internal/problem"
 	"surn/internal/store"
 )
 
@@ -56,7 +56,7 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 	if !s.readJSON(w, r, &in) {
 		return
 	}
-	closed := func() { writeError(w, http.StatusConflict, "Kayıt kapalı, admin hesabı zaten var.") }
+	closed := func() { writeError(w, http.StatusConflict, problem.RegistrationClosed) }
 	has, err := s.store.HasAdmin(r.Context())
 	if err != nil {
 		internalError(w, r, err)
@@ -67,12 +67,12 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !auth.SetupCodeMatches(s.dataDir, in.Code) {
-		writeError(w, http.StatusForbidden, "Kayıt linki geçersiz.")
+		writeError(w, http.StatusForbidden, problem.LinkInvalid)
 		return
 	}
 	form, fields := in.Registration.Validate()
 	if len(fields) > 0 {
-		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: "Formdaki hataları düzelt.", Fields: fields})
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid, Fields: fields})
 		return
 	}
 	s.hashing <- struct{}{}
@@ -128,7 +128,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	if match := s.passwordMatches(admin.PasswordHash, in.Password); !known || !match {
 		// The typed name is left out: people sometimes type their password there.
 		log.Printf("login failed from %s", key)
-		writeError(w, http.StatusUnauthorized, "Kullanıcı adı veya şifre yanlış.")
+		writeError(w, http.StatusUnauthorized, problem.LoginWrong)
 		return
 	}
 	tf, err := s.store.TwoFactor(r.Context())
@@ -138,7 +138,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if tf.Secret != nil {
 		if withoutSpaces(in.Code) == "" {
-			writeJSON(w, http.StatusUnauthorized, errorBody{Error: "Doğrulama kodu gerekli.", CodeNeeded: true})
+			writeJSON(w, http.StatusUnauthorized, errorBody{Error: problem.CodeNeeded, CodeNeeded: true})
 			return
 		}
 		switch result, err := s.useCode(w, r.Context(), tf.Secret, in.Code); {
@@ -149,7 +149,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 			return
 		case result == codeWrong:
 			log.Printf("login with the right password but a wrong code from %s", key)
-			writeJSON(w, http.StatusUnauthorized, errorBody{Error: wrongCode, CodeNeeded: true})
+			writeJSON(w, http.StatusUnauthorized, errorBody{Error: problem.CodeWrong, CodeNeeded: true})
 			return
 		}
 	}
@@ -174,7 +174,7 @@ func attempt(w http.ResponseWriter, l *auth.Limiter, key string) bool {
 	if ok, retry := l.Allowed(key); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int(retry.Seconds())+1))
 		minutes := int(math.Ceil(retry.Minutes()))
-		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("Çok fazla hatalı deneme. %d dakika sonra tekrar dene.", minutes))
+		writeJSON(w, http.StatusTooManyRequests, errorBody{Error: problem.TooManyAttempts, Minutes: minutes})
 		return false
 	}
 	l.Fail(key)
@@ -203,7 +203,7 @@ func (s *server) session(w http.ResponseWriter, r *http.Request) (tokenHash []by
 		}
 	}
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "Oturum açman gerekiyor.")
+		writeError(w, http.StatusUnauthorized, problem.SessionNeeded)
 	}
 	return tokenHash, ok
 }

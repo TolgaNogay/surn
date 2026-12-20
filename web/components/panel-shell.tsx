@@ -10,11 +10,13 @@ import { MenuSearch } from "@/components/menu-search";
 import { PageHeader } from "@/components/page-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
+import { useText } from "@/lib/language";
 import { findPage, menu, menuPath, type MenuItem } from "@/lib/menu";
 import { useStored } from "@/lib/stored";
 
 /** The sidebar and title around every page of the signed-in panel. */
 export function PanelShell({ children }: { children: ReactNode }) {
+  const t = useText();
   const path = usePathname();
   // On phones the menu is folded, and remembers the page it was opened on so that it closes after a tap.
   const [openedOn, setOpenedOn] = useState<string | null>(null);
@@ -23,7 +25,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
   // Only wide screens narrow the sidebar to its icons. On phones the styles below ignore it.
   const [width, setWidth] = useStored("sidebar");
   const narrow = width === "narrow";
-  const narrowLabel = narrow ? "Menüyü genişlet" : "Menüyü daralt";
+  const narrowLabel = t(narrow ? "menu.widen" : "menu.narrow");
   // On a short screen the open page can be below the edge of the menu.
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -38,7 +40,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
         <div className="flex items-center justify-between p-4 md:pb-3">
           <div className="flex items-center gap-2">
             <Logo />
-            <span className="pt-0.5 text-xs text-muted-foreground md:group-data-narrow/side:hidden">v{process.env.NEXT_PUBLIC_VERSION}</span>
+            <span className="pt-0.5 text-xs text-muted-foreground md:group-data-narrow/side:hidden">{`v${process.env.NEXT_PUBLIC_VERSION}`}</span>
           </div>
           <div className="flex md:group-data-narrow/side:hidden">
             <ThemeToggle />
@@ -46,7 +48,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
               variant="ghost"
               size="icon-lg"
               className="md:hidden"
-              aria-label={open ? "Menüyü kapat" : "Menüyü aç"}
+              aria-label={t(open ? "menu.close" : "menu.open")}
               aria-expanded={open}
               onClick={() => setOpenedOn(open ? null : path)}
             >
@@ -56,12 +58,12 @@ export function PanelShell({ children }: { children: ReactNode }) {
         </div>
         <div className={`${open ? "flex" : "hidden"} min-h-0 flex-1 flex-col gap-4 px-4 pb-4 md:flex`}>
           <MenuSearch />
-          <nav ref={nav} aria-label="Menü" className="-mx-2 min-h-0 flex-1 space-y-5 overflow-y-auto px-2 pb-2">
+          <nav ref={nav} aria-label={t("menu.label")} className="-mx-2 min-h-0 flex-1 space-y-5 overflow-y-auto px-2 pb-2">
             {menu.map((group, i) => (
               <div key={i}>
                 {group.title && (
                   <p className="mb-1.5 px-1 text-xs text-muted-foreground md:group-data-narrow/side:h-px md:group-data-narrow/side:overflow-hidden md:group-data-narrow/side:bg-border">
-                    {group.title}
+                    {t(group.title)}
                   </p>
                 )}
                 <ul className="space-y-1">
@@ -89,7 +91,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col p-6 md:p-10">
-        {page && !page.ownTitle && <PageHeader title={page.title} above={page.parent} />}
+        {page && !page.ownTitle && <PageHeader title={t(page.title)} above={page.parent && t(page.parent)} />}
         {children}
       </main>
     </div>
@@ -102,6 +104,7 @@ const row =
 type ItemProps = { item: MenuItem; path: string; narrow: boolean; onWiden: () => void };
 
 function Item({ item, path, narrow, onWiden }: ItemProps) {
+  const t = useText();
   const inside = "pages" in item && item.pages.some((page) => page.href === path);
   const [toggled, setToggled] = useState<boolean | null>(null);
   const active = inside || ("href" in item && item.href === path);
@@ -114,10 +117,10 @@ function Item({ item, path, narrow, onWiden }: ItemProps) {
       >
         <item.icon className="size-4" />
       </span>
-      <span className={`md:group-data-narrow/side:sr-only ${active ? "text-foreground" : ""}`}>{item.title}</span>
+      <span className={`md:group-data-narrow/side:sr-only ${active ? "text-foreground" : ""}`}>{t(item.title)}</span>
     </>
   );
-  const title = narrow ? item.title : undefined;
+  const title = narrow ? t(item.title) : undefined;
   if ("href" in item) {
     return (
       <Link href={item.href} title={title} aria-current={active ? "page" : undefined} className={row}>
@@ -146,7 +149,7 @@ function Item({ item, path, narrow, onWiden }: ItemProps) {
                 aria-current={page.href === path ? "page" : undefined}
                 className="block rounded-lg px-2 py-1.5 text-sm text-foreground/70 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:font-medium aria-[current=page]:text-primary"
               >
-                {page.title}
+                {t(page.title)}
               </Link>
             </li>
           ))}

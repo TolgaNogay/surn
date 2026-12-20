@@ -1,6 +1,6 @@
 # Surn
 
-Kendi sunucunda çalışan deploy paneli. Şu an ilk aşamada: kayıt, giriş ve boş ana ekran var. Proje ekleme ve deploy bir sonraki aşamada geliyor.
+Kendi sunucunda çalışan deploy paneli. Şu an kayıt, giriş, projeler ve ortamlar var. Deploy bir sonraki aşamada geliyor.
 
 ## Çalıştırma
 
@@ -35,3 +35,7 @@ Panel şimdilik HTTP ile çalışır, internete açma. HTTPS, domain desteğiyle
 - `make e2e`: derlenmiş programı gerçek Chrome ile dener. Ekran görüntüleri `web/test-results/` klasörüne yazılır.
 
 Tasarım ve planlar `docs/superpowers/` altında.
+
+## Diller
+
+Panelin bütün metinleri `web/lang/` içinde: `tr`, `en`, `de`, `fr`, `ko`. Yeni bir dil için dosyasını ekle ve `web/lib/languages.ts` listesine yaz. Testler eksik çeviriyi söyler. Terminal komutları İngilizcedir.

@@ -2,12 +2,13 @@
 
 import { DIconCheck, DIconGitCommit, DIconPackage, type Icon } from "@dokedu/icons/react";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useText } from "@/lib/language";
 
-const logs = ["Build tamam", "Sağlık kontrolü geçti", "Trafik yeni sürümde"];
+const logs = ["flow.log.build", "flow.log.health", "flow.log.traffic"] as const;
 const sites = [
   { host: "blog.site.com", Sketch: Blog },
-  { host: "magaza.site.com", Sketch: Shop },
-  { host: "rapor.site.com", Sketch: Report },
+  { host: "shop.site.com", Sketch: Shop },
+  { host: "stats.site.com", Sketch: Report },
 ];
 
 // One deploy: the command is typed, each log line arrives, the site goes live.
@@ -25,6 +26,7 @@ function subscribe(notify: () => void) {
 
 /** Decorative animation of what Surn does, shown beside the auth forms. */
 export function DeployFlow() {
+  const t = useText();
   const animated = useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false);
   const [tick, setTick] = useState(0);
   const round = Math.floor(tick / durations.length);
@@ -40,14 +42,14 @@ export function DeployFlow() {
   const live = phase === LIVE;
   return (
     <div className="w-full max-w-md">
-      <Step icon={DIconGitCommit} title="Kodunu gönder" active={phase === 0} done={phase > 0}>
+      <Step icon={DIconGitCommit} title={t("flow.push")} active={phase === 0} done={phase > 0}>
         <div className="rounded-lg bg-teal-950 px-3.5 py-2.5 font-mono text-[13px] leading-6 text-teal-100">
           <p key={round} className={animated ? "typing" : undefined}>
-            $ git push origin main
+            {"$ git push origin main"}
           </p>
         </div>
       </Step>
-      <Step icon={DIconPackage} title="Surn hazırlasın" active={phase > 0 && !live} done={live}>
+      <Step icon={DIconPackage} title={t("flow.build")} active={phase > 0 && !live} done={live}>
         <ul className="h-23 overflow-hidden rounded-lg bg-teal-950 px-3.5 py-2.5 font-mono text-[13px] leading-6 text-teal-100">
           {logs.slice(0, phase).map((line) => (
             <li
@@ -55,12 +57,12 @@ export function DeployFlow() {
               className="flex items-center gap-2 duration-500 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-left-6"
             >
               <DIconCheck className="size-3.5 shrink-0 text-teal-400" />
-              <span className="truncate">{line}</span>
+              <span className="truncate">{t(line)}</span>
             </li>
           ))}
         </ul>
       </Step>
-      <Step icon={DIconCheck} title="Siten yayında" active={live} last>
+      <Step icon={DIconCheck} title={t("flow.site")} active={live} last>
         <div className="overflow-hidden rounded-lg">
           <div
             key={round}
@@ -71,7 +73,7 @@ export function DeployFlow() {
               <span className="truncate">{host}</span>
               {live && (
                 <span className="ml-auto rounded-full bg-teal-700 px-2 text-xs leading-5 text-white duration-500 motion-safe:animate-in motion-safe:zoom-in-50">
-                  Yayında
+                  {t("flow.live")}
                 </span>
               )}
             </p>

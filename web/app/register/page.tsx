@@ -2,13 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { AuthShell, Code, FormError } from "@/components/auth-shell";
+import { AuthShell, FormError } from "@/components/auth-shell";
 import { Field } from "@/components/field";
 import { PasswordInput } from "@/components/password-input";
+import { RichText } from "@/components/rich-text";
 import { SessionGate } from "@/components/session-gate";
 import { Button } from "@/components/ui/button";
-import { api, ApiError, errorMessage } from "@/lib/api";
-import { failedRules, missingText, passwordRules } from "@/lib/password";
+import { api, ApiError, toApiError } from "@/lib/api";
+import { useText } from "@/lib/language";
+import { failedRules, passwordRules } from "@/lib/password";
+import { fieldTexts, problemText } from "@/lib/text";
 import { suggestUsername } from "@/lib/username";
 
 export default function RegisterPage() {
@@ -20,14 +23,15 @@ export default function RegisterPage() {
 }
 
 function Register() {
+  const t = useText();
   // The gate renders this only in the browser, so window is available.
   const [code] = useState(() => new URLSearchParams(window.location.search).get("code"));
-  const [rejected, setRejected] = useState("");
+  const [rejected, setRejected] = useState<ApiError | null>(null);
   if (!code || rejected) {
     return (
-      <AuthShell title="Kayıt linki gerekli" intro={rejected || "Kayıt için kurulumun verdiği linki aç."}>
+      <AuthShell title={t("register.link.title")} intro={rejected ? problemText(t, rejected) : t("register.link.intro")}>
         <p className="text-sm leading-relaxed">
-          Güncel linki sunucuda <Code>surn setup-link</Code> komutuyla görebilirsin. Linkin tamamını kopyala.
+          <RichText text={t("register.link.help")} />
         </p>
       </AuthShell>
     );
@@ -37,18 +41,20 @@ function Register() {
 
 const empty = { fullName: "", username: "", email: "", password: "", passwordConfirm: "" };
 
-function RegisterForm({ code, onRejected }: { code: string; onRejected: (message: string) => void }) {
+function RegisterForm({ code, onRejected }: { code: string; onRejected: (problem: ApiError) => void }) {
+  const t = useText();
   const router = useRouter();
   const [values, setValues] = useState(empty);
   const [fields, setFields] = useState<Record<string, string>>({});
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const [ownUsername, setOwnUsername] = useState(false);
 
+  const texts = fieldTexts(t, fields);
   const bind = (name: keyof typeof empty) => ({
     name,
     value: values[name],
-    error: fields[name],
+    error: texts[name],
     required: true,
     onChange: (e: { target: { value: string } }) => {
       const next = { ...values, [name]: e.target.value };
@@ -59,8 +65,9 @@ function RegisterForm({ code, onRejected }: { code: string; onRejected: (message
     },
   });
 
-  const missing = missingText(values.password);
-  const metCount = passwordRules.length - failedRules(values.password).length;
+  const failed = failedRules(values.password);
+  const metCount = passwordRules.length - failed.length;
+  const rules = failed.map((rule) => t(`password.${rule}`)).join(", ");
   const same = values.password === values.passwordConfirm;
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -71,10 +78,10 @@ function RegisterForm({ code, onRejected }: { code: string; onRejected: (message
       const first = Object.keys(empty).find((name) => problems[name]);
       if (first) (form.elements.namedItem(first) as HTMLElement | null)?.focus();
     };
-    setError("");
+    setError(null);
     const problems: Record<string, string> = {};
-    if (missing) problems.password = missing;
-    if (!same) problems.passwordConfirm = "Şifreler aynı değil";
+    if (failed.length) problems.password = "password_weak";
+    if (!same) problems.passwordConfirm = "password_mismatch";
     if (Object.keys(problems).length) return fail(problems);
 
     setBusy(true);
@@ -82,36 +89,37 @@ function RegisterForm({ code, onRejected }: { code: string; onRejected: (message
       await api.register({ code, ...values });
       router.replace("/");
     } catch (e) {
-      if (e instanceof ApiError && e.status === 403) return onRejected(e.message);
+      if (e instanceof ApiError && e.status === 403) return onRejected(e);
       if (e instanceof ApiError && e.status === 409) return router.replace("/login");
       setBusy(false);
-      setError(errorMessage(e));
+      setError(toApiError(e));
       if (e instanceof ApiError) fail(e.fields);
     }
   }
 
   return (
-    <AuthShell title="Admin hesabını oluştur" intro="İlk hesap admin olur, sonra kayıt kapanır.">
+    <AuthShell title={t("register.title")} intro={t("register.intro")}>
       <form onSubmit={submit} noValidate className="space-y-5">
-        <Field label="Ad soyad" autoComplete="name" autoFocus {...bind("fullName")} />
+        <Field label={t("register.fullName")} autoComplete="name" autoFocus {...bind("fullName")} />
         <Field
-          label="Kullanıcı adı"
+          label={t("register.username")}
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
           {...bind("username")}
         />
-        <Field label="E-posta" type="email" autoComplete="email" {...bind("email")} />
+        <Field label={t("register.email")} type="email" autoComplete="email" {...bind("email")} />
         <div className="space-y-2">
           <PasswordInput
-            label="Şifre"
+            label={t("register.password")}
             autoComplete="new-password"
-            hint={missing.replace("Eksik", values.password ? "Eksik" : "Gerekli") || "Şifre uygun"}
-            ok={!missing}
+            hint={failed.length ? t(values.password ? "password.missing" : "password.needed", { rules }) : t("password.ok")}
+            ok={!failed.length}
             {...bind("password")}
+            {...(fields.password === "password_weak" && { error: t("password.missing", { rules }) })}
           />
           <div className="grid grid-cols-5 gap-1" aria-hidden="true">
-            {passwordRules.map(({ rule }, i) => (
+            {passwordRules.map((rule, i) => (
               <i
                 key={rule}
                 className={`h-1 rounded-full transition-colors ${i < metCount ? "bg-primary" : "bg-muted"}`}
@@ -120,15 +128,15 @@ function RegisterForm({ code, onRejected }: { code: string; onRejected: (message
           </div>
         </div>
         <PasswordInput
-          label="Şifre tekrar"
+          label={t("register.passwordConfirm")}
           autoComplete="new-password"
-          hint={values.passwordConfirm && (same ? "Şifreler aynı" : "Şifreler henüz aynı değil")}
+          hint={values.passwordConfirm && t(same ? "register.same" : "register.different")}
           ok={same}
           {...bind("passwordConfirm")}
         />
-        <FormError message={error} />
+        <FormError problem={error} />
         <Button type="submit" disabled={busy} className="h-10 w-full">
-          {busy ? "Oluşturuluyor..." : "Hesabı oluştur"}
+          {t(busy ? "register.busy" : "register.submit")}
         </Button>
       </form>
     </AuthShell>

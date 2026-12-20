@@ -1,10 +1,13 @@
 import { expect, it } from "vitest";
 import { findPage, pages, searchPages } from "./menu";
+import { translator } from "./text";
+
+const tr = translator("tr");
 
 it("gives every page its own address", () => {
   const hrefs = pages.map((p) => p.href);
   expect(new Set(hrefs).size).toBe(hrefs.length);
-  expect(findPage("/settings/security")).toMatchObject({ title: "Güvenlik", parent: "Ayarlar" });
+  expect(findPage("/settings/security")).toMatchObject({ title: "menu.security", parent: "menu.settings" });
   expect(findPage("/nope")).toBeUndefined();
 });
 
@@ -16,10 +19,19 @@ it.each([
   ["yenilik", "/news"],
   ["ISIM", undefined],
 ])("searches %j without caring about case or Turkish letters", (query, href) => {
-  expect(searchPages(query)[0]?.href).toBe(href);
+  expect(searchPages(query, tr)[0]?.href).toBe(href);
 });
 
 it("finds every page of a section, and all pages for an empty search", () => {
-  expect(searchPages("bildirimler").map((p) => p.title)).toEqual(["E-posta", "Telegram", "Discord"]);
-  expect(searchPages(" ")).toEqual(pages);
+  expect(searchPages("bildirimler", tr).map((p) => tr(p.title))).toEqual(["E-posta", "Telegram", "Discord"]);
+  expect(searchPages(" ", tr)).toEqual(pages);
+});
+
+it.each([
+  ["de", "SCHLUSSEL api", "/keys/api"],
+  ["fr", "equipe", "/team/members"],
+  ["ko", "보안", "/settings/security"],
+  ["en", "INTEGRATIONS", "/integrations/github"],
+] as const)("searches in %s", (language, query, href) => {
+  expect(searchPages(query, translator(language))[0]?.href).toBe(href);
 });

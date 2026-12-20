@@ -2,14 +2,15 @@
 
 import { store, useStored } from "@/lib/stored";
 
-/** Newest first. Ids count up, so the browser only has to remember the last one it showed. */
+/** Newest first, with its title and text in lang/. Ids count up, so the browser only has to remember the last one it showed. */
 export const news = [
-  { id: 5, date: "2026-12-20", title: "Projeler", text: "Proje ve ortam oluşturup repolarını ekleyebilirsin. Yayınlama sırada." },
-  { id: 4, date: "2026-12-20", title: "Yeni menü", text: "Bütün bölümler solda. ⌘K ile sayfa arayabilir, menüyü daraltabilirsin." },
-  { id: 3, date: "2026-12-20", title: "İki adımlı doğrulama", text: "Girişte telefonundaki kodu da sorabilirsin. Ayarlar altındaki Güvenlik sayfasından açılır." },
-  { id: 2, date: "2026-12-20", title: "Yeni adımız Surn", text: "Panelin adı ve logosu değişti." },
-  { id: 1, date: "2026-12-20", title: "Koyu ve açık mod", text: "Panel bilgisayarının temasına uyar, istersen kendin seçersin." },
-];
+  { id: 6, date: "2026-12-20" },
+  { id: 5, date: "2026-12-20" },
+  { id: 4, date: "2026-12-20" },
+  { id: 3, date: "2026-12-20" },
+  { id: 2, date: "2026-12-20" },
+  { id: 1, date: "2026-12-20" },
+] as const;
 
 const KEY = "news-seen";
 

@@ -18,11 +18,11 @@ func static(panel fs.FS) http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
-			http.Error(w, "Yalnızca GET desteklenir.", http.StatusMethodNotAllowed)
+			http.Error(w, "Only GET is supported.", http.StatusMethodNotAllowed)
 			return
 		}
 		if !isFile("index.html") {
-			http.Error(w, "Panel derlenmemiş. `make build` çalıştır.", http.StatusServiceUnavailable)
+			http.Error(w, "The panel is not built. Run `make build`.", http.StatusServiceUnavailable)
 			return
 		}
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
@@ -58,7 +58,7 @@ func serveFile(w http.ResponseWriter, r *http.Request, panel fs.FS, name string)
 func notFound(w http.ResponseWriter, panel fs.FS) {
 	data, err := fs.ReadFile(panel, "404.html")
 	if err != nil {
-		data = []byte("Sayfa bulunamadı.")
+		data = []byte("Page not found.")
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusNotFound)

@@ -7,7 +7,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter-tight);
+  --font-sans: var(--font-inter-tight), "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-inter-tight);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -128,6 +128,10 @@
   }
   html {
     @apply font-sans;
+  }
+  /* Korean separates words with spaces, but browsers break lines inside them by default. */
+  :lang(ko) {
+    word-break: keep-all;
   }
 }
 

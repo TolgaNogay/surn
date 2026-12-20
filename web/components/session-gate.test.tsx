@@ -60,7 +60,7 @@ it("shows retry when the server is unreachable", async () => {
 });
 
 it("shows the server's own message when it answers with an error", async () => {
-  stubApi({ "GET /api/setup": { status: 500, body: { error: "Sunucuda bir hata oluştu." } } });
+  stubApi({ "GET /api/setup": { status: 500, body: { error: "internal" } } });
   render(<SessionGate page="home">panel</SessionGate>);
   expect(await screen.findByText("Sunucuda bir hata oluştu.")).toBeInTheDocument();
   expect(screen.queryByText("Sunucuya ulaşılamıyor")).not.toBeInTheDocument();

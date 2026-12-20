@@ -32,7 +32,7 @@ it("plays a deploy step by step, then moves on to the next site", () => {
   expect(screen.getByText("blog.site.com")).toBeInTheDocument();
 
   wait(3600);
-  expect(screen.getByText("magaza.site.com")).toBeInTheDocument();
+  expect(screen.getByText("shop.site.com")).toBeInTheDocument();
   expect(screen.queryByText("Build tamam")).not.toBeInTheDocument();
 });
 

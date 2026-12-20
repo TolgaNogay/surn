@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"surn/internal/auth"
+	"surn/internal/problem"
 	"surn/internal/store"
 )
 
@@ -56,7 +57,7 @@ func (s *server) enableTwoFactor(w http.ResponseWriter, r *http.Request) {
 	}
 	secret, err := auth.DecodeTOTPSecret(in.Secret)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "Kurulum anahtarı geçersiz. Baştan başla.")
+		writeError(w, http.StatusBadRequest, problem.SecretInvalid)
 		return
 	}
 	if !s.confirmPassword(w, r, in.Password) {
@@ -64,7 +65,7 @@ func (s *server) enableTwoFactor(w http.ResponseWriter, r *http.Request) {
 	}
 	step, ok := auth.CheckTOTP(secret, withoutSpaces(in.Code), time.Now())
 	if !ok {
-		fieldError(w, "code", "Kod yanlış. Uygulamadaki güncel kodu yaz, telefonunun saati de doğru olmalı.")
+		fieldError(w, "code", problem.AppCodeWrong)
 		return
 	}
 	sealed, err := auth.Seal(s.dataDir, totpLabel, secret)
@@ -79,7 +80,7 @@ func (s *server) enableTwoFactor(w http.ResponseWriter, r *http.Request) {
 	}
 	switch err := s.store.EnableTwoFactor(r.Context(), sealed, step, hashes, session); {
 	case errors.Is(err, store.ErrTwoFactorOn):
-		writeError(w, http.StatusConflict, "İki adımlı doğrulama zaten açık.")
+		writeError(w, http.StatusConflict, problem.TwoFactorOn)
 		return
 	case err != nil:
 		internalError(w, r, err)
@@ -110,7 +111,7 @@ func (s *server) disableTwoFactor(w http.ResponseWriter, r *http.Request) {
 		case result == codeBlocked:
 			return
 		case result == codeWrong:
-			fieldError(w, "code", wrongCode)
+			fieldError(w, "code", problem.CodeWrong)
 			return
 		}
 	}
@@ -137,7 +138,7 @@ func (s *server) confirmPassword(w http.ResponseWriter, r *http.Request, passwor
 	}
 	if !s.passwordMatches(admin.PasswordHash, password) {
 		log.Printf("wrong password in settings from %s", key)
-		fieldError(w, "password", "Şifre yanlış.")
+		fieldError(w, "password", problem.PasswordWrong)
 		return false
 	}
 	s.logins.Reset(key)
@@ -151,8 +152,6 @@ const (
 	codeRight
 	codeBlocked // too many wrong codes, the request is answered
 )
-
-const wrongCode = "Kod yanlış veya daha önce kullanıldı."
 
 // useCode accepts the code in the authenticator app or a recovery code, each only once.
 func (s *server) useCode(w http.ResponseWriter, ctx context.Context, sealed []byte, code string) (codeResult, error) {

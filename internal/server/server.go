@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"surn/internal/auth"
+	"surn/internal/problem"
 	"surn/internal/store"
 )
 
@@ -59,13 +60,13 @@ func (s *server) handler(panel fs.FS) http.Handler {
 	mux.HandleFunc("POST /api/2fa/disable", s.disableTwoFactor)
 	s.projectRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "Böyle bir adres yok.")
+		writeError(w, http.StatusNotFound, problem.UnknownAddress)
 	})
 	mux.Handle("/", static(panel))
 
 	crossOrigin := http.NewCrossOriginProtection()
 	crossOrigin.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusForbidden, "Başka bir siteden gelen istek reddedildi.")
+		writeError(w, http.StatusForbidden, problem.CrossOrigin)
 	}))
 	return securityHeaders(contentPolicy(panel), crossOrigin.Handler(mux))
 }
@@ -81,9 +82,10 @@ func securityHeaders(policy string, next http.Handler) http.Handler {
 }
 
 type errorBody struct {
-	Error      string            `json:"error"`
-	Fields     map[string]string `json:"fields,omitempty"`
-	CodeNeeded bool              `json:"codeNeeded,omitempty"` // the password was right, the second step is missing
+	Error      problem.Code            `json:"error"`
+	Fields     map[string]problem.Code `json:"fields,omitempty"`
+	Minutes    int                     `json:"minutes,omitempty"`    // how long to wait after too many attempts
+	CodeNeeded bool                    `json:"codeNeeded,omitempty"` // the password was right, the second step is missing
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -93,23 +95,23 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, errorBody{Error: message})
+func writeError(w http.ResponseWriter, status int, code problem.Code) {
+	writeJSON(w, status, errorBody{Error: code})
 }
 
-func fieldError(w http.ResponseWriter, field, message string) {
-	writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: message, Fields: map[string]string{field: message}})
+func fieldError(w http.ResponseWriter, field string, code problem.Code) {
+	writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: code, Fields: map[string]problem.Code{field: code}})
 }
 
 func internalError(w http.ResponseWriter, r *http.Request, err error) {
 	log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
-	writeError(w, http.StatusInternalServerError, "Sunucuda bir hata oluştu.")
+	writeError(w, http.StatusInternalServerError, problem.Internal)
 }
 
 // readJSON decodes the body into v. On failure it answers the request and returns false.
 func (s *server) readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "application/json" {
-		writeError(w, http.StatusUnsupportedMediaType, "İstek JSON olmalı.")
+		writeError(w, http.StatusUnsupportedMediaType, problem.JSONNeeded)
 		return false
 	}
 	// A body that trickles in must not hold the connection open. Unsupported only in tests.
@@ -124,7 +126,7 @@ func (s *server) readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 		}
 	}
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "İstek okunamadı.")
+		writeError(w, http.StatusBadRequest, problem.RequestUnreadable)
 		return false
 	}
 	conn.SetReadDeadline(time.Time{})

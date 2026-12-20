@@ -10,6 +10,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
+
+	"surn/internal/problem"
 )
 
 const (
@@ -28,22 +30,22 @@ type Registration struct {
 }
 
 // Validate returns the cleaned form and the problems found, keyed by JSON field name.
-func (r Registration) Validate() (clean Registration, fields map[string]string) {
+func (r Registration) Validate() (clean Registration, fields map[string]problem.Code) {
 	r.FullName = strings.TrimSpace(r.FullName)
 	r.Username = strings.ToLower(strings.TrimSpace(r.Username))
 	r.Email = strings.ToLower(strings.TrimSpace(r.Email))
 
 	fields = CheckPassword(r.Password, r.PasswordConfirm)
 	if n := utf8.RuneCountInString(r.FullName); n == 0 {
-		fields["fullName"] = "Ad soyad gerekli"
+		fields["fullName"] = problem.FullNameMissing
 	} else if n > 100 || strings.ContainsFunc(r.FullName, unicode.IsControl) {
-		fields["fullName"] = "Ad soyad en çok 100 karakter olabilir"
+		fields["fullName"] = problem.FullNameLong
 	}
 	if !usernamePattern.MatchString(r.Username) {
-		fields["username"] = "3-32 karakter olmalı, harfle başlamalı; yalnızca a-z, 0-9, - ve _ kullanılabilir"
+		fields["username"] = problem.UsernameInvalid
 	}
 	if !validEmail(r.Email) {
-		fields["email"] = "Geçerli bir e-posta adresi yaz"
+		fields["email"] = problem.EmailInvalid
 	}
 	return r, fields
 }
@@ -58,15 +60,15 @@ func validEmail(s string) bool {
 }
 
 // CheckPassword reports problems under the keys password and passwordConfirm.
-func CheckPassword(password, confirm string) map[string]string {
-	fields := map[string]string{}
+func CheckPassword(password, confirm string) map[string]problem.Code {
+	fields := map[string]problem.Code{}
 	if len(failedRules(password)) > 0 {
-		fields["password"] = "Şifre en az 12 karakter olmalı; büyük harf, küçük harf, rakam ve özel işaret içermeli"
+		fields["password"] = problem.PasswordWeak
 	} else if utf8.RuneCountInString(norm.NFC.String(password)) > maxPassword {
-		fields["password"] = "Şifre en çok 128 karakter olabilir"
+		fields["password"] = problem.PasswordLong
 	}
 	if password != confirm {
-		fields["passwordConfirm"] = "Şifreler aynı değil"
+		fields["passwordConfirm"] = problem.PasswordMismatch
 	}
 	return fields
 }

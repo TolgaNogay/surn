@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"surn/internal/problem"
 	"surn/internal/project"
 	"surn/internal/store"
 )
@@ -43,16 +44,13 @@ func (s *server) readProject(w http.ResponseWriter, r *http.Request) (in project
 	if !s.readJSON(w, r, &in) {
 		return in, false
 	}
-	var message string
-	if in.Name, message = project.CleanName(in.Name); message != "" {
-		fieldError(w, "name", message)
+	var wrong problem.Code
+	if in.Name, wrong = project.CleanName(in.Name); wrong != "" {
+		fieldError(w, "name", wrong)
 		return in, false
 	}
-	if in.Description == "" {
-		return in, true
-	}
-	if in.Description, message = project.CleanName(in.Description); message != "" {
-		fieldError(w, "description", message)
+	if in.Description, wrong = project.CleanDescription(in.Description); wrong != "" {
+		fieldError(w, "description", wrong)
 		return in, false
 	}
 	return in, true
@@ -80,9 +78,9 @@ func (s *server) readEnvironment(w http.ResponseWriter, r *http.Request) (name s
 	if !s.readJSON(w, r, &in) {
 		return "", false
 	}
-	name, message := project.CleanSlug(in.Name)
-	if message != "" {
-		fieldError(w, "name", message)
+	name, wrong := project.CleanSlug(in.Name)
+	if wrong != "" {
+		fieldError(w, "name", wrong)
 		return "", false
 	}
 	return name, true
@@ -116,7 +114,7 @@ func (s *server) readApp(w http.ResponseWriter, r *http.Request) (a project.App,
 	}
 	a, fields := a.Clean()
 	if len(fields) > 0 {
-		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: "Formdaki hataları düzelt.", Fields: fields})
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid, Fields: fields})
 		return a, false
 	}
 	return a, true
@@ -160,15 +158,15 @@ func (s *server) reply(w http.ResponseWriter, r *http.Request, status int, v any
 	case err == nil:
 		writeJSON(w, status, v)
 	case errors.Is(err, store.ErrNotFound):
-		writeError(w, http.StatusNotFound, "Bulunamadı. Silinmiş olabilir.")
+		writeError(w, http.StatusNotFound, problem.NotFound)
 	case errors.Is(err, store.ErrNameTaken):
-		fieldError(w, "name", "Bu ad zaten kullanılıyor.")
+		fieldError(w, "name", problem.NameTaken)
 	case errors.Is(err, store.ErrDomainTaken):
-		fieldError(w, "domain", "Bu domain başka bir uygulamada kullanılıyor.")
+		fieldError(w, "domain", problem.DomainTaken)
 	case errors.Is(err, store.ErrNotEmpty):
-		writeError(w, http.StatusConflict, "Önce içindeki kaynakları sil.")
+		writeError(w, http.StatusConflict, problem.NotEmpty)
 	case errors.Is(err, store.ErrLastEnvironment):
-		writeError(w, http.StatusConflict, "Projenin en az bir ortamı olmalı.")
+		writeError(w, http.StatusConflict, problem.LastEnvironment)
 	default:
 		internalError(w, r, err)
 	}

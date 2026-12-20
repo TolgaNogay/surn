@@ -1,5 +1,4 @@
 // Package project holds the rules for what people may type about their projects.
-// Messages are in Turkish because the panel shows them as they are.
 package project
 
 import (
@@ -8,6 +7,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"surn/internal/problem"
 )
 
 // App is an application as its owner describes it: where the code is and how it is reached.
@@ -27,45 +28,63 @@ var (
 	hasLetter  = regexp.MustCompile(`[a-z]`)
 )
 
-// CleanName tidies a project name. The message is empty when the name is fine.
-func CleanName(name string) (clean, message string) {
-	clean = strings.Join(strings.Fields(name), " ")
+// CleanName tidies a project name. The code is empty when the name is fine.
+func CleanName(name string) (clean string, wrong problem.Code) {
+	clean = oneLine(name)
 	switch {
 	case clean == "":
-		return clean, "Bir ad yaz."
+		return clean, problem.NameMissing
 	case utf8.RuneCountInString(clean) > 60:
-		return clean, "En fazla 60 karakter olabilir."
-	case strings.ContainsFunc(clean, func(r rune) bool { return !unicode.IsPrint(r) }):
-		return clean, "Ad görünmeyen karakterler içeriyor."
+		return clean, problem.NameLong
+	case !visible(clean):
+		return clean, problem.NameCharacters
 	}
 	return clean, ""
+}
+
+// CleanDescription tidies the text about a project, which may be empty.
+func CleanDescription(text string) (clean string, wrong problem.Code) {
+	clean = oneLine(text)
+	switch {
+	case utf8.RuneCountInString(clean) > 200:
+		return clean, problem.DescriptionLong
+	case !visible(clean):
+		return clean, problem.NameCharacters
+	}
+	return clean, ""
+}
+
+func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
+
+func visible(text string) bool {
+	return !strings.ContainsFunc(text, func(r rune) bool { return !unicode.IsPrint(r) })
 }
 
 // CleanSlug tidies the name of an environment or app, which will be part of container names.
-func CleanSlug(name string) (clean, message string) {
+func CleanSlug(name string) (clean string, wrong problem.Code) {
 	clean = strings.ToLower(strings.TrimSpace(name))
 	if !slug.MatchString(clean) {
-		return clean, "Küçük harf, rakam ve tire kullan. En fazla 40 karakter, tire başta ve sonda olamaz."
+		return clean, problem.SlugInvalid
 	}
 	return clean, ""
 }
 
-// Clean tidies the app and returns a message for every field that needs a change.
-func (a App) Clean() (App, map[string]string) {
-	fields := map[string]string{}
-	var message string
-	if a.Name, message = CleanSlug(a.Name); message != "" {
-		fields["name"] = message
+// Clean tidies the app and returns a code for every field that needs a change.
+func (a App) Clean() (App, map[string]problem.Code) {
+	fields := map[string]problem.Code{}
+	var wrong problem.Code
+	if a.Name, wrong = CleanSlug(a.Name); wrong != "" {
+		fields["name"] = wrong
 	}
 	a.Repo = strings.TrimRight(strings.TrimSpace(a.Repo), "/")
 	if !validRepo(a.Repo) {
-		fields["repo"] = "https://github.com/kullanici/repo gibi bir adres yaz."
+		fields["repo"] = problem.RepoInvalid
 	}
 	if a.Branch = strings.TrimSpace(a.Branch); a.Branch == "" {
 		a.Branch = "main"
 	}
 	if !validBranch(a.Branch) {
-		fields["branch"] = "Geçerli bir branch adı yaz, örneğin main."
+		fields["branch"] = problem.BranchInvalid
 	}
 	a.Domain = strings.ToLower(strings.TrimSpace(a.Domain))
 	for _, scheme := range []string{"https://", "http://"} {
@@ -73,13 +92,13 @@ func (a App) Clean() (App, map[string]string) {
 	}
 	a.Domain = strings.TrimSuffix(a.Domain, "/")
 	if a.Domain != "" && !validDomain(a.Domain) {
-		fields["domain"] = "ornek.com veya blog.ornek.com gibi yaz. Türkçe harf kullanılamaz."
+		fields["domain"] = problem.DomainInvalid
 	}
 	if a.Port == 0 {
 		a.Port = 3000
 	}
 	if a.Port < 1 || a.Port > 65535 {
-		fields["port"] = "1 ile 65535 arasında bir sayı yaz."
+		fields["port"] = problem.PortInvalid
 	}
 	return a, fields
 }

@@ -28,12 +28,16 @@ export class ApiError extends Error {
   constructor(
     /** HTTP status, or 0 when the server could not be reached. */
     readonly status: number,
-    message: string,
+    /** What went wrong. lib/text.ts has the words for it. */
+    readonly code: string,
+    /** The same for each field of the form. */
     readonly fields: Record<string, string> = {},
     /** The password was right, but signing in also needs a code. */
     readonly codeNeeded = false,
+    /** How long to wait after too many attempts. */
+    readonly minutes = 0,
   ) {
-    super(message);
+    super(code);
   }
 }
 
@@ -50,13 +54,13 @@ async function request<T>(method: string, path: string, input?: unknown): Promis
       body: input === undefined || isFile ? input : JSON.stringify(input),
     });
   } catch {
-    throw new ApiError(0, "Sunucuya ulaşılamıyor");
+    throw new ApiError(0, "unreachable");
   }
   if (res.status === 204) return undefined as T;
   const body = await res.json().catch(() => null);
   if (res.ok && body !== null) return body;
   if (res.status === 401 && path !== "/api/login") window.dispatchEvent(new Event(SESSION_ENDED));
-  throw new ApiError(res.status, body?.error ?? "Sunucuda bir hata oluştu.", body?.fields, body?.codeNeeded);
+  throw new ApiError(res.status, body?.error ?? "internal", body?.fields, body?.codeNeeded, body?.minutes);
 }
 
 export const api = {
@@ -88,5 +92,4 @@ export const api = {
   deleteApp: (id: number) => request<void>("DELETE", `/api/apps/${id}`),
 };
 
-export const errorMessage = (e: unknown) =>
-  e instanceof ApiError ? e.message : "Beklenmeyen bir hata oluştu.";
+export const toApiError = (e: unknown) => (e instanceof ApiError ? e : new ApiError(0, "unexpected"));

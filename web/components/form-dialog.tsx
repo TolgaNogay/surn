@@ -1,28 +1,36 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
+import { DIconClose, type Icon } from "@dokedu/icons/react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { FormError } from "@/components/auth-shell";
+import { RichText } from "@/components/rich-text";
 import { Button } from "@/components/ui/button";
-import { ApiError, errorMessage } from "@/lib/api";
+import { toApiError, type ApiError } from "@/lib/api";
+import { useText } from "@/lib/language";
+import { fieldTexts } from "@/lib/text";
 
 type Props = {
+  icon: Icon;
   title: string;
+  /** One line about what the form is for. Backticks mark code. */
+  text: string;
   submitLabel: string;
   onSubmit: () => Promise<void>;
   onClose: () => void;
   /** Adds a delete button that asks once more. */
   deletion?: { label: string; run: () => Promise<void> };
-  /** Receives the server's message for each field. */
+  /** Receives the text of what is wrong with each field. */
   children: (errors: Record<string, string>) => ReactNode;
 };
 
 /** A form in a window. Show it by rendering it, and stop rendering it in onClose. */
-export function FormDialog({ title, submitLabel, onSubmit, onClose, deletion, children }: Props) {
+export function FormDialog({ icon: TitleIcon, title, text, submitLabel, onSubmit, onClose, deletion, children }: Props) {
+  const t = useText();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const fields = error?.fields ?? {};
+  const fields = fieldTexts(t, error?.fields);
 
   async function run(action: () => Promise<void>) {
     setError(null);
@@ -32,46 +40,67 @@ export function FormDialog({ title, submitLabel, onSubmit, onClose, deletion, ch
     } catch (e) {
       setBusy(false);
       setAsking(false);
-      setError(e instanceof ApiError ? e : new ApiError(0, errorMessage(e)));
+      setError(toApiError(e));
     }
   }
 
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 bg-black/40" />
-        <Dialog.Popup className="fixed inset-x-4 top-[8vh] mx-auto max-h-[84vh] max-w-md overflow-y-auto rounded-xl border bg-popover p-5 text-popover-foreground shadow-lg outline-none sm:p-6">
-          <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
-          <form
-            onSubmit={(e: FormEvent) => {
-              e.preventDefault();
-              void run(onSubmit);
-            }}
-            className="mt-5 space-y-5"
-          >
-            {children(fields)}
-            <FormError message={error && Object.keys(fields).length === 0 ? error.message : ""} />
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" size="lg" disabled={busy}>
-                {submitLabel}
-              </Button>
-              <Button variant="ghost" size="lg" onClick={onClose}>
-                Vazgeç
-              </Button>
-              {deletion && (
-                <Button
-                  variant="destructive"
-                  size="lg"
-                  className="ml-auto"
-                  disabled={busy}
-                  onClick={() => (asking ? void run(deletion.run) : setAsking(true))}
-                >
-                  {asking ? "Evet, sil" : deletion.label}
+        <Dialog.Backdrop className="fixed inset-0 bg-black/40 backdrop-blur-xs duration-200 motion-safe:animate-in motion-safe:fade-in" />
+        <Dialog.Viewport className="fixed inset-0 grid place-items-center p-4">
+          <Dialog.Popup className="relative flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl outline-none duration-200 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95">
+            <header className="flex items-start gap-3.5 pt-5 pr-14 pl-5 sm:pt-6 sm:pl-6">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                <TitleIcon className="size-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <Dialog.Title className="text-lg leading-6 font-semibold tracking-tight">{title}</Dialog.Title>
+                <Dialog.Description className="mt-0.5 text-sm break-words text-muted-foreground">
+                  <RichText text={text} />
+                </Dialog.Description>
+              </div>
+            </header>
+            <form
+              onSubmit={(e: FormEvent) => {
+                e.preventDefault();
+                void run(onSubmit);
+              }}
+              className="flex min-h-0 flex-col"
+            >
+              <div className="min-h-0 space-y-5 overflow-y-auto px-5 py-6 sm:px-6">
+                {children(fields)}
+                <FormError problem={Object.keys(fields).length === 0 ? error : null} />
+              </div>
+              <footer className="flex flex-wrap items-center justify-end gap-2 border-t bg-muted/50 px-5 py-4 sm:px-6">
+                {deletion && (
+                  <Button
+                    variant="destructive"
+                    size="lg"
+                    className="mr-auto px-3"
+                    disabled={busy}
+                    onClick={() => (asking ? void run(deletion.run) : setAsking(true))}
+                  >
+                    {asking ? t("action.confirmDelete") : deletion.label}
+                  </Button>
+                )}
+                <Button variant="outline" size="lg" className="px-3" onClick={onClose}>
+                  {t("action.cancel")}
                 </Button>
-              )}
-            </div>
-          </form>
-        </Dialog.Popup>
+                <Button type="submit" size="lg" className="px-4" disabled={busy}>
+                  {submitLabel}
+                </Button>
+              </footer>
+            </form>
+            {/* Last, so that the first field gets the focus. */}
+            <Dialog.Close
+              aria-label={t("action.close")}
+              render={<Button variant="ghost" size="icon" className="absolute top-4 right-4 text-muted-foreground" />}
+            >
+              <DIconClose />
+            </Dialog.Close>
+          </Dialog.Popup>
+        </Dialog.Viewport>
       </Dialog.Portal>
     </Dialog.Root>
   );

@@ -1,0 +1,57 @@
+// Package problem names what can go wrong for someone using the panel. The server
+// sends only the code. The panel shows its text in the language of the reader,
+// from "error.<code>" in web/lang.
+package problem
+
+type Code string
+
+const (
+	// Requests
+	Internal          Code = "internal"
+	UnknownAddress    Code = "unknown_address"
+	CrossOrigin       Code = "cross_origin"
+	JSONNeeded        Code = "json_needed"
+	RequestUnreadable Code = "request_unreadable"
+	FormInvalid       Code = "form_invalid" // the fields say what is wrong
+	NotFound          Code = "not_found"
+
+	// Signing up and in
+	RegistrationClosed Code = "registration_closed"
+	LinkInvalid        Code = "link_invalid"
+	SessionNeeded      Code = "session_needed"
+	TooManyAttempts    Code = "too_many_attempts" // comes with minutes
+	LoginWrong         Code = "login_wrong"
+	CodeNeeded         Code = "code_needed"
+	CodeWrong          Code = "code_wrong"
+	PasswordWrong      Code = "password_wrong"
+
+	// Account
+	FullNameMissing  Code = "full_name_missing"
+	FullNameLong     Code = "full_name_long"
+	UsernameInvalid  Code = "username_invalid"
+	EmailInvalid     Code = "email_invalid"
+	PasswordWeak     Code = "password_weak"
+	PasswordLong     Code = "password_long"
+	PasswordMismatch Code = "password_mismatch"
+	PhotoMissing     Code = "photo_missing"
+	PhotoNotJPEG     Code = "photo_not_jpeg"
+	PhotoUnreadable  Code = "photo_unreadable"
+	TwoFactorOn      Code = "two_factor_on"
+	SecretInvalid    Code = "secret_invalid"
+	AppCodeWrong     Code = "app_code_wrong"
+
+	// Projects
+	NameMissing     Code = "name_missing"
+	NameLong        Code = "name_long"
+	NameCharacters  Code = "name_characters"
+	DescriptionLong Code = "description_long"
+	NameTaken       Code = "name_taken"
+	SlugInvalid     Code = "slug_invalid"
+	RepoInvalid     Code = "repo_invalid"
+	BranchInvalid   Code = "branch_invalid"
+	DomainInvalid   Code = "domain_invalid"
+	DomainTaken     Code = "domain_taken"
+	PortInvalid     Code = "port_invalid"
+	NotEmpty        Code = "not_empty"
+	LastEnvironment Code = "last_environment"
+)

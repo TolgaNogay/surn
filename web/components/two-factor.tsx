@@ -7,21 +7,24 @@ import { Field } from "@/components/field";
 import { PasswordInput } from "@/components/password-input";
 import { QrCode } from "@/components/qr-code";
 import { Button } from "@/components/ui/button";
-import { api, ApiError, errorMessage, type TwoFactorSetup, type TwoFactorStatus } from "@/lib/api";
+import { api, ApiError, toApiError, type TwoFactorSetup, type TwoFactorStatus } from "@/lib/api";
+import { useText } from "@/lib/language";
+import { fieldTexts } from "@/lib/text";
 
 type View = { name: "status" } | { name: "setup"; setup: TwoFactorSetup } | { name: "codes"; codes: string[] } | { name: "disable" };
 
 export function TwoFactor() {
+  const t = useText();
   const [status, setStatus] = useState<TwoFactorStatus | null>(null);
   const [view, setView] = useState<View>({ name: "status" });
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ApiError | null>(null);
   const toStatus = () => setView({ name: "status" });
 
   useEffect(() => {
     let current = true;
     api.twoFactor().then(
       (found) => current && setStatus(found),
-      (e) => current && setError(errorMessage(e)),
+      (e) => current && setError(toApiError(e)),
     );
     return () => {
       current = false;
@@ -29,39 +32,39 @@ export function TwoFactor() {
   }, []);
 
   async function start() {
-    setError("");
+    setError(null);
     try {
       setView({ name: "setup", setup: await api.setupTwoFactor() });
     } catch (e) {
-      setError(errorMessage(e));
+      setError(toApiError(e));
     }
   }
 
   return (
     <section className="max-w-xl rounded-xl border bg-card p-5 sm:p-6">
       <div className="flex items-center gap-2">
-        <h2 className="font-semibold">İki adımlı doğrulama</h2>
+        <h2 className="font-semibold">{t("twoFactor.title")}</h2>
         {status?.enabled && (
           <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
             <DIconShieldCheck className="size-3.5" />
-            Açık
+            {t("twoFactor.badge")}
           </span>
         )}
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
-        Girişte şifrenden sonra telefonundaki uygulamanın gösterdiği kod da sorulur. Şifreni ele geçiren biri tek başına onunla giremez.
+        {t("twoFactor.text")}
       </p>
       <div className="mt-5 space-y-5">
         {view.name === "status" && status && (
           <div className="flex items-center justify-between gap-4">
-            <p className="text-sm">{status.enabled ? `${status.recoveryCodes} yedek kodun kaldı.` : "Şu an kapalı."}</p>
+            <p className="text-sm">{status.enabled ? t("twoFactor.left", { count: status.recoveryCodes }) : t("twoFactor.off")}</p>
             {status.enabled ? (
               <Button variant="outline" size="lg" onClick={() => setView({ name: "disable" })}>
-                Kapat
+                {t("twoFactor.turnOff")}
               </Button>
             ) : (
               <Button size="lg" onClick={start}>
-                Aç
+                {t("twoFactor.turnOn")}
               </Button>
             )}
           </div>
@@ -86,29 +89,29 @@ export function TwoFactor() {
             }}
           />
         )}
-        <FormError message={error} />
+        <FormError problem={error} />
       </div>
     </section>
   );
 }
 
 function Setup({ setup, onDone, onCancel }: { setup: TwoFactorSetup; onDone: (codes: string[]) => void; onCancel: () => void }) {
+  const t = useText();
   return (
     <ConfirmForm
-      codeLabel="Uygulamadaki 6 haneli kod"
+      codeLabel={t("twoFactor.appCode")}
       codeProps={{ inputMode: "numeric", autoComplete: "one-time-code" }}
-      submitLabel="Doğrula ve aç"
+      submitLabel={t("twoFactor.confirmOn")}
       onCancel={onCancel}
       onSubmit={async (password, code) => onDone((await api.enableTwoFactor(setup.secret, password, code)).recoveryCodes)}
     >
       <p className="text-sm">
-        Bu kodu Google Authenticator, 1Password veya benzeri bir doğrulama uygulamasıyla tara, sonra uygulamada çıkan 6 haneli
-        kodu yaz.
+        {t("twoFactor.scan")}
       </p>
       <div className="flex flex-wrap items-center gap-5">
-        <QrCode text={setup.uri} label="QR kod" />
+        <QrCode text={setup.uri} label={t("twoFactor.qr")} />
         <div className="min-w-0 flex-1 basis-44 space-y-1 text-sm">
-          <p className="text-muted-foreground">Tarayamıyorsan bu anahtarı elle gir:</p>
+          <p className="text-muted-foreground">{t("twoFactor.manual")}</p>
           <p className="font-mono text-[0.85rem] break-words select-all">{setup.secret.replace(/(.{4})(?=.)/g, "$1 ")}</p>
         </div>
       </div>
@@ -117,11 +120,12 @@ function Setup({ setup, onDone, onCancel }: { setup: TwoFactorSetup; onDone: (co
 }
 
 function Disable({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+  const t = useText();
   return (
     <ConfirmForm
-      codeLabel="6 haneli kod veya yedek kod"
+      codeLabel={t("twoFactor.anyCode")}
       codeProps={{ autoComplete: "one-time-code", autoCapitalize: "none", spellCheck: false }}
-      submitLabel="Doğrulamayı kapat"
+      submitLabel={t("twoFactor.confirmOff")}
       destructive
       onCancel={onCancel}
       onSubmit={async (password, code) => {
@@ -144,11 +148,12 @@ type ConfirmFormProps = {
 
 /** Asks for a code and the password, which both changes need. */
 function ConfirmForm({ children, codeLabel, codeProps, submitLabel, destructive, onSubmit, onCancel }: ConfirmFormProps) {
+  const t = useText();
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const fields = error?.fields ?? {};
+  const fields = fieldTexts(t, error?.fields);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -158,7 +163,7 @@ function ConfirmForm({ children, codeLabel, codeProps, submitLabel, destructive,
       await onSubmit(password, code);
     } catch (e) {
       setBusy(false);
-      setError(e instanceof ApiError ? e : new ApiError(0, errorMessage(e)));
+      setError(toApiError(e));
     }
   }
 
@@ -168,20 +173,20 @@ function ConfirmForm({ children, codeLabel, codeProps, submitLabel, destructive,
       <Field name="code" label={codeLabel} required autoFocus {...codeProps} error={fields.code} value={code} onChange={(e) => setCode(e.target.value)} />
       <PasswordInput
         name="password"
-        label="Şifren"
+        label={t("twoFactor.password")}
         autoComplete="current-password"
         required
         error={fields.password}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
-      <FormError message={error && !fields.code && !fields.password ? error.message : ""} />
+      <FormError problem={fields.code || fields.password ? null : error} />
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="lg" variant={destructive ? "destructive" : "default"} disabled={busy}>
           {submitLabel}
         </Button>
         <Button variant="ghost" size="lg" onClick={onCancel}>
-          Vazgeç
+          {t("action.cancel")}
         </Button>
       </div>
     </form>
@@ -189,26 +194,27 @@ function ConfirmForm({ children, codeLabel, codeProps, submitLabel, destructive,
 }
 
 function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
+  const t = useText();
   const [copied, setCopied] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ApiError | null>(null);
   const text = codes.join("\n");
 
   async function copy() {
-    setError("");
+    setError(null);
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
     } catch {
       setCopied(false);
-      setError("Kopyalanamadı. Kodları indir veya elle kopyala.");
+      setError(new ApiError(0, "copy_failed"));
     }
   }
 
   function download() {
-    const url = URL.createObjectURL(new Blob([`Surn yedek kodları\n\n${text}\n`], { type: "text/plain" }));
+    const url = URL.createObjectURL(new Blob([`${t("twoFactor.fileTitle")}\n\n${text}\n`], { type: "text/plain" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "surn-yedek-kodlar.txt";
+    link.download = t("twoFactor.fileName");
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -216,26 +222,26 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   return (
     <div className="space-y-5">
       <div className="space-y-1 text-sm">
-        <p className="font-medium">Yedek kodlarını şimdi kaydet, bir daha gösterilmeyecek.</p>
-        <p className="text-muted-foreground">Telefonun yanında değilse bunlardan biriyle girersin. Her kod bir kez çalışır.</p>
+        <p className="font-medium">{t("twoFactor.codesTitle")}</p>
+        <p className="text-muted-foreground">{t("twoFactor.codesText")}</p>
       </div>
       <ul className="grid gap-x-6 gap-y-2 rounded-lg bg-muted p-4 font-mono text-sm sm:grid-cols-2">
         {codes.map((code) => (
           <li key={code}>{code}</li>
         ))}
       </ul>
-      <FormError message={error} />
+      <FormError problem={error} />
       <div className="flex flex-wrap gap-2">
         <Button size="lg" onClick={onDone}>
-          Kaydettim
+          {t("twoFactor.saved")}
         </Button>
         <Button variant="outline" size="lg" onClick={copy}>
           <DIconCopy />
-          {copied ? "Kopyalandı" : "Kopyala"}
+          {t(copied ? "twoFactor.copied" : "twoFactor.copy")}
         </Button>
         <Button variant="outline" size="lg" onClick={download}>
           <DIconDownload />
-          İndir
+          {t("twoFactor.download")}
         </Button>
       </div>
     </div>

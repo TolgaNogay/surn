@@ -1,19 +1,22 @@
 "use client";
 
 import { DIconMonitor, DIconMoon, DIconSun } from "@dokedu/icons/react";
+import { useText } from "@/lib/language";
+import type { Key } from "@/lib/text";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
 
-const options: { value: ThemeChoice; title: string; text: string; icon: typeof DIconSun }[] = [
-  { value: null, title: "Sistem", text: "Bilgisayarının temasına uyar", icon: DIconMonitor },
-  { value: "light", title: "Açık", text: "Her zaman açık", icon: DIconSun },
-  { value: "dark", title: "Koyu", text: "Her zaman koyu", icon: DIconMoon },
+const options: { value: ThemeChoice; title: Key; text: Key; icon: typeof DIconSun }[] = [
+  { value: null, title: "appearance.system", text: "appearance.systemText", icon: DIconMonitor },
+  { value: "light", title: "appearance.light", text: "appearance.lightText", icon: DIconSun },
+  { value: "dark", title: "appearance.dark", text: "appearance.darkText", icon: DIconMoon },
 ];
 
 export function Appearance() {
+  const t = useText();
   const { choice, choose } = useTheme();
   return (
     <fieldset className="max-w-xl rounded-xl border bg-card p-5 sm:p-6">
-      <legend className="sr-only">Tema</legend>
+      <legend className="sr-only">{t("appearance.theme")}</legend>
       <div className="grid gap-3 sm:grid-cols-3">
         {options.map(({ value, title, text, icon: Icon }) => (
           <label
@@ -22,8 +25,8 @@ export function Appearance() {
           >
             <input type="radio" name="theme" className="sr-only" checked={choice === value} onChange={() => choose(value)} />
             <Icon className="size-5 text-primary" />
-            <span className="mt-3 block font-medium">{title}</span>
-            <span className="mt-0.5 block text-muted-foreground">{text}</span>
+            <span className="mt-3 block font-medium">{t(title)}</span>
+            <span className="mt-0.5 block text-muted-foreground">{t(text)}</span>
           </label>
         ))}
       </div>

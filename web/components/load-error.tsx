@@ -1,12 +1,15 @@
 import { FormError } from "@/components/auth-shell";
 import { Button } from "@/components/ui/button";
+import { useText } from "@/lib/language";
+import type { Problem } from "@/lib/text";
 
-export function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+export function LoadError({ problem, onRetry }: { problem: Problem; onRetry: () => void }) {
+  const t = useText();
   return (
     <div className="max-w-xl space-y-3">
-      <FormError message={message} />
+      <FormError problem={problem} />
       <Button variant="secondary" size="lg" onClick={onRetry}>
-        Tekrar dene
+        {t("action.retry")}
       </Button>
     </div>
   );

@@ -206,13 +206,13 @@ test("every menu page opens, by click, by address and by search", async ({ page,
   const menu = page.getByRole("navigation", { name: "Menü" });
   for (const section of await menu.getByRole("button").all()) await section.click();
   const links = await menu.getByRole("link").evaluateAll((all) => all.map((a) => [a.getAttribute("href")!, a.textContent!]));
-  expect(links).toHaveLength(21);
+  expect(links).toHaveLength(22);
   for (const [href, title] of links) {
     await menu.locator(`a[href="${href}"]`).click();
     await expect(page).toHaveURL(server.url + href);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
     // Moving between pages must not fold what was opened by hand.
-    await expect(menu.getByRole("link")).toHaveCount(21);
+    await expect(menu.getByRole("link")).toHaveCount(22);
   }
   await page.goto(`${server.url}/monitoring/logs`);
   await expect(page.getByText("Bu bölüm henüz hazır değil.")).toBeVisible();
@@ -314,6 +314,15 @@ test("projects: create, add resources, switch environments, delete", async ({ pa
   await register(page, server.link);
   await page.getByRole("link", { name: "Projelere Git" }).click();
   await shot("projects-empty");
+  await page.getByRole("button", { name: "Yeni Proje" }).first().click();
+  await page.waitForTimeout(300);
+  await shot("project-form");
+  await page.setViewportSize({ width: 375, height: 560 });
+  await expect(page.getByRole("button", { name: "Oluştur" })).toBeInViewport({ ratio: 1 });
+  await shot("project-form-mobile");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole("button", { name: "Kapat" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
   for (const name of ["Müşteri siteleri", "Blog"]) {
     await page.getByRole("button", { name: "Yeni Proje" }).first().click();
     await page.getByLabel("Proje adı").fill(name);
@@ -389,10 +398,83 @@ test("projects: create, add resources, switch environments, delete", async ({ pa
   await page.getByRole("button", { name: "Müşteri siteleri: ayarlar" }).click();
   await page.getByRole("button", { name: "Projeyi sil" }).click();
   await page.getByRole("button", { name: "Evet, sil" }).click();
-  await expect(page.getByText("Müşteri siteleri")).toBeHidden();
+  await expect(page.getByRole("link", { name: "Müşteri siteleri", exact: true })).toBeHidden();
   await page.goto(`${server.url}/project?env=999`);
   await expect(page.getByText("Bulunamadı. Silinmiş olabilir.")).toBeVisible();
   expect(problems).toEqual([]);
+});
+
+for (const language of ["tr", "en", "de", "fr", "ko"]) test(`every page fits in ${language}`, async ({ page, server }, info) => {
+  const problems: string[] = [];
+  page.on("pageerror", (e) => problems.push(String(e)));
+  await register(page, server.link);
+  const env = await page.evaluate(async () => {
+    const send = async (path: string, body: object) => {
+      const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return (await res.json()) as { id: number; environments: { id: number }[] };
+    };
+    const id = (await send("/api/projects", { name: "Blog", description: "" })).environments[0].id;
+    await send(`/api/environments/${id}/apps`, { name: "web", repo: "https://github.com/ada/web", branch: "main", domain: "", port: 3000 });
+    return id;
+  });
+  const menu = page.getByRole("navigation").first();
+  for (const section of await menu.getByRole("button").all()) await section.click();
+  const links = await menu.getByRole("link").evaluateAll((all) => all.map((a) => a.getAttribute("href")!));
+  const paths = [...links, "/news", "/docs", "/feedback", "/sponsor", `/project?env=${env}`, `/project?env=${env}&new=1`];
+
+  await page.evaluate((code) => localStorage.setItem("language", code), language);
+  for (const path of paths) {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(server.url + path);
+    await expect(page.locator("main h1")).toBeVisible();
+    if (path.startsWith("/settings") || path.startsWith("/project")) await page.waitForLoadState("networkidle");
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+    if (["/", "/projects", "/settings/language", "/settings/security", `/project?env=${env}&new=1`].includes(path)) {
+      await page.screenshot({ path: info.outputPath(`${language}${path.replace(/\W+/g, "-")}.png`), animations: "disabled" });
+    }
+    for (const width of [1280, 375]) {
+      await page.setViewportSize({ width, height: 720 });
+      const found = await page.evaluate(() => ({
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        // A button or link whose text does not fit into it
+        cut: [...document.querySelectorAll<HTMLElement>("button, a, h1, h2, label")]
+          .filter((el) => el.offsetWidth > 1 && el.scrollWidth > el.offsetWidth + 1 && !el.querySelector(".truncate, .sr-only"))
+          .map((el) => el.textContent),
+        // "menu.docs" or "{count}" instead of a text
+        raw: document.body.innerText.match(/\b(menu|soon|action|error|twoFactor|projects?|environment|resource|docs|news)\.[a-z]\w*|\{\w+\}/g),
+      }));
+      expect.soft(found, `${language} ${path} at ${width}`).toEqual({ page: 0, cut: [], raw: null });
+    }
+  }
+  expect(problems).toEqual([]);
+});
+
+test.describe("in a German browser", () => {
+  test.use({ locale: "de-DE" });
+  test("the forms start in German and can be switched", async ({ page, server }, info) => {
+    const problems: string[] = [];
+    page.on("pageerror", (e) => problems.push(String(e)));
+    page.on("console", (m) => {
+      if (/Content.Security.Policy|hydrat/i.test(m.text())) problems.push(m.text());
+    });
+    await page.goto(server.link);
+    await expect(page.getByRole("heading", { name: "Admin-Konto erstellen" })).toBeVisible();
+    await page.getByRole("button", { name: "Konto erstellen" }).click();
+    await expect(page.getByText("Es fehlt: 12 Zeichen")).toBeVisible();
+    // What is already on the screen changes too, also errors and typed values.
+    await page.getByLabel("Vor- und Nachname").fill("Ada Lovelace");
+    await page.getByRole("button", { name: "Sprache" }).click();
+    await page.getByRole("menuitemradio", { name: "한국어" }).click();
+    await expect(page.getByText("부족한 항목: 12자")).toBeVisible();
+    await expect(page.getByLabel("이름", { exact: true })).toHaveValue("Ada Lovelace");
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: info.outputPath("ko-register.png") });
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "관리자 계정 만들기" })).toBeVisible();
+    await page.goto(`${server.url}/nope`);
+    await expect(page.getByText("페이지를 찾을 수 없습니다")).toBeVisible();
+    expect(problems).toEqual([]);
+  });
 });
 
 test("home without a session goes to login", async ({ page, browser, server }) => {

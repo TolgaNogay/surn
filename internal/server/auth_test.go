@@ -207,7 +207,7 @@ func TestLoginSameErrorForUnknown(t *testing.T) {
 	if wrong.status != unknown.status || wrong.raw != unknown.raw {
 		t.Errorf("wrong password: %d %s, unknown user: %d %s", wrong.status, wrong.raw, unknown.status, unknown.raw)
 	}
-	if wrong.body["error"] != "Kullanıcı adı veya şifre yanlış." {
+	if wrong.body["error"] != "login_wrong" {
 		t.Errorf("error = %v", wrong.body["error"])
 	}
 }
@@ -224,8 +224,8 @@ func TestLoginRateLimit(t *testing.T) {
 	if r.header.Get("Retry-After") == "" {
 		t.Error("no Retry-After")
 	}
-	if msg, _ := r.body["error"].(string); !strings.Contains(msg, "15 dakika") {
-		t.Errorf("error = %q, want it to say how long to wait", msg)
+	if r.body["error"] != "too_many_attempts" || r.body["minutes"] != 15.0 {
+		t.Errorf("body = %s, want it to say how long to wait", r.raw)
 	}
 }
 

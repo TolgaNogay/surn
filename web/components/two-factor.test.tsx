@@ -12,7 +12,7 @@ it("turns on after a right code and shows the recovery codes once", async () => 
   const replies = { "GET /api/2fa": status(false, 0), "POST /api/2fa/setup": setup };
   stubApi({
     ...replies,
-    "POST /api/2fa/enable": { status: 422, body: { error: "Kod yanlış.", fields: { code: "Kod yanlış." } } },
+    "POST /api/2fa/enable": { status: 422, body: { error: "app_code_wrong", fields: { code: "app_code_wrong" } } },
   });
   render(<TwoFactor />);
   await userEvent.click(await screen.findByRole("button", { name: "Aç" }));
@@ -21,7 +21,7 @@ it("turns on after a right code and shows the recovery codes once", async () => 
   await userEvent.type(screen.getByLabelText("Uygulamadaki 6 haneli kod"), "123456");
   await userEvent.type(screen.getByLabelText("Şifren"), "gizli");
   await userEvent.click(screen.getByRole("button", { name: "Doğrula ve aç" }));
-  await waitFor(() => expect(screen.getByLabelText("Uygulamadaki 6 haneli kod")).toHaveAccessibleDescription("Kod yanlış."));
+  await waitFor(() => expect(screen.getByLabelText("Uygulamadaki 6 haneli kod")).toHaveAccessibleDescription(/^Kod yanlış\. Uygulamadaki/));
 
   const fetchMock = stubApi({
     ...replies,

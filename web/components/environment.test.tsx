@@ -40,14 +40,14 @@ it("shows the resources in a table that can be searched and sorted", async () =>
 
 it("adds a resource", async () => {
   nav.search = "env=10&new=1";
-  stubApi({ ...replies, "POST /api/environments/10/apps": { status: 422, body: { error: "x", fields: { domain: "Dolu." } } } });
+  stubApi({ ...replies, "POST /api/environments/10/apps": { status: 422, body: { error: "x", fields: { domain: "domain_taken" } } } });
   render(<EnvironmentPage />);
   await userEvent.type(await screen.findByLabelText("Repo adresi"), "https://github.com/ada/Yeni_Site.git");
   // The name is suggested from the address until it is typed by hand.
   expect(screen.getByLabelText("Ad")).toHaveValue("yeni-site");
   await userEvent.type(screen.getByLabelText("Domain (isteğe bağlı)"), "example.com");
   await userEvent.click(screen.getByRole("button", { name: "Ekle" }));
-  await waitFor(() => expect(screen.getByLabelText("Domain (isteğe bağlı)")).toHaveAccessibleDescription("Dolu."));
+  await waitFor(() => expect(screen.getByLabelText("Domain (isteğe bağlı)")).toHaveAccessibleDescription("Bu domain başka bir uygulamada kullanılıyor."));
   const fetchMock = stubApi({ ...replies, "POST /api/environments/10/apps": { status: 201, body: app(3, "yeni-site") } });
   await userEvent.click(screen.getByRole("button", { name: "Ekle" }));
   await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/project?env=10"));
@@ -81,7 +81,7 @@ it("goes to a remaining environment after deleting this one", async () => {
 
 it("says when the environment is gone", async () => {
   nav.search = "env=99";
-  stubApi({ ...replies, "GET /api/environments/99/apps": { status: 404, body: { error: "Bulunamadı. Silinmiş olabilir." } } });
+  stubApi({ ...replies, "GET /api/environments/99/apps": { status: 404, body: { error: "not_found" } } });
   render(<EnvironmentPage />);
   expect(await screen.findByText("Bulunamadı. Silinmiş olabilir.")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Projelere dön" })).toHaveAttribute("href", "/projects");
