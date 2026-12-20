@@ -20,13 +20,14 @@ Terminalde çıkan linki aç ve admin hesabını oluştur. İlk kayıttan sonra 
 | Ayar | Varsayılan |
 |---|---|
 | `KLOUDERA_ADDR` | `127.0.0.1:8000`, yalnızca bu bilgisayardan erişilir |
+| `KLOUDERA_URL` | Linklerde gösterilecek panel adresi, boşsa dinlenen adresten üretilir |
 | `KLOUDERA_DATA_DIR` | Linux'ta `/var/lib/kloudera`, macOS'ta `~/.kloudera` |
 
 Panel şimdilik HTTP ile çalışır, internete açma. HTTPS, domain desteğiyle birlikte gelecek.
 
 ## Geliştirme
 
-- `make dev`: canlı yenilenen panel. Terminaldeki kayıt linkini `8000` yerine `3000` portuyla aç. Veriler `.dev-data/` klasöründe durur.
+- `make dev`: panel `http://localhost:3000` adresinde açılır, kod değiştikçe kendini yeniler. `./kloudera serve` ile aynı hesabı kullanır. Durdurmak için Ctrl-C.
 - `make test`: Go ve panel testleri.
 - `make security`: paketlerde ve Go sürümünde bilinen güvenlik açığı var mı bakar.
 - `make e2e`: derlenmiş programı gerçek Chrome ile dener. Ekran görüntüleri `web/test-results/` klasörüne yazılır.

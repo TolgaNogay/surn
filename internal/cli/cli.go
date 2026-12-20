@@ -34,10 +34,12 @@ const usage = `Kullanım: kloudera <komut>
 Ayarlar (ortam değişkeni):
   KLOUDERA_ADDR      Dinlenecek adres (varsayılan 127.0.0.1:8000)
   KLOUDERA_DATA_DIR  Veri klasörü
+  KLOUDERA_URL       Linklerde gösterilecek panel adresi
 `
 
 type app struct {
 	addr, dataDir string
+	url           string // how the panel is reached, when that differs from addr
 	stdin         io.Reader
 	stdout        io.Writer
 }
@@ -45,7 +47,7 @@ type app struct {
 // Run executes one command and returns the process exit code:
 // 0 for success, 1 for a failure and 2 for wrong usage.
 func Run(ctx context.Context, args []string, env func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
-	a := &app{addr: env("KLOUDERA_ADDR"), dataDir: env("KLOUDERA_DATA_DIR"), stdin: stdin, stdout: stdout}
+	a := &app{addr: env("KLOUDERA_ADDR"), dataDir: env("KLOUDERA_DATA_DIR"), url: strings.TrimRight(env("KLOUDERA_URL"), "/"), stdin: stdin, stdout: stdout}
 	commands := map[string]func(context.Context, *store.Store) error{
 		"serve":          a.serve,
 		"setup-link":     a.setupLink,
@@ -119,7 +121,7 @@ func (a *app) serve(ctx context.Context, st *store.Store) error {
 		IdleTimeout:       2 * time.Minute,
 		MaxHeaderBytes:    64 << 10,
 	}
-	url := panelURL(listener.Addr().String())
+	url := a.panelURL(listener.Addr().String())
 	if !has {
 		link, err := a.registerLink(url)
 		if err != nil {
@@ -157,7 +159,7 @@ func (a *app) setupLink(ctx context.Context, st *store.Store) error {
 	if has {
 		return errors.New("Kayıt kapalı, admin hesabı zaten var. Şifreni unuttuysan `kloudera reset-password` çalıştır.")
 	}
-	link, err := a.registerLink(panelURL(a.addr))
+	link, err := a.registerLink(a.panelURL(a.addr))
 	if err != nil {
 		return err
 	}
@@ -254,6 +256,13 @@ func (a *app) readHidden(ctx context.Context, fd int, prompt string) (string, er
 func isPublic(addr string) bool {
 	ap, err := netip.ParseAddrPort(addr)
 	return err != nil || !ap.Addr().IsLoopback()
+}
+
+func (a *app) panelURL(addr string) string {
+	if a.url != "" {
+		return a.url
+	}
+	return panelURL(addr)
 }
 
 // panelURL turns a listen address into one that opens in a browser on this machine.

@@ -261,3 +261,16 @@ func TestWarnsWhenReachableWithoutHTTPS(t *testing.T) {
 		}
 	}
 }
+
+func TestLinksUseConfiguredURL(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	env := func(key string) string {
+		return map[string]string{"KLOUDERA_DATA_DIR": dir, "KLOUDERA_URL": "https://panel.example.com/"}[key]
+	}
+	var out output
+	code := Run(context.Background(), []string{"setup-link"}, env, strings.NewReader(""), &out, &out)
+	if code != 0 || !strings.HasPrefix(out.String(), "https://panel.example.com/register?code=") {
+		t.Errorf("code %d, output %q", code, &out)
+	}
+}

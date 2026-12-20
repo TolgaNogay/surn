@@ -32,9 +32,6 @@ security:
 	go run golang.org/x/vuln/cmd/govulncheck@latest $(GO_PACKAGES)
 	cd web && npm audit
 
-# Panel with live reload on http://localhost:3000, API on port 8000.
+# Everything with live reload on http://localhost:3000.
 dev: web/node_modules
-	@trap 'kill 0' EXIT INT TERM; \
-	KLOUDERA_DATA_DIR="$(CURDIR)/.dev-data" go run ./cmd/kloudera serve & \
-	(cd web && npm run dev) & \
-	wait
+	@node scripts/dev.mjs

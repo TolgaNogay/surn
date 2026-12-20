@@ -11,9 +11,10 @@ export default function config(phase: string): NextConfig {
   };
   // A static export cannot proxy, so only the dev server forwards the API.
   if (phase === PHASE_DEVELOPMENT_SERVER) {
+    const server = process.env.KLOUDERA_ADDR || "127.0.0.1:8000";
     return {
       ...shared,
-      rewrites: async () => [{ source: "/api/:path*", destination: "http://127.0.0.1:8000/api/:path*" }],
+      rewrites: async () => [{ source: "/api/:path*", destination: `http://${server}/api/:path*` }],
     };
   }
   return { ...shared, output: "export" };
