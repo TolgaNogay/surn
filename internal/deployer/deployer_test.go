@@ -377,3 +377,52 @@ func TestNoDockerNeededBeforeTheFirstDeployment(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestRollbackGoesLive(t *testing.T) {
+	b := newBench(t)
+	b.run()
+	app := b.app("web", "web.com")
+	first := b.deploy(app)
+	b.want(first, store.Live, "")
+	second := b.deploy(app)
+	b.want(second, store.Live, "")
+	b.want(first, store.Superseded, "")
+
+	rolled, err := b.d.Rollback(t.Context(), app, first)
+	if err != nil {
+		t.Fatalf("Rollback: %v", err)
+	}
+	if rolled.RollbackFrom != first {
+		t.Fatalf("RollbackFrom = %d, want %d", rolled.RollbackFrom, first)
+	}
+	b.want(rolled.ID, store.Live, "")
+	b.want(second, store.Superseded, "")
+	b.containers(rolled.ID)
+	calls := b.fake.Calls()
+	if !slices.Contains(calls, "checkout-commit https://github.com/ada/web 0123456789abcdef") {
+		t.Errorf("expected checkout-commit in calls: %v", calls)
+	}
+}
+
+func TestWebhookLifecycle(t *testing.T) {
+	b := newBench(t)
+	b.run()
+	app := b.app("web", "web.com")
+
+	w, err := b.d.Webhook(t.Context(), app)
+	if err != nil || w.Enabled || w.Token == "" {
+		t.Fatalf("Webhook = %+v, err = %v", w, err)
+	}
+	sec, err := b.d.WebhookSecret(t.Context(), app)
+	if err != nil || len(sec) != 48 {
+		t.Fatalf("WebhookSecret = %q, err = %v", sec, err)
+	}
+	updated, err := b.d.UpdateWebhook(t.Context(), app, true, "release/*")
+	if err != nil || !updated.Enabled || updated.Branch != "release/*" {
+		t.Fatalf("UpdateWebhook = %+v, err = %v", updated, err)
+	}
+	rotated, newSec, err := b.d.RotateWebhook(t.Context(), app, true, true)
+	if err != nil || rotated.Token == w.Token || newSec == sec {
+		t.Fatalf("RotateWebhook failed: %+v %q", rotated, newSec)
+	}
+}

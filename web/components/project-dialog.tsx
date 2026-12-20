@@ -1,9 +1,11 @@
 "use client";
 
-import { DIconGrid } from "@dokedu/icons/react";
+import { DIconGrid, DIconShieldAlert } from "@dokedu/icons/react";
 import { useState } from "react";
 import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
+import { PasswordInput } from "@/components/password-input";
+import { Button } from "@/components/ui/button";
 import { api, type Project } from "@/lib/api";
 import { useText } from "@/lib/language";
 
@@ -14,6 +16,9 @@ export function ProjectDialog({ project, onClose, onCreated, onChanged }: Props)
   const t = useText();
   const [name, setName] = useState(project?.name ?? "");
   const [description, setDescription] = useState(project?.description ?? "");
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmName, setConfirmName] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   async function submit() {
     if (project) {
@@ -25,19 +30,80 @@ export function ProjectDialog({ project, onClose, onCreated, onChanged }: Props)
   }
 
   async function remove() {
-    await api.deleteProject(project!.id);
+    await api.deleteProject(project!.id, confirmPassword);
     onChanged?.();
+  }
+
+  if (project && confirmingDelete) {
+    return (
+      <FormDialog
+        key="delete"
+        icon={DIconShieldAlert}
+        title={t("projects.delete")}
+        text={t("projects.deleteConfirm", { project: project.name })}
+        submitLabel={t("projects.deleteAction")}
+        submitVariant="destructive"
+        submitDisabled={confirmName !== project.name || confirmPassword === ""}
+        onSubmit={remove}
+        onClose={onClose}
+        footerAction={
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="mr-auto px-3"
+            onClick={() => {
+              setConfirmingDelete(false);
+              setConfirmName("");
+              setConfirmPassword("");
+            }}
+          >
+            {t("action.back")}
+          </Button>
+        }
+      >
+        {(errors) => (
+          <>
+            <Field
+              name="confirmName"
+              label={t("projects.deleteTypeName", { project: project.name })}
+              placeholder={project.name}
+              autoComplete="off"
+              required
+              value={confirmName}
+              onChange={(e) => setConfirmName(e.target.value)}
+            />
+            <PasswordInput
+              name="password"
+              label={t("login.password")}
+              autoComplete="current-password"
+              required
+              error={errors.password}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
+          </>
+        )}
+      </FormDialog>
+    );
   }
 
   return (
     <FormDialog
+      key="edit"
       icon={DIconGrid}
       title={t(project ? "projects.settings" : "projects.new")}
       text={project ? project.name : t("projects.newText")}
       submitLabel={t(project ? "action.save" : "action.create")}
       onSubmit={submit}
       onClose={onClose}
-      deletion={project && { label: t("projects.delete"), run: remove }}
+      footerAction={
+        project && (
+          <Button type="button" variant="destructive" size="lg" className="mr-auto px-3" onClick={() => setConfirmingDelete(true)}>
+            {t("projects.delete")}
+          </Button>
+        )
+      }
     >
       {(errors) => (
         <>

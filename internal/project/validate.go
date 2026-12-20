@@ -19,6 +19,7 @@ type App struct {
 	Branch      string `json:"branch"` // empty for the default one of the repository
 	Domain      string `json:"domain"` // empty without one
 	Port        int    `json:"port"`   // the port the app listens on inside its container
+	SSHKeyID    int64  `json:"sshKeyId,omitempty"`
 }
 
 var (
@@ -81,10 +82,10 @@ func (a App) Clean() (App, map[string]problem.Code) {
 		fields["description"] = wrong
 	}
 	a.Repo = strings.TrimRight(strings.TrimSpace(a.Repo), "/")
-	if !validRepo(a.Repo) {
+	if a.SSHKeyID < 0 || !validRepoWithSSH(a.Repo, a.SSHKeyID > 0) {
 		fields["repo"] = problem.RepoInvalid
 	}
-	if a.Branch = strings.TrimSpace(a.Branch); a.Branch != "" && !validBranch(a.Branch) {
+	if a.Branch = strings.TrimSpace(a.Branch); a.Branch != "" && !ValidBranch(a.Branch) {
 		fields["branch"] = problem.BranchInvalid
 	}
 	a.Domain = strings.ToLower(strings.TrimSpace(a.Domain))
@@ -92,7 +93,7 @@ func (a App) Clean() (App, map[string]problem.Code) {
 		a.Domain = strings.TrimPrefix(a.Domain, scheme)
 	}
 	a.Domain = strings.TrimSuffix(a.Domain, "/")
-	if a.Domain != "" && !validDomain(a.Domain) {
+	if a.Domain != "" && !ValidDomain(a.Domain) {
 		fields["domain"] = problem.DomainInvalid
 	}
 	if a.Port == 0 {
@@ -106,6 +107,46 @@ func (a App) Clean() (App, map[string]problem.Code) {
 
 // Variable is an environment variable of an app.
 type Variable struct{ Name, Value string }
+
+// AppVariable extends Variable with build/runtime visibility and literal mode.
+type AppVariable struct {
+	Variable
+	Buildtime bool `json:"buildtime"`
+	Runtime   bool `json:"runtime"`
+	Literal   bool `json:"literal"`
+}
+
+// VariableSettings configures how an app's variables are ordered, built, and logged.
+type VariableSettings struct {
+	Order           string `json:"order"`
+	BuildSecrets    string `json:"buildSecrets"`
+	IncludeDefaults bool   `json:"includeDefaults"`
+	LogValues       string `json:"logValues"`
+}
+
+// Clean validates VariableSettings and fills empty fields with safe defaults.
+func (s VariableSettings) Clean() (VariableSettings, map[string]problem.Code) {
+	fields := map[string]problem.Code{}
+	if s.Order == "" {
+		s.Order = "name"
+	}
+	if s.Order != "name" && s.Order != "created" {
+		fields["order"] = problem.FormInvalid
+	}
+	if s.BuildSecrets == "" {
+		s.BuildSecrets = "args"
+	}
+	if s.BuildSecrets != "args" && s.BuildSecrets != "secrets" {
+		fields["buildSecrets"] = problem.FormInvalid
+	}
+	if s.LogValues == "" {
+		s.LogValues = "hide"
+	}
+	if s.LogValues != "hide" && s.LogValues != "show" {
+		fields["logValues"] = problem.FormInvalid
+	}
+	return s, fields
+}
 
 var variableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,199}$`)
 
@@ -130,7 +171,7 @@ func (v Variable) Clean() (Variable, map[string]problem.Code) {
 // "ext::" commands, and an address with a password in it would end up in logs.
 func validRepo(repo string) bool {
 	u, err := url.Parse(repo)
-	if err != nil || len(repo) > 300 || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !validDomain(u.Hostname()) {
+	if err != nil || len(repo) > 300 || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !ValidDomain(u.Hostname()) {
 		return false
 	}
 	// Compared with the typed text, so escaped characters are refused too.
@@ -139,7 +180,99 @@ func validRepo(repo string) bool {
 	return ok && len(parts) >= 2 && allMatch(parts, repoPart)
 }
 
-func validBranch(branch string) bool {
+var sshUserPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$`)
+
+func validRepoWithSSH(repo string, allowSSH bool) bool {
+	if validRepo(repo) {
+		return true
+	}
+	if !allowSSH || len(repo) > 300 || strings.ContainsFunc(repo, func(r rune) bool { return unicode.IsSpace(r) || r < 0x20 || r == 0x7f }) {
+		return false
+	}
+	// Supports git@host:owner/repo(.git) and ssh://git@host/owner/repo(.git).
+	if strings.HasPrefix(repo, "ssh://") {
+		u, err := url.Parse(repo)
+		if err != nil || u.Scheme != "ssh" || u.RawQuery != "" || u.Fragment != "" || !ValidDomain(u.Hostname()) {
+			return false
+		}
+		if u.User != nil && (!sshUserPattern.MatchString(u.User.Username()) || func() bool { _, has := u.User.Password(); return has }()) {
+			return false
+		}
+		path := strings.TrimPrefix(u.Path, "/")
+		parts := strings.Split(path, "/")
+		return len(parts) >= 2 && allMatch(parts, repoPart)
+	}
+	user, rest, ok := strings.Cut(repo, "@")
+	if !ok || !sshUserPattern.MatchString(user) {
+		return false
+	}
+	host, path, ok := strings.Cut(rest, ":")
+	if !ok || !ValidDomain(host) {
+		return false
+	}
+	parts := strings.Split(path, "/")
+	return len(parts) >= 2 && allMatch(parts, repoPart)
+}
+
+var reservedMountRoots = []string{"/", "/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/root", "/run", "/sbin", "/sys", "/usr", "/var/run"}
+
+// CleanMountPath validates an in-container volume mount target.
+func CleanMountPath(raw string) (string, problem.Code) {
+	p := strings.TrimSpace(raw)
+	if len(p) == 0 || len(p) > 200 || !strings.HasPrefix(p, "/") || strings.Contains(p, "..") || strings.ContainsFunc(p, func(r rune) bool {
+		return r < 0x20 || r == 0x7f || r == '\\' || r == ':' || r == ',' || unicode.IsSpace(r)
+	}) {
+		return "", problem.MountPathInvalid
+	}
+	if len(p) > 1 {
+		p = strings.TrimRight(p, "/")
+	}
+	for _, root := range reservedMountRoots {
+		if p == root || (root == "/var/run" && strings.HasPrefix(p, "/var/run")) {
+			return "", problem.MountPathInvalid
+		}
+	}
+	return p, ""
+}
+
+// CleanHealth validates health probe path and timeout in seconds.
+func CleanHealth(rawPath string, timeout int) (string, int, map[string]problem.Code) {
+	fields := map[string]problem.Code{}
+	p := strings.TrimSpace(rawPath)
+	if p == "" {
+		p = "/"
+	}
+	if !strings.HasPrefix(p, "/") || len(p) > 256 || strings.ContainsFunc(p, func(r rune) bool {
+		return r < 0x20 || r == 0x7f || unicode.IsSpace(r)
+	}) {
+		fields["healthPath"] = problem.HealthPathInvalid
+	}
+	if timeout == 0 {
+		timeout = 60
+	}
+	if timeout < 5 || timeout > 300 {
+		fields["healthTimeout"] = problem.HealthTimeoutInvalid
+	}
+	return p, timeout, fields
+}
+
+// CleanLimits validates per-app CPU, memory (MiB), and PID limits. Zero means default/unlimited.
+func CleanLimits(memoryMB int, cpus float64, pidsLimit int) map[string]problem.Code {
+	fields := map[string]problem.Code{}
+	if memoryMB != 0 && (memoryMB < 64 || memoryMB > 65536) {
+		fields["memoryMb"] = problem.LimitsInvalid
+	}
+	if cpus != 0 && (cpus < 0.1 || cpus > 64) {
+		fields["cpus"] = problem.LimitsInvalid
+	}
+	if pidsLimit != 0 && (pidsLimit < 32 || pidsLimit > 16384) {
+		fields["pidsLimit"] = problem.LimitsInvalid
+	}
+	return fields
+}
+
+// ValidBranch reports whether branch is a safe Git branch name.
+func ValidBranch(branch string) bool {
 	if len(branch) > 200 || strings.Contains(branch, "..") {
 		return false
 	}
@@ -152,7 +285,7 @@ func validBranch(branch string) bool {
 	return allMatch(parts, branchPart)
 }
 
-func validDomain(domain string) bool {
+func ValidDomain(domain string) bool {
 	parts := strings.Split(domain, ".")
 	return len(domain) <= 253 && len(parts) >= 2 && allMatch(parts, domainPart) &&
 		hasLetter.MatchString(parts[len(parts)-1]) // otherwise it is an IP address

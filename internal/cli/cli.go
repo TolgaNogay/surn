@@ -4,6 +4,7 @@ package cli
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -22,8 +24,11 @@ import (
 	"golang.org/x/term"
 
 	"surn/internal/auth"
+	"surn/internal/backup"
 	"surn/internal/deployer"
 	"surn/internal/docker"
+	"surn/internal/monitor"
+	"surn/internal/notify"
 	"surn/internal/panel"
 	"surn/internal/problem"
 	"surn/internal/server"
@@ -39,11 +44,14 @@ const usage = `Usage: surn <command>
   disable-2fa      Turns off two-factor login (when the phone and recovery codes are lost)
 
 Settings (environment variables):
-  SURN_ADDR        Address to listen on (default 127.0.0.1:8000)
-  SURN_DATA_DIR    Data directory
-  SURN_URL         Panel address to show in links
-  SURN_HTTP_PORT   Port for the websites (default 80)
-  SURN_HTTPS_PORT  Port for the websites with HTTPS (default 443)
+  SURN_ADDR             Address to listen on (default 127.0.0.1:8000)
+  SURN_DATA_DIR         Data directory
+  SURN_URL              Panel address to show in links (e.g. https://panel.example.com)
+  SURN_TRUSTED_PROXIES  Comma-separated reverse proxy IPs/CIDRs (or loopback, private)
+  SURN_TLS_CERT         Path to TLS certificate PEM file for direct HTTPS
+  SURN_TLS_KEY          Path to TLS private key PEM file for direct HTTPS
+  SURN_HTTP_PORT        Port for the websites (default 80)
+  SURN_HTTPS_PORT       Port for the websites with HTTPS (default 443)
 `
 
 type app struct {
@@ -121,6 +129,34 @@ func defaultDataDir() (string, error) {
 }
 
 func (a *app) serve(ctx context.Context, st *store.Store) error {
+	tlsCert := strings.TrimSpace(a.env("SURN_TLS_CERT"))
+	tlsKey := strings.TrimSpace(a.env("SURN_TLS_KEY"))
+	if (tlsCert == "") != (tlsKey == "") {
+		return errors.New("both SURN_TLS_CERT and SURN_TLS_KEY must be set together")
+	}
+	var tlsCfg *tls.Config
+	if tlsCert != "" {
+		cert, err := tls.LoadX509KeyPair(tlsCert, tlsKey)
+		if err != nil {
+			return fmt.Errorf("cannot load TLS key pair: %w", err)
+		}
+		tlsCfg = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+	}
+	proxySpec := a.env("SURN_TRUSTED_PROXIES")
+	if strings.TrimSpace(proxySpec) == "" && strings.HasPrefix(strings.ToLower(a.url), "https://") && !isPublic(a.addr) {
+		proxySpec = "loopback"
+	}
+	proxies, err := server.ParseTrustedProxies(proxySpec)
+	if err != nil {
+		return fmt.Errorf("invalid SURN_TRUSTED_PROXIES: %w", err)
+	}
+	var trustedOrigin string
+	if a.url != "" {
+		if u, err := url.Parse(a.url); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
+			trustedOrigin = u.Scheme + "://" + u.Host
+		}
+	}
+
 	unlock, err := a.lock(ctx)
 	if err != nil {
 		return err
@@ -138,32 +174,47 @@ func (a *app) serve(ctx context.Context, st *store.Store) error {
 	if err != nil {
 		return fmt.Errorf("cannot listen on %s, another program may be using it: %w", a.addr, err)
 	}
+	metrics := &monitor.Monitor{}
+	handler := server.NewWithOptions(st, deploys, a.dataDir, panel.FS(), metrics, server.Options{
+		TrustedProxies: proxies,
+		TrustedOrigin:  trustedOrigin,
+	})
 	srv := &http.Server{
-		Handler:           server.New(st, deploys, a.dataDir, panel.FS()),
+		Handler:           handler,
+		TLSConfig:         tlsCfg,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 		MaxHeaderBytes:    64 << 10,
 	}
-	url := a.panelURL(listener.Addr().String())
+	panelAddr := a.panelURL(listener.Addr().String(), tlsCfg != nil)
 	if !has {
-		link, err := a.registerLink(url)
+		link, err := a.registerLink(panelAddr)
 		if err != nil {
 			listener.Close()
 			return err
 		}
 		fmt.Fprintf(a.stdout, "Open this link to create the admin account:\n\n  %s\n\n", link)
 	}
-	if isPublic(listener.Addr().String()) {
+	if isPublic(listener.Addr().String()) && tlsCfg == nil {
 		fmt.Fprint(a.stdout, "WARNING: The panel can be reached from the network and the connection is not encrypted (HTTP). Do not expose it to the internet like this.\n\n")
 	}
-	fmt.Fprintf(a.stdout, "Panel: %s\n", url)
+	fmt.Fprintf(a.stdout, "Panel: %s\n", panelAddr)
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	delivered := make(chan struct{})
+	go func() { notify.Run(ctx, st, a.dataDir); close(delivered) }()
+	sampled := make(chan struct{})
+	go func() { metrics.Run(ctx, st, a.dataDir); close(sampled) }()
 	stopped := make(chan struct{})
 	go func() { deploys.Run(ctx); close(stopped) }()
+	backedUp := make(chan struct{})
+	go func() { backup.RunLoop(ctx, st, a.dataDir); close(backedUp) }()
 	defer func() {
 		cancel()
+		<-sampled
+		<-delivered
+		<-backedUp
 		select {
 		case <-stopped:
 		case <-time.After(10 * time.Second): // what it leaves behind is repaired at the next start
@@ -171,7 +222,13 @@ func (a *app) serve(ctx context.Context, st *store.Store) error {
 	}()
 
 	failed := make(chan error, 1)
-	go func() { failed <- srv.Serve(listener) }()
+	go func() {
+		if tlsCfg != nil {
+			failed <- srv.ServeTLS(listener, "", "")
+			return
+		}
+		failed <- srv.Serve(listener)
+	}()
 	select {
 	case err := <-failed:
 		return err
@@ -251,7 +308,7 @@ func (a *app) setupLink(ctx context.Context, st *store.Store) error {
 	if has {
 		return errors.New("registration is closed, the admin account exists. If you forgot the password, run `surn reset-password`")
 	}
-	link, err := a.registerLink(a.panelURL(a.addr))
+	link, err := a.registerLink(a.panelURL(a.addr, false))
 	if err != nil {
 		return err
 	}
@@ -380,22 +437,30 @@ func isPublic(addr string) bool {
 	return err != nil || !ap.Addr().IsLoopback()
 }
 
-func (a *app) panelURL(addr string) string {
+func (a *app) panelURL(addr string, tlsEnabled bool) string {
 	if a.url != "" {
 		return a.url
 	}
-	return panelURL(addr)
+	scheme := "http"
+	if tlsEnabled {
+		scheme = "https"
+	}
+	return panelURLWithScheme(addr, scheme)
 }
 
 // panelURL turns a listen address into one that opens in a browser on this machine.
 func panelURL(addr string) string {
+	return panelURLWithScheme(addr, "http")
+}
+
+func panelURLWithScheme(addr, scheme string) string {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
-		return "http://" + addr
+		return scheme + "://" + addr
 	}
 	ip, err := netip.ParseAddr(host)
 	if host == "" || err == nil && (ip.IsLoopback() || ip.IsUnspecified()) {
 		host = "localhost"
 	}
-	return "http://" + net.JoinHostPort(host, port)
+	return scheme + "://" + net.JoinHostPort(host, port)
 }

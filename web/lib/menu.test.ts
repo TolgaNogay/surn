@@ -7,7 +7,8 @@ const tr = translator("tr");
 it("gives every page its own address", () => {
   const hrefs = pages.map((p) => p.href);
   expect(new Set(hrefs).size).toBe(hrefs.length);
-  expect(findPage("/settings/security")).toMatchObject({ title: "menu.security", parent: "menu.settings" });
+  expect(findPage("/settings/security")).toMatchObject({ title: "menu.security" });
+  expect(findPage("/settings/general")).toMatchObject({ title: "menu.settingsGeneral", parent: "menu.settings" });
   expect(findPage("/nope")).toBeUndefined();
 });
 
@@ -27,7 +28,7 @@ it("marks Projects in the sidebar for the pages inside of a project", () => {
 });
 
 it("finds every page of a section, and all pages for an empty search", () => {
-  expect(searchPages("bildirimler", tr).map((p) => tr(p.title))).toEqual(["E-posta", "Telegram", "Discord"]);
+  expect(searchPages("bildirimler", tr).map((p) => tr(p.title))).toEqual(["E-posta", "Discord", "Telegram", "Slack", "Webhook", "Geçmiş"]);
   expect(searchPages(" ", tr)).toEqual(pages);
 });
 

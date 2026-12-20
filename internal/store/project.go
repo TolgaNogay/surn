@@ -32,19 +32,26 @@ type App struct {
 	EnvironmentID int64  `json:"environmentId"`
 	Environment   string `json:"-"`
 	project.App
-	ProjectID int64  `json:"-"`
-	Live      int64  `json:"-"` // the deployment that should be running, or 0
-	Latest    Status `json:"-"` // of the newest deployment, or empty
+	ProjectID     int64   `json:"-"`
+	Live          int64   `json:"-"` // the deployment that should be running, or 0
+	Latest        Status  `json:"-"` // of the newest deployment, or empty
+	HealthPath    string  `json:"healthPath"`
+	HealthTimeout int     `json:"healthTimeout"`
+	MemoryMB      int     `json:"memoryMb"`
+	CPUs          float64 `json:"cpus"`
+	PidsLimit     int     `json:"pidsLimit"`
 }
 
 const selectApp = `
-	SELECT a.id, a.environment_id, e.name, e.project_id, a.name, a.description, a.repo, a.branch, a.domain, a.port,
+	SELECT a.id, a.environment_id, e.name, e.project_id, a.name, a.description, a.repo, a.branch, a.domain, a.port, a.ssh_key_id,
+		a.health_path, a.health_timeout, a.memory_mb, a.cpus, a.pids_limit,
 		coalesce((SELECT id FROM deployment WHERE app_id = a.id AND status = 'live'), 0),
 		coalesce((SELECT status FROM deployment WHERE app_id = a.id ORDER BY id DESC LIMIT 1), '')
 	FROM app a JOIN environment e ON e.id = a.environment_id `
 
 func scanApp(row interface{ Scan(...any) error }) (a App, err error) {
-	err = row.Scan(&a.ID, &a.EnvironmentID, &a.Environment, &a.ProjectID, &a.Name, &a.Description, &a.Repo, &a.Branch, &a.Domain, &a.Port, &a.Live, &a.Latest)
+	err = row.Scan(&a.ID, &a.EnvironmentID, &a.Environment, &a.ProjectID, &a.Name, &a.Description, &a.Repo, &a.Branch, &a.Domain, &a.Port, &a.SSHKeyID,
+		&a.HealthPath, &a.HealthTimeout, &a.MemoryMB, &a.CPUs, &a.PidsLimit, &a.Live, &a.Latest)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -106,7 +113,13 @@ func (s *Store) UpdateProject(ctx context.Context, id int64, name, description s
 
 // DeleteProject returns ErrNotEmpty while any environment still has an app.
 func (s *Store) DeleteProject(ctx context.Context, id int64) error {
-	return s.remove(ctx, s.db, "DELETE FROM project WHERE id = ?", id)
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if err := s.remove(ctx, tx, "DELETE FROM project WHERE id = ?", id); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM shared_variable WHERE scope = 'project' AND project_id = ?", id)
+		return err
+	})
 }
 
 func (s *Store) CreateEnvironment(ctx context.Context, projectID int64, name string) (Environment, error) {
@@ -153,8 +166,8 @@ func (s *Store) Apps(ctx context.Context, environmentID int64) ([]App, error) {
 }
 
 func (s *Store) CreateApp(ctx context.Context, environmentID int64, a project.App) (App, error) {
-	id, err := insert(ctx, s.db, "INSERT INTO app (environment_id, name, description, repo, branch, domain, port) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		environmentID, a.Name, a.Description, a.Repo, a.Branch, a.Domain, a.Port)
+	id, err := insert(ctx, s.db, "INSERT INTO app (environment_id, name, description, repo, branch, domain, port, ssh_key_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		environmentID, a.Name, a.Description, a.Repo, a.Branch, a.Domain, a.Port, a.SSHKeyID)
 	if err != nil {
 		return App{}, err
 	}
@@ -162,8 +175,8 @@ func (s *Store) CreateApp(ctx context.Context, environmentID int64, a project.Ap
 }
 
 func (s *Store) UpdateApp(ctx context.Context, id int64, a project.App) error {
-	return s.change(ctx, "UPDATE app SET name = ?, description = ?, repo = ?, branch = ?, domain = ?, port = ? WHERE id = ?",
-		a.Name, a.Description, a.Repo, a.Branch, a.Domain, a.Port, id)
+	return s.change(ctx, "UPDATE app SET name = ?, description = ?, repo = ?, branch = ?, domain = ?, port = ?, ssh_key_id = ? WHERE id = ?",
+		a.Name, a.Description, a.Repo, a.Branch, a.Domain, a.Port, a.SSHKeyID, id)
 }
 
 func (s *Store) DeleteApp(ctx context.Context, id int64) error {
@@ -201,8 +214,11 @@ func writeError(err, reference error) error {
 	}
 	switch e.Code() {
 	case sqlite3.SQLITE_CONSTRAINT_UNIQUE:
-		if strings.Contains(e.Error(), "app.domain") {
+		if strings.Contains(e.Error(), "app.domain") || strings.Contains(e.Error(), "domain_route.host") {
 			return ErrDomainTaken
+		}
+		if strings.Contains(e.Error(), "app_volume.mount_path") {
+			return ErrMountPathTaken
 		}
 		return ErrNameTaken
 	case sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY, sqlite3.SQLITE_CONSTRAINT_TRIGGER:

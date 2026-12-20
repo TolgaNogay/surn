@@ -39,7 +39,9 @@ func TestDeployRoutesNeedSession(t *testing.T) {
 	c := newClient(t)
 	for _, route := range [][2]string{
 		{"GET", "/api/apps/1"}, {"GET", "/api/apps/1/logs"}, {"POST", "/api/apps/1/stop"}, {"POST", "/api/apps/1/start"},
-		{"GET", "/api/apps/1/deployments"}, {"POST", "/api/apps/1/deployments"},
+		{"GET", "/api/apps/1/deployments"}, {"POST", "/api/apps/1/deployments"}, {"POST", "/api/apps/1/rollback"},
+		{"GET", "/api/apps/1/webhook"}, {"PUT", "/api/apps/1/webhook"},
+		{"GET", "/api/apps/1/webhook/secret"}, {"POST", "/api/apps/1/webhook/rotate"},
 		{"GET", "/api/deployments/1"}, {"POST", "/api/deployments/1/cancel"},
 		{"GET", "/api/deployments"}, {"GET", "/api/server"}, {"GET", "/api/apps/1/variables"}, {"PUT", "/api/apps/1/variables"},
 		{"GET", "/api/apps/1/variables/A"}, {"DELETE", "/api/apps/1/variables/A"},
@@ -91,7 +93,7 @@ func TestDeployFlow(t *testing.T) {
 	if r := c.do("GET", "/api/environments/1/apps", "", nil); !strings.Contains(r.raw, `"live":"running"`) {
 		t.Errorf("list = %s", r.raw)
 	}
-	c.wantStatus(c.do("DELETE", app, "", nil), 204)
+	c.wantStatus(c.send("DELETE", app, values{"password": password}), 204)
 	if found, _ := c.docker.Containers(t.Context()); len(found) != 0 {
 		t.Errorf("containers = %v", found)
 	}
@@ -129,5 +131,54 @@ func TestPanelWorksWithoutDocker(t *testing.T) {
 	if r := c.do("GET", app+"/deployments", "", nil); !strings.Contains(r.raw, `"problem":"docker_unavailable"`) {
 		t.Errorf("deployments = %s", r.raw)
 	}
-	c.wantStatus(c.do("DELETE", app, "", nil), 204)
+	c.wantStatus(c.send("DELETE", app, values{"password": password}), 204)
+}
+
+func TestMultipleDomains(t *testing.T) {
+	c, app := newSite(t)
+	c.do("POST", app+"/deployments", "", nil)
+	c.wantApp(app, "running", "live")
+	put := func(items ...values) reply { return c.send("PUT", app+"/domains", values{"domains": items}) }
+	c.wantStatus(put(values{"host": "Example.com", "permanent": true}, values{"host": "api.example.com", "port": 8080, "noIndex": true}, values{"host": "www.example.com", "redirect": true}), 204)
+	routes := c.docker.Routes()
+	if len(routes) != 3 || routes[1].Port != 8080 || !routes[1].NoIndex || routes[2].Redirect != "https://example.com" || !routes[2].Permanent {
+		t.Fatalf("routes: %+v", routes)
+	}
+	c.wantStatus(put(values{"host": "example.com"}, values{"host": "EXAMPLE.com"}), 422)
+	c.wantStatus(put(values{"host": "api.example.com", "path": "/docs"}), 204)
+	if r := c.do("GET", app, "", nil); r.body["url"] != "https://api.example.com/docs" {
+		t.Fatal(r.raw)
+	}
+	c.wantStatus(c.send("PUT", app+"/domains", values{"domains": []values{}}), 204)
+	if len(c.docker.Routes()) != 0 {
+		t.Fatal("routes remain")
+	}
+}
+
+func TestRollbackEndpoint(t *testing.T) {
+	c, app := newSite(t)
+	first := c.do("POST", app+"/deployments", "", nil)
+	c.wantStatus(first, 201)
+	c.wantApp(app, "running", "live")
+
+	// Live deployment cannot be rolled back to itself.
+	r := c.send("POST", app+"/rollback", values{"deploymentId": first.body["id"]})
+	if r.status != 409 || r.body["error"] != "cannot_rollback" {
+		t.Fatalf("rollback live = %d %s", r.status, r.raw)
+	}
+
+	second := c.do("POST", app+"/deployments", "", nil)
+	c.wantStatus(second, 201)
+	c.wantApp(app, "running", "live")
+
+	// Wait until the superseded row is committed via deployments list.
+	r = c.send("POST", app+"/rollback", values{"deploymentId": first.body["id"]})
+	if r.status != 201 || r.body["rollbackFrom"] != first.body["id"] {
+		t.Fatalf("rollback = %d %s", r.status, r.raw)
+	}
+	c.wantApp(app, "running", "live")
+	r = c.do("GET", app+"/deployments", "", nil)
+	if r.status != 200 || !strings.Contains(r.raw, fmt.Sprintf(`"rollbackFrom":%v`, first.body["id"])) {
+		t.Fatalf("deployments missing rollbackFrom: %s", r.raw)
+	}
 }

@@ -6,16 +6,19 @@ import (
 	"strconv"
 	"time"
 
+	"surn/internal/problem"
 	"surn/internal/store"
 )
 
 // appView is an app as the panel shows it.
 type appView struct {
 	store.App
-	Live     string       `json:"live"`     // none, running, stopped, or unknown without Docker
-	Latest   store.Status `json:"latest"`   // of the newest deployment, or empty
-	URL      string       `json:"url"`      // where visitors find it, or empty
-	Internal string       `json:"internal"` // where the other apps of the project find it
+	Domains  []store.Domain `json:"domains,omitempty"`
+	Links    []string       `json:"links,omitempty"`
+	Live     string         `json:"live"`     // none, running, stopped, or unknown without Docker
+	Latest   store.Status   `json:"latest"`   // of the newest deployment, or empty
+	URL      string         `json:"url"`      // where visitors find it, or empty
+	Internal string         `json:"internal"` // where the other apps of the project find it
 }
 
 func (s *server) viewApps(ctx context.Context, apps []store.App) []appView {
@@ -53,7 +56,15 @@ func (s *server) app(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, r, 0, nil, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.viewApps(r.Context(), []store.App{a})[0])
+	view := s.viewApps(r.Context(), []store.App{a})[0]
+	view.Domains, err = s.store.Domains(r.Context(), a.ID)
+	for _, d := range view.Domains {
+		view.Links = append(view.Links, s.deploys.DomainURL(d)+d.Path)
+	}
+	if len(view.Links) > 0 {
+		view.URL = view.Links[0]
+	}
+	s.reply(w, r, http.StatusOK, view, err)
 }
 
 // finishing lets a change to Docker end even when the browser does not wait for it.
@@ -62,38 +73,65 @@ func finishing(r *http.Request) (context.Context, context.CancelFunc) {
 }
 
 func (s *server) updateApp(w http.ResponseWriter, r *http.Request) {
-	in, ok := s.readApp(w, r)
+	ctx, cancel := finishing(r)
+	defer cancel()
+	id := pathID(r)
+	before, err := s.store.App(ctx, id)
+	if err != nil {
+		s.reply(w, r, 0, nil, err)
+		return
+	}
+	in, ok := s.readAppWithSSH(w, r, before.SSHKeyID)
 	if !ok {
 		return
 	}
-	ctx, cancel := finishing(r)
-	defer cancel()
-	before, err := s.store.App(ctx, pathID(r))
-	if err == nil {
-		err = s.store.UpdateApp(ctx, pathID(r), in)
-	}
+	err = s.store.UpdateApp(ctx, id, in)
 	if err == nil && before.Live != 0 && before.Domain != in.Domain {
 		err = s.deploys.Sync(ctx)
+	}
+	if err == nil {
+		s.audit(r, "app.update", strconv.FormatInt(id, 10), in.Name)
 	}
 	s.done(w, r, err)
 }
 
 func (s *server) deleteApp(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Password string }
+	if !s.readJSON(w, r, &in) || !s.confirmPassword(w, r, in.Password) {
+		return
+	}
+	id := pathID(r)
 	ctx, cancel := finishing(r)
 	defer cancel()
-	s.done(w, r, s.deploys.RemoveApp(ctx, pathID(r)))
+	err := s.deploys.RemoveApp(ctx, id)
+	if err == nil {
+		s.audit(r, "app.delete", strconv.FormatInt(id, 10), "")
+	}
+	s.done(w, r, err)
 }
 
 func (s *server) stopApp(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := finishing(r)
 	defer cancel()
-	s.done(w, r, s.deploys.Stop(ctx, pathID(r)))
+	err := s.deploys.Stop(ctx, pathID(r))
+	if err == nil {
+		if a, e := s.store.App(ctx, pathID(r)); e == nil {
+			s.store.Notify(ctx, "stop", a.Alias())
+		}
+	}
+	s.done(w, r, err)
 }
 
 func (s *server) startApp(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := finishing(r)
 	defer cancel()
-	s.done(w, r, s.deploys.Resume(ctx, pathID(r)))
+	err := s.deploys.Resume(ctx, pathID(r))
+	if err == nil {
+		if a, e := s.store.App(ctx, pathID(r)); e == nil {
+			s.store.Notify(ctx, "start", a.Alias())
+		}
+	}
+	s.done(w, r, err)
 }
 
 func (s *server) appLog(w http.ResponseWriter, r *http.Request) {
@@ -112,6 +150,24 @@ func (s *server) deployments(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) deploy(w http.ResponseWriter, r *http.Request) {
 	d, err := s.deploys.Deploy(r.Context(), pathID(r))
+	s.reply(w, r, http.StatusCreated, d, err)
+}
+
+func (s *server) rollback(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		DeploymentID int64 `json:"deploymentId"`
+	}
+	if !s.readJSON(w, r, &in) {
+		return
+	}
+	if in.DeploymentID <= 0 {
+		fieldError(w, "deploymentId", problem.FormInvalid)
+		return
+	}
+	d, err := s.deploys.Rollback(r.Context(), pathID(r), in.DeploymentID)
+	if err == nil {
+		s.audit(r, "deploy.rollback", strconv.FormatInt(pathID(r), 10), strconv.FormatInt(in.DeploymentID, 10))
+	}
 	s.reply(w, r, http.StatusCreated, d, err)
 }
 

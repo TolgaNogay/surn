@@ -86,7 +86,8 @@ func (s *server) enableTwoFactor(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, err)
 		return
 	}
-	log.Printf("two-factor login enabled from %s", clientKey(r.RemoteAddr))
+	s.audit(r, "2fa.enable", "", "")
+	log.Printf("two-factor login enabled from %s", s.clientKey(r))
 	writeJSON(w, http.StatusOK, map[string]any{"recoveryCodes": codes})
 }
 
@@ -119,7 +120,8 @@ func (s *server) disableTwoFactor(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, err)
 		return
 	}
-	log.Printf("two-factor login disabled from %s", clientKey(r.RemoteAddr))
+	s.audit(r, "2fa.disable", "", "")
+	log.Printf("two-factor login disabled from %s", s.clientKey(r))
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -127,7 +129,7 @@ func (s *server) disableTwoFactor(w http.ResponseWriter, r *http.Request) {
 // confirmPassword asks a signed-in user for the password again, so that an open
 // browser is not enough to change how people sign in. It answers the request on failure.
 func (s *server) confirmPassword(w http.ResponseWriter, r *http.Request, password string) bool {
-	key := clientKey(r.RemoteAddr)
+	key := s.clientKey(r)
 	if !attempt(w, s.logins, key) {
 		return false
 	}
@@ -136,7 +138,7 @@ func (s *server) confirmPassword(w http.ResponseWriter, r *http.Request, passwor
 		internalError(w, r, err)
 		return false
 	}
-	if !s.passwordMatches(admin.PasswordHash, password) {
+	if len(password) > 1024 || !s.passwordMatches(admin.PasswordHash, password) {
 		log.Printf("wrong password in settings from %s", key)
 		fieldError(w, "password", problem.PasswordWrong)
 		return false

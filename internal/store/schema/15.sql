@@ -1,0 +1,21 @@
+CREATE TABLE advanced_settings (
+	id                          INTEGER PRIMARY KEY CHECK (id = 1),
+	registration                TEXT    NOT NULL DEFAULT 'disabled',
+	oauth_password_registration TEXT    NOT NULL DEFAULT 'allow',
+	destructive_confirmation    TEXT    NOT NULL DEFAULT 'two_step',
+	passkeys                    TEXT    NOT NULL DEFAULT 'enabled',
+	api_access                  TEXT    NOT NULL DEFAULT 'disabled',
+	mcp_server                  TEXT    NOT NULL DEFAULT 'disabled',
+	allowed_ips                 TEXT    NOT NULL DEFAULT '',
+	dns_validation              TEXT    NOT NULL DEFAULT 'enabled',
+	custom_dns_servers          TEXT    NOT NULL DEFAULT '',
+	allowed_internal_targets    TEXT    NOT NULL DEFAULT '',
+	localhost_targets           TEXT    NOT NULL DEFAULT 'blocked',
+	navigation                  TEXT    NOT NULL DEFAULT 'spa',
+	anonymous_telemetry         TEXT    NOT NULL DEFAULT 'enabled',
+	sponsorship_reminders       TEXT    NOT NULL DEFAULT 'enabled',
+	image_storage               TEXT    NOT NULL DEFAULT 'local',
+	image_cdn_url               TEXT    NOT NULL DEFAULT '',
+	download_method             TEXT    NOT NULL DEFAULT 'stream',
+	updated_at                  INTEGER NOT NULL DEFAULT 0
+) STRICT;

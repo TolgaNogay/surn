@@ -60,7 +60,14 @@ function DeploymentRow({ deployment, open, onToggle, onCancel }: RowProps) {
           <span className="w-28 shrink-0 text-muted-foreground">
             <StatusBadge {...deploymentStatus(deployment)} />
           </span>
-          <span className="min-w-40 flex-1 truncate font-medium">{message || t("deployment.number", { id })}</span>
+          <span className="min-w-40 flex-1 truncate font-medium">
+            {message || t("deployment.number", { id })}
+            {deployment.rollbackFrom ? (
+              <span className="ml-2 rounded-md border px-1.5 py-0.5 text-xs font-normal text-muted-foreground">
+                {t("deployment.rollbackFrom", { id: deployment.rollbackFrom })}
+              </span>
+            ) : null}
+          </span>
           <span className="text-xs text-muted-foreground tabular-nums">
             {commit && <code className="mr-3 font-mono">{commit.slice(0, 7)}</code>}
             {started}

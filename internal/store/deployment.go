@@ -23,20 +23,22 @@ const (
 
 // Deployment is one attempt to put a commit of an app online.
 type Deployment struct {
-	ID         int64        `json:"id"`
-	AppID      int64        `json:"appId"`
-	Status     Status       `json:"status"`
-	Commit     string       `json:"commit"`
-	Message    string       `json:"message"`
-	Problem    problem.Code `json:"problem"` // why it failed, or empty
-	CreatedAt  int64        `json:"createdAt"`
-	FinishedAt int64        `json:"finishedAt"` // 0 while it runs
+	ID           int64        `json:"id"`
+	AppID        int64        `json:"appId"`
+	Status       Status       `json:"status"`
+	Commit       string       `json:"commit"`
+	Message      string       `json:"message"`
+	TargetCommit string       `json:"-"` // pinned commit when rolling back
+	RollbackFrom int64        `json:"rollbackFrom,omitempty"`
+	Problem      problem.Code `json:"problem"` // why it failed, or empty
+	CreatedAt    int64        `json:"createdAt"`
+	FinishedAt   int64        `json:"finishedAt"` // 0 while it runs
 }
 
-const deploymentColumns = "id, app_id, status, commit_hash, commit_message, problem, created_at, finished_at"
+const deploymentColumns = "id, app_id, status, commit_hash, commit_message, target_commit, rollback_from, problem, created_at, finished_at"
 
 func scanDeployment(row interface{ Scan(...any) error }) (d Deployment, err error) {
-	err = row.Scan(&d.ID, &d.AppID, &d.Status, &d.Commit, &d.Message, &d.Problem, &d.CreatedAt, &d.FinishedAt)
+	err = row.Scan(&d.ID, &d.AppID, &d.Status, &d.Commit, &d.Message, &d.TargetCommit, &d.RollbackFrom, &d.Problem, &d.CreatedAt, &d.FinishedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -61,6 +63,45 @@ func (s *Store) CreateDeployment(ctx context.Context, appID int64) (Deployment, 
 		return err
 	})
 	return d, err
+}
+
+// CreateRollbackDeployment queues a new deployment pinned to a previously live deployment's commit.
+func (s *Store) CreateRollbackDeployment(ctx context.Context, appID, targetID int64) (Deployment, error) {
+	var created Deployment
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		target, err := scanDeployment(tx.QueryRowContext(ctx,
+			"SELECT "+deploymentColumns+" FROM deployment WHERE id = ? AND app_id = ?", targetID, appID))
+		if err != nil {
+			return err
+		}
+		if target.Status != Superseded || target.Commit == "" {
+			return ErrCannotRollback
+		}
+		now := time.Now().Unix()
+		if _, err := tx.ExecContext(ctx, "UPDATE deployment SET status = ?, finished_at = ? WHERE app_id = ? AND status = ?",
+			Cancelled, now, appID, Queued); err != nil {
+			return err
+		}
+		id, err := insert(ctx, tx, `
+			INSERT INTO deployment (app_id, status, commit_hash, commit_message, target_commit, rollback_from, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			appID, Queued, target.Commit, target.Message, target.Commit, target.ID, now)
+		if err != nil {
+			return err
+		}
+		created = Deployment{
+			ID:           id,
+			AppID:        appID,
+			Status:       Queued,
+			Commit:       target.Commit,
+			Message:      target.Message,
+			TargetCommit: target.Commit,
+			RollbackFrom: target.ID,
+			CreatedAt:    now,
+		}
+		return nil
+	})
+	return created, err
 }
 
 // ClaimDeployment takes the oldest one from the queue and marks it as building.
@@ -138,10 +179,10 @@ func (s *Store) RecentDeployments(ctx context.Context, limit int) ([]RecentDeplo
 	list := []RecentDeployment{}
 	err := s.eachRow(ctx, func(rows *sql.Rows) error {
 		var d RecentDeployment
-		err := rows.Scan(&d.ID, &d.AppID, &d.Status, &d.Commit, &d.Message, &d.Problem, &d.CreatedAt, &d.FinishedAt, &d.App, &d.Project, &d.Environment)
+		err := rows.Scan(&d.ID, &d.AppID, &d.Status, &d.Commit, &d.Message, &d.RollbackFrom, &d.Problem, &d.CreatedAt, &d.FinishedAt, &d.App, &d.Project, &d.Environment)
 		list = append(list, d)
 		return err
-	}, `SELECT d.id, d.app_id, d.status, d.commit_hash, d.commit_message, d.problem, d.created_at, d.finished_at, a.name, p.name, e.name
+	}, `SELECT d.id, d.app_id, d.status, d.commit_hash, d.commit_message, d.rollback_from, d.problem, d.created_at, d.finished_at, a.name, p.name, e.name
 		FROM deployment d JOIN app a ON a.id = d.app_id JOIN environment e ON e.id = a.environment_id JOIN project p ON p.id = e.project_id
 		ORDER BY d.id DESC LIMIT ?`, limit)
 	return list, err

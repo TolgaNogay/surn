@@ -26,11 +26,47 @@ async function open(path: string) {
 }
 
 it("marks the open page and unfolds its section", async () => {
-  const menu = await open("/settings/security");
-  expect(screen.getByRole("heading", { level: 1, name: "Güvenlik" })).toBeInTheDocument();
-  expect(within(menu).getByRole("link", { name: "Güvenlik" })).toHaveAttribute("aria-current", "page");
-  expect(within(menu).getByRole("button", { name: "Ayarlar" })).toHaveAttribute("aria-expanded", "true");
-  expect(within(menu).getByRole("button", { name: "Ekip" })).toHaveAttribute("aria-expanded", "false");
+  const menu = await open("/team/members");
+  expect(screen.getByRole("heading", { level: 1, name: "Üyeler" })).toBeInTheDocument();
+  expect(within(menu).getByRole("link", { name: "Üyeler" })).toHaveAttribute("aria-current", "page");
+  expect(within(menu).getByRole("button", { name: "Ekip" })).toHaveAttribute("aria-expanded", "true");
+  expect(within(menu).getByRole("button", { name: "Anahtarlar" })).toHaveAttribute("aria-expanded", "false");
+});
+
+it("shows the divided settings submenu inside the panel sidebar", async () => {
+  const menu = await open("/settings/general");
+  expect(screen.getByRole("heading", { level: 1, name: "Genel" })).toBeInTheDocument();
+  expect(within(menu).getByRole("link", { name: "Ayarlar" })).toHaveAttribute("href", "/");
+  expect(within(menu).getByRole("link", { name: "Genel" })).toHaveAttribute("aria-current", "page");
+  const links = within(menu).getAllByRole("link").map((el) => el.getAttribute("href"));
+  expect(links).toEqual([
+    "/",
+    "/settings/general",
+    "/settings/advanced",
+    "/settings/updates",
+    "/settings/image-scanning",
+    "/settings/authentication",
+    "/settings/email",
+    "/settings/backup",
+  ]);
+});
+
+it("smoothly scrolls to and highlights the selected auth provider", async () => {
+  nav.path = "/settings/authentication";
+  const scrollIntoView = vi.fn();
+  stubApi({ "GET /api/setup": { status: 200, body: { needed: false } }, "GET /api/me": { status: 200, body: ada }, "POST /api/logout": { status: 204 } });
+  render(
+    <SessionGate page="home">
+      <PanelShell>
+        <div id="azure" ref={(el) => { if (el) el.scrollIntoView = scrollIntoView; }} />
+      </PanelShell>
+    </SessionGate>,
+  );
+  const menu = await screen.findByRole("navigation", { name: "Menü" });
+  const azureLink = within(menu).getByRole("link", { name: /Azure/ });
+  await userEvent.click(azureLink);
+  expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
+  expect(azureLink).toHaveAttribute("aria-current", "location");
 });
 
 it("has its own menu inside of an app", async () => {
@@ -59,13 +95,13 @@ it.each(["{Meta>}k{/Meta}", "{Control>}k{/Control}"])("searches with %s and open
   await waitFor(() => expect(input).toHaveFocus());
   await userEvent.type(input, "bildirimler");
   const options = screen.getAllByRole("option");
-  expect(options).toHaveLength(3);
+  expect(options).toHaveLength(6);
   expect(options[0]).toHaveAttribute("aria-selected", "true");
-  await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowUp}");
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowUp}");
   expect(options[1]).toHaveAttribute("aria-selected", "true");
   expect(input).toHaveAttribute("aria-activedescendant", options[1].id);
   await userEvent.keyboard("{Enter}");
-  expect(nav.router.push).toHaveBeenCalledWith("/notifications/telegram");
+  expect(nav.router.push).toHaveBeenCalledWith("/notifications/discord");
   await waitFor(() => expect(screen.queryByRole("combobox")).not.toBeInTheDocument());
 });
 
@@ -88,9 +124,9 @@ it("opens the account menu, with the number of unread news", async () => {
   expect(within(menu).getByText("ada@example.com")).toBeInTheDocument();
   const items = within(menu).getAllByRole("menuitem");
   expect(items.map((item) => item.getAttribute("href"))).toEqual([
-    "/settings/profile", "/settings/appearance", "/settings/language", "/news", "/docs", "/feedback", "/sponsor", null,
+    "/settings/profile", "/settings/appearance", "/settings/language", "/settings/security", "/news", "/docs", "/feedback", "/sponsor", null,
   ]);
-  expect(items[3]).toHaveTextContent(`Yenilikler${news.length > 9 ? "9+" : news.length}`);
+  expect(items[4]).toHaveTextContent(`Yenilikler${news.length > 9 ? "9+" : news.length}`);
   await userEvent.click(within(menu).getByRole("menuitem", { name: "Çıkış yap" }));
   await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/login"));
 });

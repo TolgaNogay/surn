@@ -1,11 +1,12 @@
 "use client";
 
-import { DIconChevronRight, DIconClose, DIconMenu, DIconSidebar } from "@dokedu/icons/react";
+import { DIconChevronLeft, DIconMail, DIconMessageCircle, DIconSend, DIconHash, DIconWebhook, DIconHistory, DIconChevronRight, DIconClose, DIconMenu, DIconSidebar } from "@dokedu/icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { AccountMenu } from "@/components/account-menu";
 import { AppMenu } from "@/components/app-menu";
+import { Assistant } from "@/components/assistant";
 import { Logo } from "@/components/logo";
 import { MenuSearch } from "@/components/menu-search";
 import { NavLabel, NavLink, navRow } from "@/components/nav-link";
@@ -14,7 +15,8 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { appSlug } from "@/lib/app-menu";
 import { useText } from "@/lib/language";
-import { findPage, menu, menuPath, type MenuItem } from "@/lib/menu";
+import { authProviders, findPage, menu, menuPath, settingsMenu, type MenuItem } from "@/lib/menu";
+import { channels, names } from "@/lib/notifications";
 import { useStored } from "@/lib/stored";
 
 /** The sidebar and title around every page of the signed-in panel. */
@@ -26,6 +28,10 @@ export function PanelShell({ children }: { children: ReactNode }) {
   const open = openedOn === path;
   const page = findPage(path);
   const slug = appSlug(path);
+  const notifications = path.startsWith("/notifications/");
+  const settings = settingsMenu.some((group) => group.some((item) => item.href === path));
+  const main = slug === null && !notifications && !settings;
+  const section = slug !== null ? "app" : notifications ? "notifications" : settings ? "settings" : "main";
   // Only wide screens narrow the sidebar to its icons. On phones the styles below ignore it.
   const [width, setWidth] = useStored("sidebar");
   const narrow = width === "narrow";
@@ -62,29 +68,36 @@ export function PanelShell({ children }: { children: ReactNode }) {
         </div>
         <div className={`${open ? "flex" : "hidden"} min-h-0 flex-1 flex-col gap-4 px-4 pb-4 md:flex`}>
           <MenuSearch />
-          <nav ref={nav} aria-label={t("menu.label")} className="-mx-2 min-h-0 flex-1 space-y-5 overflow-y-auto px-2 pb-2">
-            {slug !== null && (
-              // Which app it is stands in the address, which is only known in the browser.
-              <Suspense>
-                <AppMenu slug={slug} narrow={narrow} />
-              </Suspense>
-            )}
-            {slug === null && menu.map((group, i) => (
-              <div key={i}>
-                {group.title && (
-                  <p className="mb-1.5 px-1 text-xs text-muted-foreground md:group-data-narrow/side:h-px md:group-data-narrow/side:overflow-hidden md:group-data-narrow/side:bg-border">
-                    {t(group.title)}
-                  </p>
-                )}
-                <ul className="space-y-1">
-                  {group.items.map((item) => (
-                    <li key={item.title}>
-                      <Item item={item} path={menuPath(path)} narrow={narrow} onWiden={() => setWidth(null)} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+          <nav ref={nav} aria-label={t("menu.label")} className="-mx-2 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-2">
+            <div
+              key={section}
+              className={`space-y-5 duration-250 ease-out motion-safe:animate-in motion-safe:fade-in ${main ? "motion-safe:slide-in-from-left-4" : "motion-safe:slide-in-from-right-4"}`}
+            >
+              {slug !== null && (
+                // Which app it is stands in the address, which is only known in the browser.
+                <Suspense>
+                  <AppMenu slug={slug} narrow={narrow} />
+                </Suspense>
+              )}
+              {notifications && <NotificationMenu path={path} narrow={narrow} />}
+              {settings && <SettingsMenu path={path} narrow={narrow} />}
+              {main && menu.map((group, i) => (
+                <div key={i}>
+                  {group.title && (
+                    <p className="mb-1.5 px-1 text-xs text-muted-foreground md:group-data-narrow/side:h-px md:group-data-narrow/side:overflow-hidden md:group-data-narrow/side:bg-border">
+                      {t(group.title)}
+                    </p>
+                  )}
+                  <ul className="space-y-1">
+                    {group.items.map((item) => (
+                      <li key={item.title}>
+                        <Item item={item} path={menuPath(path)} narrow={narrow} onWiden={() => setWidth(null)} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
           </nav>
           <div className="flex items-end gap-2 border-t pt-4 md:group-data-narrow/side:flex-col md:group-data-narrow/side:items-stretch">
             <AccountMenu />
@@ -100,10 +113,11 @@ export function PanelShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </aside>
-      <main className="flex min-w-0 flex-1 flex-col p-6 md:p-10">
+      <main className="flex min-w-0 flex-1 flex-col p-6 pb-24 md:p-10 md:pb-24">
         {page && !page.ownTitle && <PageHeader title={t(page.title)} above={page.parent && t(page.parent)} />}
         {children}
       </main>
+      <Assistant />
     </div>
   );
 }
@@ -117,6 +131,8 @@ function Item({ item, path, narrow, onWiden }: ItemProps) {
   const active = inside || ("href" in item && item.href === path);
   const title = t(item.title);
   if ("href" in item) return <NavLink href={item.href} icon={item.icon} title={title} active={active} narrow={narrow} />;
+  if (item.title === "menu.notifications") return <NavLink href="/notifications/email" icon={item.icon} title={title} active={active} narrow={narrow} />;
+  if (item.title === "menu.settings") return <NavLink href="/settings/general" icon={item.icon} title={title} active={active} narrow={narrow} />;
   const open = toggled ?? inside;
   function toggle() {
     // The pages of a section need the room, so a narrow sidebar widens first.
@@ -144,6 +160,79 @@ function Item({ item, path, narrow, onWiden }: ItemProps) {
           ))}
         </ul>
       )}
+    </>
+  );
+}
+
+const channelIcons = {email:DIconMail, discord:DIconMessageCircle, telegram:DIconSend, slack:DIconHash, webhook:DIconWebhook, history:DIconHistory};
+
+function NotificationMenu({path,narrow}:{path:string;narrow:boolean}) {
+  const t=useText();
+  return <>
+    <NavLink href="/" title={t("menu.notifications")} icon={DIconChevronLeft} active={false} narrow={narrow}/>
+    <ul className="space-y-1 border-t pt-4">
+      {channels.map(channel=>{
+        const href="/notifications/"+channel;
+        return <li key={channel} className={channel==="history"?"mt-4 border-t pt-4":""}>
+          <NavLink href={href} title={t(names[channel])} icon={channelIcons[channel]} active={path===href} narrow={narrow}/>
+        </li>
+      })}
+    </ul>
+  </>;
+}
+
+function SettingsMenu({ path, narrow }: { path: string; narrow: boolean }) {
+  const t = useText();
+  const [activeHash, setActiveHash] = useState<string>("");
+
+  useEffect(() => {
+    if (path !== "/settings/authentication") return;
+    const sync = () => setActiveHash(window.location.hash.slice(1));
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, [path]);
+
+  function jumpTo(id: string) {
+    setActiveHash(id);
+    if (typeof window === "undefined") return;
+    window.history.replaceState(null, "", `#${id}`);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }
+
+  return (
+    <>
+      <NavLink href="/" title={t("menu.settings")} icon={DIconChevronLeft} active={false} narrow={narrow} />
+      {settingsMenu.map((group, i) => (
+        <ul key={i} className="space-y-1.5 border-t pt-4">
+          {group.map((item) => (
+            <li key={item.href}>
+              <NavLink href={item.href} title={t(item.title)} icon={item.icon} active={path === item.href} narrow={narrow} />
+              {item.href === "/settings/authentication" && path === "/settings/authentication" && (
+                <ul className="mt-2 mb-3 ml-4 space-y-0.5 border-l border-border/70 pl-3 md:group-data-narrow/side:hidden">
+                  {authProviders.map(([id, label]) => (
+                    <li key={id}>
+                      <a
+                        href={`/settings/authentication#${id}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          jumpTo(id);
+                        }}
+                        aria-current={activeHash === id ? "location" : undefined}
+                        className="block rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground/75 transition-colors outline-none hover:bg-muted/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=location]:bg-primary/10 aria-[current=location]:text-primary"
+                      >
+                        <span className="block truncate">{label}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      ))}
     </>
   );
 }

@@ -20,6 +20,7 @@ type Docker struct {
 	containers map[int64]bool
 	routes     []docker.Route
 	started    docker.Spec
+	built      docker.BuildOpts
 
 	// Hook runs before every call, such as "build 3", and can make it fail.
 	Hook func(ctx context.Context, call string) error
@@ -82,6 +83,13 @@ func (f *Docker) Started() docker.Spec {
 	return f.started
 }
 
+// Built returns the options passed to the last build.
+func (f *Docker) Built() docker.BuildOpts {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.built
+}
+
 // Routes returns what the proxy serves.
 func (f *Docker) Routes() []docker.Route {
 	f.mu.Lock()
@@ -106,9 +114,27 @@ func (f *Docker) Checkout(ctx context.Context, repo, branch, dest string, log io
 	return docker.Commit{Hash: "0123456789abcdef", Message: "Fix it"}, f.do(ctx, "checkout %s %s", repo, branch)
 }
 
-func (f *Docker) Build(ctx context.Context, dir string, id int64, log io.Writer) error {
+func (f *Docker) CheckoutCommit(ctx context.Context, repo, commit, dest string, log io.Writer) (docker.Commit, error) {
+	short := commit
+	if len(short) > 7 {
+		short = short[:7]
+	}
+	return docker.Commit{Hash: commit, Message: "Rollback " + short}, f.do(ctx, "checkout-commit %s %s", repo, commit)
+}
+
+func (f *Docker) CheckoutWithSSH(ctx context.Context, repo, ref, dest, privateKeyPEM, knownHosts string, isCommit bool, log io.Writer) (docker.Commit, error) {
+	return docker.Commit{Hash: "0123456789abcdef", Message: "SSH checkout"}, f.do(ctx, "checkout-ssh %s %s", repo, ref)
+}
+
+func (f *Docker) Build(ctx context.Context, dir string, id int64, opts docker.BuildOpts, log io.Writer) error {
 	fmt.Fprintln(log, "\x1b[32mbuild output\x1b[0m")
-	return f.do(ctx, "build %d", id)
+	err := f.do(ctx, "build %d", id)
+	if err == nil {
+		f.mu.Lock()
+		f.built = opts
+		f.mu.Unlock()
+	}
+	return err
 }
 
 func (f *Docker) Start(ctx context.Context, s docker.Spec) error {
@@ -132,7 +158,7 @@ func (f *Docker) State(_ context.Context, id int64) (docker.State, error) {
 	return docker.State{Running: running, ExitCode: 3, HostPort: "1"}, nil
 }
 
-func (f *Docker) Probe(context.Context, string, string) (int, error) {
+func (f *Docker) Probe(context.Context, string, string, string) (int, error) {
 	if f.Status == 0 {
 		return 200, nil
 	}
@@ -174,6 +200,16 @@ func (f *Docker) Remove(ctx context.Context, id int64) error {
 }
 
 func (f *Docker) Clean(context.Context, func(int64) bool) error { return nil }
+
+func (f *Docker) RemoveVolume(context.Context, int64) error { return nil }
+
+func (f *Docker) ListFiles(ctx context.Context, id int64, dir string) ([]docker.ContainerFile, error) {
+	return []docker.ContainerFile{{Name: "app.txt", Kind: "file", Size: 5}}, nil
+}
+
+func (f *Docker) ReadFile(ctx context.Context, id int64, path string, maxBytes int64) ([]byte, error) {
+	return []byte("hello"), nil
+}
 
 func (f *Docker) Apply(ctx context.Context, routes []docker.Route) error {
 	err := f.do(ctx, "apply %d", len(routes))

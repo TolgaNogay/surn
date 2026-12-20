@@ -112,7 +112,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	if !s.readJSON(w, r, &in) {
 		return
 	}
-	key := clientKey(r.RemoteAddr)
+	key := s.clientKey(r)
 	if !attempt(w, s.logins, key) {
 		return
 	}
@@ -127,6 +127,8 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if match := s.passwordMatches(admin.PasswordHash, in.Password); !known || !match {
 		// The typed name is left out: people sometimes type their password there.
+		s.store.Notify(r.Context(), "denied", key)
+		s.store.RecordAudit(r.Context(), "login.fail", "", key, "")
 		log.Printf("login failed from %s", key)
 		writeError(w, http.StatusUnauthorized, problem.LoginWrong)
 		return
@@ -154,6 +156,8 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.logins.Reset(key)
+	s.store.Notify(r.Context(), "login", key)
+	s.store.RecordAudit(r.Context(), "login.ok", "", key, "")
 	log.Printf("login succeeded from %s", key)
 	if err := s.store.DeleteExpiredSessions(r.Context(), time.Now()); err != nil {
 		log.Printf("delete expired sessions: %v", err)
@@ -188,7 +192,7 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	setCookie(w, r, "", -1)
+	setCookie(w, s.isHTTPS(r), "", -1)
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -227,18 +231,18 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, status int
 		return
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw)
-	if err := s.store.CreateSession(r.Context(), hashToken(token), time.Now().Add(sessionLife)); err != nil {
+	if err := s.store.CreateSessionWithMeta(r.Context(), hashToken(token), time.Now().Add(sessionLife), s.clientKey(r), r.UserAgent()); err != nil {
 		internalError(w, r, err)
 		return
 	}
-	setCookie(w, r, token, int(sessionLife.Seconds()))
+	setCookie(w, s.isHTTPS(r), token, int(sessionLife.Seconds()))
 	writeJSON(w, status, userOf(admin))
 }
 
-func setCookie(w http.ResponseWriter, r *http.Request, value string, maxAge int) {
+func setCookie(w http.ResponseWriter, secure bool, value string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookie, Value: value, Path: "/", MaxAge: maxAge,
-		HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode,
+		HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode,
 	})
 }
 

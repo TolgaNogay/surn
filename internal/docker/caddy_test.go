@@ -4,7 +4,7 @@ import "testing"
 
 func TestCaddyfile(t *testing.T) {
 	c := &Caddy{Docker: &Docker{Prefix: "surn-ab"}, HTTPPort: 80, HTTPSPort: 443}
-	got := c.render([]Route{{"blog.com", 7, 1, 3000}, {"a.localhost", 2, 1, 80}})
+	got := c.render([]Route{{Domain: "blog.com", Deployment: 7, Project: 1, Port: 3000}, {Domain: "a.localhost", Deployment: 2, Project: 1, Port: 80}})
 	want := `# Written by Surn, changes are lost.
 {
 	admin localhost:2019

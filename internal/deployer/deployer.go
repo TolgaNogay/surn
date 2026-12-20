@@ -16,6 +16,7 @@ import (
 	"surn/internal/command"
 	"surn/internal/docker"
 	"surn/internal/problem"
+	"surn/internal/project"
 	"surn/internal/store"
 )
 
@@ -23,10 +24,12 @@ import (
 type Engine interface {
 	Ready(ctx context.Context) error
 	Checkout(ctx context.Context, repo, branch, dest string, log io.Writer) (docker.Commit, error)
-	Build(ctx context.Context, dir string, deployment int64, log io.Writer) error
+	CheckoutCommit(ctx context.Context, repo, commit, dest string, log io.Writer) (docker.Commit, error)
+	CheckoutWithSSH(ctx context.Context, repo, ref, dest, privateKeyPEM, knownHosts string, isCommit bool, log io.Writer) (docker.Commit, error)
+	Build(ctx context.Context, dir string, deployment int64, opts docker.BuildOpts, log io.Writer) error
 	Start(ctx context.Context, s docker.Spec) error
 	State(ctx context.Context, deployment int64) (docker.State, error)
-	Probe(ctx context.Context, hostPort, domain string) (status int, err error)
+	Probe(ctx context.Context, hostPort, domain, healthPath string) (status int, err error)
 	KeepRunning(ctx context.Context, deployment int64) error
 	Logs(ctx context.Context, deployment int64, lines int) (string, error)
 	Stop(ctx context.Context, deployment int64) error
@@ -34,6 +37,9 @@ type Engine interface {
 	Containers(ctx context.Context) (map[int64]bool, error)
 	Remove(ctx context.Context, deployment int64) error
 	Clean(ctx context.Context, keep func(deployment int64) bool) error
+	RemoveVolume(ctx context.Context, volumeID int64) error
+	ListFiles(ctx context.Context, deployment int64, dirPath string) ([]docker.ContainerFile, error)
+	ReadFile(ctx context.Context, deployment int64, filePath string, maxBytes int64) ([]byte, error)
 }
 
 // Proxy brings visitors to the apps. docker.Caddy is the real one.
@@ -55,8 +61,9 @@ var Usual = Timing{BuildLimit: 30 * time.Minute, Health: time.Minute, Interval: 
 const keptDeployments = 30 // per app
 
 var (
-	ErrNotActive   = errors.New("deployment is not active")
-	ErrNotDeployed = errors.New("app is not deployed")
+	ErrNotActive      = errors.New("deployment is not active")
+	ErrNotDeployed    = errors.New("app is not deployed")
+	ErrCannotRollback = store.ErrCannotRollback
 
 	errCancelled = errors.New("cancelled")
 )
@@ -147,6 +154,19 @@ func (d *Deployer) Deploy(ctx context.Context, appID int64) (store.Deployment, e
 	if err != nil {
 		return dep, err
 	}
+	return d.enqueue(ctx, appID, dep), nil
+}
+
+// Rollback queues a new deployment pinned to a previously live deployment's commit.
+func (d *Deployer) Rollback(ctx context.Context, appID, targetDeploymentID int64) (store.Deployment, error) {
+	dep, err := d.store.CreateRollbackDeployment(ctx, appID, targetDeploymentID)
+	if err != nil {
+		return dep, err
+	}
+	return d.enqueue(ctx, appID, dep), nil
+}
+
+func (d *Deployer) enqueue(ctx context.Context, appID int64, dep store.Deployment) store.Deployment {
 	select {
 	case d.wake <- struct{}{}:
 	default: // already awake
@@ -156,7 +176,7 @@ func (d *Deployer) Deploy(ctx context.Context, appID int64) (store.Deployment, e
 		log.Printf("prune deployments: %v", err)
 	}
 	d.removeLogs(gone)
-	return dep, nil
+	return dep
 }
 
 // Cancel stops a deployment that waits or runs. What is online stays as it is.
@@ -239,6 +259,17 @@ func (d *Deployer) fail(ctx context.Context, dep store.Deployment, err error, ou
 	}
 }
 
+func (d *Deployer) defaultVariables(app store.App, commit string) map[string]string {
+	return map[string]string{
+		"SURN_APP_NAME":    app.Name,
+		"SURN_ENVIRONMENT": app.Environment,
+		"SURN_DOMAIN":      app.Domain,
+		"SURN_URL":         d.URL(app.Domain),
+		"SURN_BRANCH":      app.Branch,
+		"SURN_COMMIT":      commit,
+	}
+}
+
 // putOnline returns the deployment that was live before, which still runs, or 0.
 func (d *Deployer) putOnline(ctx context.Context, dep store.Deployment, work string, out *logFile) (old int64, err error) {
 	app, err := d.store.App(ctx, dep.AppID)
@@ -248,20 +279,62 @@ func (d *Deployer) putOnline(ctx context.Context, dep store.Deployment, work str
 	if err := d.engine.Ready(ctx); err != nil {
 		return 0, &failure{problem.DockerUnavailable, err}
 	}
-	if err := d.build(ctx, dep, app, work, out); err != nil {
+	cfg, err := d.store.VariableSettings(ctx, app.ID)
+	if err != nil {
+		return 0, err
+	}
+	vars, err := d.EffectiveVariables(ctx, app.ID, app.ProjectID)
+	if err != nil {
+		return 0, err
+	}
+	if cfg.LogValues != "show" {
+		vals := make([]string, len(vars))
+		for i, v := range vars {
+			vals[i] = v.Value
+		}
+		out.setSecrets(vals)
+	}
+	volumes, err := d.store.Volumes(ctx, app.ID)
+	if err != nil {
+		return 0, err
+	}
+	mounts := make([]docker.Mount, len(volumes))
+	for i, v := range volumes {
+		mounts[i] = docker.Mount{ID: v.ID, Target: v.MountPath}
+	}
+	commitHash, err := d.build(ctx, dep, app, work, cfg, vars, out)
+	if err != nil {
 		return 0, err
 	}
 
-	env, err := d.Variables(ctx, app.ID)
-	if err != nil {
-		return 0, err
+	env := map[string]string{}
+	if cfg.IncludeDefaults {
+		for k, v := range d.defaultVariables(app, commitHash) {
+			env[k] = v
+		}
+	}
+	for _, v := range vars {
+		if v.Runtime {
+			env[v.Name] = v.Value
+		}
 	}
 	out.step("Starting the new version on port %d", app.Port)
 	if err := d.store.SetStatus(ctx, dep.ID, store.Starting); err != nil {
 		return 0, err
 	}
 	d.switching.Lock() // or a cleanup could remove the network before the app is in it
-	err = d.engine.Start(ctx, docker.Spec{Deployment: dep.ID, Project: app.ProjectID, Port: app.Port, Alias: app.Alias(), Env: env})
+	err = d.engine.Start(ctx, docker.Spec{
+		Deployment: dep.ID,
+		Project:    app.ProjectID,
+		App:        app.ID,
+		Port:       app.Port,
+		Alias:      app.Alias(),
+		Env:        env,
+		Mounts:     mounts,
+		MemoryMB:   app.MemoryMB,
+		CPUs:       app.CPUs,
+		PidsLimit:  app.PidsLimit,
+	})
 	d.switching.Unlock()
 	if err != nil {
 		return 0, &failure{problem.DeployStart, err}
@@ -279,31 +352,72 @@ func (d *Deployer) putOnline(ctx context.Context, dep store.Deployment, work str
 	return d.switchTo(ctx, dep, app.Port, out)
 }
 
-func (d *Deployer) build(ctx context.Context, dep store.Deployment, app store.App, work string, out *logFile) error {
+func (d *Deployer) build(ctx context.Context, dep store.Deployment, app store.App, work string, cfg project.VariableSettings, vars []project.AppVariable, out *logFile) (string, error) {
 	limited, done := context.WithTimeoutCause(ctx, d.timing.BuildLimit, fmt.Errorf("took longer than %v", d.timing.BuildLimit))
 	defer done()
 	if err := os.MkdirAll(filepath.Dir(work), 0o700); err != nil {
-		return err
+		return "", err
 	}
-	out.step("%s", strings.TrimSpace("Fetching "+app.Repo+" "+app.Branch))
-	commit, err := d.engine.Checkout(limited, app.Repo, app.Branch, work, out)
+	var commit docker.Commit
+	var err error
+	var sshKeyPEM string
+	if app.SSHKeyID > 0 {
+		sshKeyPEM, err = d.SSHPrivateKey(ctx, app.SSHKeyID)
+		if err != nil {
+			return "", &failure{problem.DeployCheckout, err}
+		}
+	}
+	knownHosts := filepath.Join(d.dataDir, "known_hosts")
+	if dep.TargetCommit != "" {
+		out.step("%s", strings.TrimSpace(fmt.Sprintf("Fetching %.7s from %s", dep.TargetCommit, app.Repo)))
+		if sshKeyPEM != "" {
+			commit, err = d.engine.CheckoutWithSSH(limited, app.Repo, dep.TargetCommit, work, sshKeyPEM, knownHosts, true, out)
+		} else {
+			commit, err = d.engine.CheckoutCommit(limited, app.Repo, dep.TargetCommit, work, out)
+		}
+	} else {
+		out.step("%s", strings.TrimSpace("Fetching "+app.Repo+" "+app.Branch))
+		if sshKeyPEM != "" {
+			commit, err = d.engine.CheckoutWithSSH(limited, app.Repo, app.Branch, work, sshKeyPEM, knownHosts, false, out)
+		} else {
+			commit, err = d.engine.Checkout(limited, app.Repo, app.Branch, work, out)
+		}
+	}
 	if errors.Is(err, docker.ErrNoBranch) {
-		return &failure{problem.DeployNoBranch, err}
+		return "", &failure{problem.DeployNoBranch, err}
 	}
 	if err != nil {
-		return &failure{problem.DeployCheckout, withoutOutput(err)}
+		return "", &failure{problem.DeployCheckout, withoutOutput(err)}
 	}
 	if err := d.store.SetCommit(ctx, dep.ID, commit.Hash, commit.Message); err != nil {
-		return err
+		return "", err
 	}
+	buildEnv := map[string]string{}
+	hasBuildVars := false
+	for _, v := range vars {
+		if v.Buildtime {
+			hasBuildVars = true
+			buildEnv[v.Name] = v.Value
+		}
+	}
+	if cfg.IncludeDefaults && hasBuildVars {
+		for k, v := range d.defaultVariables(app, commit.Hash) {
+			if _, exists := buildEnv[k]; !exists {
+				buildEnv[k] = v
+			}
+		}
+	} else if cfg.IncludeDefaults {
+		buildEnv = d.defaultVariables(app, commit.Hash)
+	}
+	opts := docker.BuildOpts{Env: buildEnv, UseSecrets: cfg.BuildSecrets == "secrets"}
 	out.step("Building %.7s %s", commit.Hash, commit.Message)
-	switch err := d.engine.Build(limited, work, dep.ID, out); {
+	switch err := d.engine.Build(limited, work, dep.ID, opts, out); {
 	case errors.Is(err, docker.ErrNoDockerfile):
-		return &failure{problem.DeployNoDockerfile, err}
+		return "", &failure{problem.DeployNoDockerfile, err}
 	case err != nil:
-		return &failure{problem.DeployBuild, withoutOutput(err)}
+		return "", &failure{problem.DeployBuild, withoutOutput(err)}
 	}
-	return nil
+	return commit.Hash, nil
 }
 
 // withoutOutput is for programs that have already written what they say to the log.
@@ -317,8 +431,12 @@ func withoutOutput(err error) error {
 
 func (d *Deployer) waitHealthy(ctx context.Context, id int64, app store.App, out *logFile) error {
 	out.step("Waiting for an answer")
+	timeout := d.timing.Health
+	if app.HealthTimeout > 0 && d.timing.Health >= Usual.Health {
+		timeout = time.Duration(app.HealthTimeout) * time.Second
+	}
 	last := errors.New("no answer")
-	for deadline := time.Now().Add(d.timing.Health); time.Now().Before(deadline); {
+	for deadline := time.Now().Add(timeout); time.Now().Before(deadline); {
 		state, err := d.engine.State(ctx, id)
 		if err != nil {
 			return &failure{problem.DeployStart, err}
@@ -326,7 +444,7 @@ func (d *Deployer) waitHealthy(ctx context.Context, id int64, app store.App, out
 		if !state.Running {
 			return &failure{problem.DeployCrashed, fmt.Errorf("the app stopped with exit code %d", state.ExitCode)}
 		}
-		status, err := d.engine.Probe(ctx, state.HostPort, app.Domain)
+		status, err := d.engine.Probe(ctx, state.HostPort, app.Domain, app.HealthPath)
 		if err == nil && status < 500 {
 			fmt.Fprintf(out, "The app answered with status %d\n", status)
 			return nil
@@ -341,7 +459,7 @@ func (d *Deployer) waitHealthy(ctx context.Context, id int64, app store.App, out
 		}
 	}
 	return &failure{problem.DeployUnhealthy,
-		fmt.Errorf("no good answer within %v (%v). The app has to listen on 0.0.0.0, port %d", d.timing.Health, last, app.Port)}
+		fmt.Errorf("no good answer within %v (%v). The app has to listen on 0.0.0.0, port %d", timeout, last, app.Port)}
 }
 
 // switchTo sends the visitors to a deployment that runs. Caddy comes first and the
@@ -394,7 +512,21 @@ func (d *Deployer) applyRoutes(ctx context.Context, live []store.LiveDeployment)
 	routes := []docker.Route{}
 	for _, l := range live {
 		if l.Domain != "" {
-			routes = append(routes, docker.Route{Domain: l.Domain, Deployment: l.ID, Project: l.ProjectID, Port: l.Port})
+			domains, err := d.store.Domains(ctx, l.AppID)
+			if err != nil {
+				return err
+			}
+			for _, item := range domains {
+				route := docker.Route{Domain: item.Host, Deployment: l.ID, Project: l.ProjectID, Port: l.Port, HTTP: item.HTTP, NoIndex: item.NoIndex}
+				if item.Port != 0 {
+					route.Port = item.Port
+				}
+				if item.Redirect {
+					route.Redirect = d.DomainURL(domains[0])
+					route.Permanent = domains[0].Permanent
+				}
+				routes = append(routes, route)
+			}
 		}
 	}
 	err := d.proxy.Apply(ctx, routes)
@@ -450,6 +582,7 @@ func (d *Deployer) Sync(ctx context.Context) error {
 
 // RemoveApp deletes an app with everything that runs for it.
 func (d *Deployer) RemoveApp(ctx context.Context, appID int64) error {
+	volumes, _ := d.store.Volumes(ctx, appID)
 	list, err := d.store.Deployments(ctx, appID)
 	if err != nil {
 		return err
@@ -471,7 +604,43 @@ func (d *Deployer) RemoveApp(ctx context.Context, appID int64) error {
 	if err := d.Sync(ctx); err != nil {
 		log.Printf("clean up after deleting an app: %v", err)
 	}
+	for _, v := range volumes {
+		_ = d.engine.RemoveVolume(ctx, v.ID)
+	}
 	return nil
+}
+
+// DeleteVolume removes a persistent volume mapping and cleans up its Docker volume if available.
+func (d *Deployer) DeleteVolume(ctx context.Context, appID, volumeID int64) error {
+	if err := d.store.DeleteVolume(ctx, appID, volumeID); err != nil {
+		return err
+	}
+	_ = d.engine.RemoveVolume(ctx, volumeID)
+	return nil
+}
+
+// ListFiles lists a directory inside the live deployment container of appID.
+func (d *Deployer) ListFiles(ctx context.Context, appID int64, dirPath string) ([]docker.ContainerFile, error) {
+	id, err := d.live(ctx, appID)
+	if err != nil {
+		return nil, err
+	}
+	if err := d.engine.Ready(ctx); err != nil {
+		return nil, &failure{problem.DockerUnavailable, err}
+	}
+	return d.engine.ListFiles(ctx, id, dirPath)
+}
+
+// ReadFile reads a regular file from the live deployment container of appID.
+func (d *Deployer) ReadFile(ctx context.Context, appID int64, filePath string, maxBytes int64) ([]byte, error) {
+	id, err := d.live(ctx, appID)
+	if err != nil {
+		return nil, err
+	}
+	if err := d.engine.Ready(ctx); err != nil {
+		return nil, &failure{problem.DockerUnavailable, err}
+	}
+	return d.engine.ReadFile(ctx, id, filePath, maxBytes)
 }
 
 func (d *Deployer) removeLogs(ids []int64) {
@@ -510,6 +679,34 @@ func (d *Deployer) withLive(ctx context.Context, appID int64, action func(contex
 	return action(ctx, id)
 }
 
+// Masker returns a function that redacts secret variable values unless logValues is "show".
+func (d *Deployer) Masker(ctx context.Context, appID int64) func(string) string {
+	if d == nil {
+		return func(s string) string { return s }
+	}
+	cfg, err := d.store.VariableSettings(ctx, appID)
+	if err != nil || cfg.LogValues == "show" {
+		return func(s string) string { return s }
+	}
+	app, err := d.store.App(ctx, appID)
+	if err != nil {
+		return func(s string) string { return s }
+	}
+	vars, err := d.EffectiveVariables(ctx, appID, app.ProjectID)
+	if err != nil || len(vars) == 0 {
+		return func(s string) string { return s }
+	}
+	vals := make([]string, len(vars))
+	for i, v := range vars {
+		vals[i] = v.Value
+	}
+	secrets := prepareSecrets(vals)
+	if len(secrets) == 0 {
+		return func(s string) string { return s }
+	}
+	return func(s string) string { return maskSecrets(s, secrets) }
+}
+
 // AppLog returns what the live version printed last.
 func (d *Deployer) AppLog(ctx context.Context, appID int64) (string, error) {
 	id, err := d.live(ctx, appID)
@@ -520,7 +717,10 @@ func (d *Deployer) AppLog(ctx context.Context, appID int64) (string, error) {
 		return "", &failure{problem.DockerUnavailable, err}
 	}
 	text, err := d.engine.Logs(ctx, id, 500)
-	return escapes.ReplaceAllString(text, ""), err
+	if err != nil {
+		return "", err
+	}
+	return d.Masker(ctx, appID)(escapes.ReplaceAllString(text, "")), nil
 }
 
 // Ready reports whether Docker can be used.
@@ -553,8 +753,17 @@ func ProblemOf(err error) (problem.Code, bool) {
 		return problem.DeploymentNotActive, true
 	case errors.Is(err, ErrNotDeployed):
 		return problem.NotDeployed, true
+	case errors.Is(err, ErrCannotRollback):
+		return problem.CannotRollback, true
 	case errors.As(err, &known):
 		return known.code, true
 	}
 	return "", false
+}
+
+func (d *Deployer) DomainURL(item store.Domain) string {
+	if item.HTTP {
+		return d.URL("http://" + item.Host)
+	}
+	return d.URL(item.Host)
 }

@@ -73,12 +73,18 @@ it("switches between projects and environments", async () => {
 });
 
 it("goes to a remaining environment after deleting this one", async () => {
-  stubApi({ ...replies, "DELETE /api/environments/10": { status: 204 } });
+  const mock = stubApi({ ...replies, "DELETE /api/environments/10": { status: 204 } });
   render(<EnvironmentPage />);
   await userEvent.click(await screen.findByRole("button", { name: "Ortam ayarları" }));
   await userEvent.click(await screen.findByRole("button", { name: "Ortamı sil" }));
-  await userEvent.click(screen.getByRole("button", { name: "Evet, sil" }));
+  const confirm = screen.getByRole("button", { name: "Evet, sil" });
+  expect(confirm).toBeDisabled();
+  await userEvent.type(screen.getByLabelText("Onaylamak için production yaz"), "production");
+  await userEvent.type(screen.getByLabelText("Şifre"), "secret123");
+  await userEvent.click(confirm);
   await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/project?env=11"));
+  const del = mock.mock.calls.find(([url, init]) => url === "/api/environments/10" && init?.method === "DELETE");
+  expect(JSON.parse(String(del?.[1]?.body))).toEqual({ password: "secret123" });
 });
 
 it("says when the environment is gone", async () => {

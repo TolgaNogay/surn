@@ -50,3 +50,20 @@ func TestLogHasALimit(t *testing.T) {
 		t.Errorf("end = %q", text)
 	}
 }
+
+func TestLogMasksSecrets(t *testing.T) {
+	t.Parallel()
+	d := New(nil, nil, nil, t.TempDir(), Usual)
+	l, _ := d.createLog(1)
+	l.setSecrets([]string{"secret-long-token", "secret", "ab"})
+	fmt.Fprintln(l, "using secret-long-token and secret and ab")
+	l.Close()
+	text, _, err := d.Log(1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "using •••••••• and •••••••• and ab\n"
+	if text != want {
+		t.Errorf("got %q, want %q", text, want)
+	}
+}

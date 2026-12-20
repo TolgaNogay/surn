@@ -93,11 +93,37 @@ func TestCheckoutNeverAsksForPassword(t *testing.T) {
 func TestBuildNeedsARealDockerfile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if err := New("x").Build(t.Context(), dir, 1, io.Discard); err != ErrNoDockerfile {
+	if err := New("x").Build(t.Context(), dir, 1, BuildOpts{}, io.Discard); err != ErrNoDockerfile {
 		t.Errorf("without one: %v", err)
 	}
 	os.Symlink("/etc/hosts", filepath.Join(dir, "Dockerfile"))
-	if err := New("x").Build(t.Context(), dir, 1, io.Discard); err != ErrNoDockerfile {
+	if err := New("x").Build(t.Context(), dir, 1, BuildOpts{}, io.Discard); err != ErrNoDockerfile {
 		t.Errorf("link out of the repository: %v", err)
+	}
+}
+
+func TestCheckoutCommit(t *testing.T) {
+	t.Parallel()
+	url, commit := newRepo(t, map[string]string{"v.txt": "v1"})
+	d := &Docker{Prefix: "x", GitProtocols: "file"}
+	c1, err := d.Checkout(t.Context(), url, "main", filepath.Join(t.TempDir(), "s1"), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit("Release v2", map[string]string{"v.txt": "v2"})
+
+	dest := filepath.Join(t.TempDir(), "rollback")
+	got, err := d.CheckoutCommit(t.Context(), url, c1.Hash, dest, io.Discard)
+	if err != nil {
+		t.Fatalf("CheckoutCommit: %v", err)
+	}
+	if got.Hash != c1.Hash || got.Message != "First" {
+		t.Errorf("got = %+v, want %+v", got, c1)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dest, "v.txt")); string(data) != "v1" {
+		t.Errorf("v.txt = %q, want v1", data)
+	}
+	if _, err := d.CheckoutCommit(t.Context(), url, "not-a-sha", filepath.Join(t.TempDir(), "bad"), io.Discard); err == nil {
+		t.Error("expected invalid commit rejection")
 	}
 }

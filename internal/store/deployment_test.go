@@ -177,3 +177,60 @@ func TestPruneDeployments(t *testing.T) {
 	}
 	wantStatuses(t, s, web.ID, Queued, Cancelled, Live)
 }
+
+func TestCreateRollbackDeployment(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTemp(t)
+	web := newApp(t, s, "web", "")
+
+	first, _ := s.CreateDeployment(ctx, web.ID)
+	s.ClaimDeployment(ctx)
+	_ = s.SetCommit(ctx, first.ID, "1111111111111111111111111111111111111111", "Initial release")
+	_ = s.Promote(ctx, first.ID, 3000)
+
+	second, _ := s.CreateDeployment(ctx, web.ID)
+	s.ClaimDeployment(ctx)
+	_ = s.SetCommit(ctx, second.ID, "2222222222222222222222222222222222222222", "Second release")
+	_ = s.Promote(ctx, second.ID, 3000)
+
+	wantErr(t, "cannot rollback to live deployment", func() error {
+		_, err := s.CreateRollbackDeployment(ctx, web.ID, second.ID)
+		return err
+	}(), ErrCannotRollback)
+
+	third, err := s.CreateRollbackDeployment(ctx, web.ID, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if third.Status != Queued || third.RollbackFrom != first.ID || third.TargetCommit != "1111111111111111111111111111111111111111" || third.Message != "Initial release" {
+		t.Fatalf("unexpected rollback deployment: %+v", third)
+	}
+	claimed, err := s.ClaimDeployment(ctx)
+	if err != nil || claimed.TargetCommit != third.TargetCommit || claimed.RollbackFrom != first.ID {
+		t.Fatalf("claimed = %+v, err = %v", claimed, err)
+	}
+}
+
+func TestWebhookStore(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTemp(t)
+	web := newApp(t, s, "web", "")
+	if _, err := s.Webhook(ctx, web.ID); err != ErrNotFound {
+		t.Fatalf("got %v, want ErrNotFound", err)
+	}
+	w := AppWebhook{AppID: web.ID, Enabled: true, Token: "tok-123", SealedSecret: []byte("sealed"), Branch: "main"}
+	if err := s.UpsertWebhook(ctx, w); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.WebhookByToken(ctx, "tok-123")
+	if err != nil || !got.Enabled || got.Branch != "main" || string(got.SealedSecret) != "sealed" {
+		t.Fatalf("got = %+v, err = %v", got, err)
+	}
+	if err := s.RecordWebhookTrigger(ctx, web.ID, "triggered", "push refs/heads/main"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.Webhook(ctx, web.ID)
+	if got.LastStatus != "triggered" || got.LastEvent != "push refs/heads/main" || got.LastTriggeredAt == 0 {
+		t.Fatalf("after trigger = %+v", got)
+	}
+}

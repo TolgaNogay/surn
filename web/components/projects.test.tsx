@@ -53,15 +53,38 @@ it("lists, searches and sorts", async () => {
 it("asks before deleting, and says why it cannot", async () => {
   const fetchMock = stubApi({
     "GET /api/projects": { status: 200, body: list },
-    "DELETE /api/projects/1": { status: 409, body: { error: "not_empty" } },
+    "DELETE /api/projects/1": { status: 422, body: { error: "form_invalid", fields: { password: "password_wrong" } } },
   });
   render(<Projects />);
   await userEvent.click(await screen.findByRole("button", { name: "Şirket: ayarlar" }));
   expect(await screen.findByLabelText("Proje adı")).toHaveValue("Şirket");
   await userEvent.click(screen.getByRole("button", { name: "Projeyi sil" }));
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  await userEvent.click(screen.getByRole("button", { name: "Evet, sil" }));
+
+  expect(await screen.findByText(/projesini silmek istediğinize emin misiniz/)).toBeInTheDocument();
+  const submit = screen.getByRole("button", { name: "Projeyi kalıcı olarak sil" });
+  expect(submit).toBeDisabled();
+
+  const nameInput = screen.getByLabelText("Onaylamak için proje adını yazın (Şirket)");
+  const passwordInput = screen.getByLabelText("Şifre");
+  await userEvent.type(nameInput, "Yanlis");
+  await userEvent.type(passwordInput, "Istanbul2026!");
+  expect(submit).toBeDisabled();
+
+  await userEvent.clear(nameInput);
+  await userEvent.type(nameInput, "Şirket");
+  expect(submit).toBeEnabled();
+
+  await userEvent.click(submit);
+  await waitFor(() => expect(passwordInput).toHaveAccessibleDescription("Şifre yanlış."));
+  expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ password: "Istanbul2026!" });
+
+  const retryMock = stubApi({
+    "DELETE /api/projects/1": { status: 409, body: { error: "not_empty" } },
+  });
+  await userEvent.click(submit);
   expect(await screen.findByRole("alert")).toHaveTextContent("Önce içindeki kaynakları sil.");
+  expect(JSON.parse(String(retryMock.mock.calls[0][1]?.body))).toEqual({ password: "Istanbul2026!" });
 });
 
 it("shows an error with a way to retry", async () => {

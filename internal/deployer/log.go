@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -26,6 +27,39 @@ type logFile struct {
 	f       *os.File
 	written int
 	line    []byte
+	secrets []string
+}
+
+func (l *logFile) setSecrets(values []string) {
+	l.secrets = prepareSecrets(values)
+}
+
+func prepareSecrets(values []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, raw := range values {
+		for _, part := range strings.Split(raw, "\n") {
+			if len(part) < 3 || seen[part] {
+				continue
+			}
+			seen[part] = true
+			out = append(out, part)
+		}
+	}
+	slices.SortFunc(out, func(a, b string) int {
+		if len(a) != len(b) {
+			return len(b) - len(a)
+		}
+		return strings.Compare(a, b)
+	})
+	return out
+}
+
+func maskSecrets(text string, secrets []string) string {
+	for _, s := range secrets {
+		text = strings.ReplaceAll(text, s, "••••••••")
+	}
+	return text
 }
 
 func (d *Deployer) logPath(id int64) string {
@@ -62,6 +96,7 @@ func (l *logFile) put(line string) {
 	line = strings.TrimRight(line, "\r\n")
 	line = line[strings.LastIndexByte(line, '\r')+1:] // a progress bar draws over itself
 	line = strings.ToValidUTF8(escapes.ReplaceAllString(line, ""), "\uFFFD") + "\n"
+	line = maskSecrets(line, l.secrets)
 	if l.written += len(line); l.written > maxLog {
 		line = "The log is too long, the rest is left out.\n"
 	}

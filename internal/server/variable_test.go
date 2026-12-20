@@ -58,3 +58,58 @@ func TestOverviewRoutes(t *testing.T) {
 		t.Errorf("app = %s", r.raw)
 	}
 }
+
+func TestVariableConfigBuildSecretsAndReplace(t *testing.T) {
+	c, app := newSite(t)
+	c.wantStatus(c.send("PUT", app+"/variables-config", values{
+		"order":           "created",
+		"buildSecrets":    "secrets",
+		"includeDefaults": true,
+		"logValues":       "hide",
+	}), 204)
+	c.wantStatus(c.send("PUT", app+"/variables-replace", values{
+		"variables": []values{
+			{"name": "Z_BUILD", "value": "topsecret", "buildtime": true, "runtime": false, "literal": true},
+			{"name": "A_RUN", "value": "runsecret", "buildtime": false, "runtime": true},
+		},
+	}), 204)
+
+	if r := c.do("GET", app+"/variables", "", nil); r.raw != `["Z_BUILD","A_RUN"]`+"\n" {
+		t.Errorf("created order = %s", r.raw)
+	}
+	if r := c.do("GET", app+"/variables-config", "", nil); r.status != 200 || !strings.Contains(r.raw, `"buildSecrets":"secrets"`) || strings.Contains(r.raw, "topsecret") {
+		t.Errorf("config leaked or wrong = %d %s", r.status, r.raw)
+	}
+	if r := c.do("GET", app+"/variables-export", "", nil); r.status != 200 || !strings.Contains(r.raw, "topsecret") {
+		t.Errorf("export = %d %s", r.status, r.raw)
+	}
+
+	c.do("POST", app+"/deployments", "", nil)
+	c.wantApp(app, "running", "live")
+	built := c.docker.Built()
+	if !built.UseSecrets || built.Env["Z_BUILD"] != "topsecret" || built.Env["SURN_APP_NAME"] != "web" {
+		t.Errorf("built = %+v", built)
+	}
+	if _, hasRunInBuild := built.Env["A_RUN"]; hasRunInBuild {
+		t.Errorf("runtime-only variable leaked to build: %+v", built)
+	}
+	started := c.docker.Started()
+	if started.Env["A_RUN"] != "runsecret" || started.Env["SURN_APP_NAME"] != "web" {
+		t.Errorf("started = %+v", started)
+	}
+	if _, hasBuildInRun := started.Env["Z_BUILD"]; hasBuildInRun {
+		t.Errorf("build-only variable leaked to runtime: %+v", started)
+	}
+}
+
+func TestDomainPathRejectsWhitespaceAndControlChars(t *testing.T) {
+	c, app := newSite(t)
+	for _, bad := range []string{"/api bad", "/api\x00", "/api\x7f", "/api\\x", "/api\nx", "/api\tx"} {
+		c.wantField(c.send("PUT", app+"/domains", values{
+			"domains": []values{{"host": "example.com", "path": bad}},
+		}), "path")
+	}
+	c.wantStatus(c.send("PUT", app+"/domains", values{
+		"domains": []values{{"host": "example.com", "path": "/api/v1?ok=1#top"}},
+	}), 204)
+}

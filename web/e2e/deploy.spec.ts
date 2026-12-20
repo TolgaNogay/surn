@@ -52,7 +52,8 @@ test("deploys a public repository from the panel", async ({ page, server }, info
   await shot("new");
   await go("Domain");
   await expect(page.getByText("docker-hello-world.localhost")).toBeVisible();
-  await page.getByLabel("Domain (isteğe bağlı)").fill("hello.localhost");
+  await page.getByRole("button", { name: "Domain ekle" }).click();
+  await page.getByRole("dialog").getByLabel("Domain", { exact: true }).fill("hello.localhost");
   await page.getByRole("button", { name: "Kaydet" }).click();
   await expect(page.getByText("Kaydedildi")).toBeVisible();
   await shot("domain");

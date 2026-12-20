@@ -12,18 +12,21 @@ import { fieldTexts } from "@/lib/text";
 type Name = keyof AppInput;
 type Props = {
   fields: (Omit<FieldProps, "name" | "value" | "onChange" | "error"> & { name: Name })[];
+  extra?: Partial<AppInput>;
+  extraDirty?: boolean;
+  onSaved?: () => void;
   children?: ReactNode;
 };
 
 /** Changes some settings of the open app and leaves the others as they are. */
-export function AppForm({ fields, children }: Props) {
+export function AppForm({ fields, extra, extraDirty = false, onSaved, children }: Props) {
   const t = useText();
   const { app, reload } = useApp();
   const [typed, setTyped] = useState<Partial<Record<Name, string>>>({});
   const [state, setState] = useState<{ busy?: boolean; saved?: boolean; error?: ApiError }>({});
   const errors = fieldTexts(t, state.error?.fields);
   const value = (name: Name) => typed[name] ?? String(app[name]);
-  const changed = fields.some(({ name }) => value(name) !== String(app[name]));
+  const changed = extraDirty || fields.some(({ name }) => value(name) !== String(app[name]));
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -34,9 +37,11 @@ export function AppForm({ fields, children }: Props) {
         name: value("name"), description: value("description"), repo: value("repo"), branch: value("branch"), domain: value("domain"),
         // The server explains what is wrong with a port that is not a number.
         port: /^\d{1,9}$/.test(port) ? Number(port) : -1,
+        ...extra,
       });
       await reload();
       setTyped({}); // the server may have tidied what was typed
+      onSaved?.();
       setState({ saved: true });
     } catch (e) {
       setState({ error: toApiError(e) });

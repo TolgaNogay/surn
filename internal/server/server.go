@@ -2,6 +2,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -9,40 +10,74 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"net/mail"
+	"net/netip"
 	"time"
 
 	"surn/internal/auth"
+	"surn/internal/backup"
 	"surn/internal/deployer"
+	"surn/internal/monitor"
 	"surn/internal/problem"
 	"surn/internal/store"
 )
 
 const maxBody = 64 << 10
 
-type server struct {
-	store   *store.Store
-	deploys *deployer.Deployer
-	dataDir string
-	logins  *auth.Limiter // wrong passwords per address
-	codes   *auth.Limiter // wrong second-step codes, see codeKey
-	hashing chan struct{} // bounds concurrent Argon2 runs, 19 MiB each
-
-	bodyTimeout time.Duration
+type Options struct {
+	TrustedProxies []netip.Prefix
+	TrustedOrigin  string
+	BodyTimeout    time.Duration
 }
 
-func New(st *store.Store, deploys *deployer.Deployer, dataDir string, panel fs.FS) http.Handler {
-	return newServer(st, deploys, dataDir, 10*time.Second).handler(panel)
+type server struct {
+	monitor        *monitor.Monitor
+	store          *store.Store
+	deploys        *deployer.Deployer
+	dataDir        string
+	logins         *auth.Limiter // wrong passwords per address
+	codes          *auth.Limiter // wrong second-step codes, see codeKey
+	webhooks       *auth.Limiter // failed webhook attempts per address
+	hashing        chan struct{} // bounds concurrent Argon2 runs, 19 MiB each
+	trustedProxies []netip.Prefix
+	trustedOrigin  string
+
+	terminals      chan struct{}
+	bodyTimeout    time.Duration
+	ipDetector     func(context.Context) (string, string)
+	versionChecker func(context.Context, string) (string, error)
+	oauthClient    *http.Client
+	smtpTestSender func(context.Context, string, int, string, string, int, string, string, *mail.Address, []string, string, string, string) error
+	backupHooks    backup.Hooks
+}
+
+func New(st *store.Store, deploys *deployer.Deployer, dataDir string, panel fs.FS, m *monitor.Monitor) http.Handler {
+	return NewWithOptions(st, deploys, dataDir, panel, m, Options{})
+}
+
+func NewWithOptions(st *store.Store, deploys *deployer.Deployer, dataDir string, panel fs.FS, m *monitor.Monitor, opts Options) http.Handler {
+	timeout := opts.BodyTimeout
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	s := newServer(st, deploys, dataDir, timeout)
+	s.monitor = m
+	s.trustedProxies = opts.TrustedProxies
+	s.trustedOrigin = opts.TrustedOrigin
+	return s.handler(panel)
 }
 
 func newServer(st *store.Store, deploys *deployer.Deployer, dataDir string, bodyTimeout time.Duration) *server {
-	return &server{
+	return &server{monitor: &monitor.Monitor{},
 		store:   st,
 		deploys: deploys,
 		dataDir: dataDir,
-		logins:  auth.NewLimiter(10, 15*time.Minute, time.Now),
-		codes:   auth.NewLimiter(10, 15*time.Minute, time.Now),
-		hashing: make(chan struct{}, 4),
+		logins:   auth.NewLimiter(10, 15*time.Minute, time.Now),
+		codes:    auth.NewLimiter(10, 15*time.Minute, time.Now),
+		webhooks: auth.NewLimiter(30, time.Minute, time.Now),
+		hashing:  make(chan struct{}, 4),
 
+		terminals:   make(chan struct{}, 4),
 		bodyTimeout: bodyTimeout,
 	}
 }
@@ -52,6 +87,9 @@ func (s *server) handler(panel fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/setup", s.setup)
 	mux.HandleFunc("POST /api/register", s.register)
 	mux.HandleFunc("POST /api/login", s.login)
+	mux.HandleFunc("GET /api/auth/providers", s.publicAuthProviders)
+	mux.HandleFunc("GET /auth/{provider}", s.oauthStart)
+	mux.HandleFunc("GET /auth/{provider}/callback", s.oauthCallback)
 	mux.HandleFunc("POST /api/logout", s.logout)
 	mux.HandleFunc("GET /api/me", s.me)
 	mux.HandleFunc("GET /api/avatar", s.avatar)
@@ -61,6 +99,10 @@ func (s *server) handler(panel fs.FS) http.Handler {
 	mux.HandleFunc("POST /api/2fa/setup", s.setupTwoFactor)
 	mux.HandleFunc("POST /api/2fa/enable", s.enableTwoFactor)
 	mux.HandleFunc("POST /api/2fa/disable", s.disableTwoFactor)
+	mux.HandleFunc("GET /api/terminal/{target}", s.terminal)
+	mux.HandleFunc("POST /api/webhooks/deploy/{token}", s.triggerWebhook)
+	mux.HandleFunc("GET /mcp", s.mcpHandler)
+	mux.HandleFunc("POST /mcp", s.mcpHandler)
 	s.projectRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, problem.UnknownAddress)
@@ -68,18 +110,27 @@ func (s *server) handler(panel fs.FS) http.Handler {
 	mux.Handle("/", static(panel))
 
 	crossOrigin := http.NewCrossOriginProtection()
+	if s.trustedOrigin != "" {
+		if err := crossOrigin.AddTrustedOrigin(s.trustedOrigin); err != nil {
+			log.Printf("ignored trusted origin %q: %v", s.trustedOrigin, err)
+		}
+	}
 	crossOrigin.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, problem.CrossOrigin)
 	}))
-	return securityHeaders(contentPolicy(panel), crossOrigin.Handler(mux))
+	return s.securityHeaders(contentPolicy(panel), crossOrigin.Handler(mux))
 }
 
-func securityHeaders(policy string, next http.Handler) http.Handler {
+func (s *server) securityHeaders(policy string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
+		h.Set("X-Robots-Tag", "noindex, nofollow")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer") // the setup code is part of a URL
 		h.Set("Content-Security-Policy", policy)
+		if s.isHTTPS(r) {
+			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
 		next.ServeHTTP(w, r)
 	})
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Inter_Tight } from "next/font/google";
+import { PageTitle } from "@/components/page-title";
 import { HEAD_SCRIPT } from "@/lib/head-script";
 import { FALLBACK } from "@/lib/languages";
 import "./globals.css";
@@ -9,7 +10,6 @@ const sans = Inter_Tight({ variable: "--font-inter-tight", subsets: ["latin", "l
 const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin", "latin-ext"] });
 
 export const metadata: Metadata = {
-  title: "Surn",
   description: "Deploy panel for your own server",
   robots: { index: false, follow: false },
 };
@@ -21,7 +21,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: HEAD_SCRIPT }} />
       </head>
-      <body>{children}</body>
+      <body><PageTitle />{children}</body>
     </html>
   );
 }

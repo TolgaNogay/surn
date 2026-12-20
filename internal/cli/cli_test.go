@@ -3,11 +3,19 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
 	"fmt"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -346,4 +354,88 @@ func TestServeRejectsWrongPorts(t *testing.T) {
 			t.Errorf("port %q = %d %s", port, code, o.String())
 		}
 	}
+}
+
+func TestServeValidatesTrustedProxiesAndTLS(t *testing.T) {
+	t.Parallel()
+	var o output
+	badProxyEnv := func(key string) string {
+		return map[string]string{"SURN_DATA_DIR": t.TempDir(), "SURN_ADDR": "127.0.0.1:0", "SURN_TRUSTED_PROXIES": "bad-cidr"}[key]
+	}
+	if code := Run(context.Background(), []string{"serve"}, badProxyEnv, strings.NewReader(""), &o, &o); code != 1 || !strings.Contains(o.String(), "SURN_TRUSTED_PROXIES") {
+		t.Errorf("bad proxy = %d %s", code, o.String())
+	}
+
+	o = output{}
+	halfTLSEnv := func(key string) string {
+		return map[string]string{"SURN_DATA_DIR": t.TempDir(), "SURN_ADDR": "127.0.0.1:0", "SURN_TLS_CERT": "/tmp/cert.pem"}[key]
+	}
+	if code := Run(context.Background(), []string{"serve"}, halfTLSEnv, strings.NewReader(""), &o, &o); code != 1 || !strings.Contains(o.String(), "SURN_TLS_CERT") {
+		t.Errorf("half TLS = %d %s", code, o.String())
+	}
+}
+
+func TestServeDirectTLS(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		DNSNames:     []string{"localhost"},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPath := filepath.Join(dir, "cert.pem")
+	keyPath := filepath.Join(dir, "key.pem")
+	_ = os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600)
+	_ = os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var out output
+	done := make(chan int, 1)
+	env := func(name string) string {
+		return map[string]string{
+			"SURN_DATA_DIR": dir,
+			"SURN_ADDR":     "127.0.0.1:0",
+			"SURN_TLS_CERT": certPath,
+			"SURN_TLS_KEY":  keyPath,
+		}[name]
+	}
+	go func() { done <- Run(ctx, []string{"serve"}, env, strings.NewReader(""), &out, &out) }()
+
+	panelRe := regexp.MustCompile(`Panel: (https://localhost:\d+)\n`)
+	var addr string
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if m := panelRe.FindStringSubmatch(out.String()); m != nil {
+			addr = m[1]
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("TLS server did not start: %s", out.String())
+		}
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	res, err := client.Get(addr + "/api/setup")
+	if err != nil {
+		t.Fatalf("GET TLS: %v", err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(res.Header.Get("Strict-Transport-Security"), "max-age=") {
+		t.Errorf("status = %d, HSTS = %q", res.StatusCode, res.Header.Get("Strict-Transport-Security"))
+	}
+	cancel()
+	<-done
 }

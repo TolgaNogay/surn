@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"testing"
+
+	"surn/internal/project"
 )
 
 func TestVariables(t *testing.T) {
@@ -32,6 +34,36 @@ func TestVariables(t *testing.T) {
 	}
 	if err := s.DeleteApp(ctx, web.ID); err != nil {
 		t.Errorf("delete an app with variables: %v", err)
+	}
+}
+
+func TestVariableSettingsAndReplace(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTemp(t)
+	web := newApp(t, s, "web", "")
+
+	cfg, err := s.VariableSettings(ctx, web.ID)
+	if err != nil || cfg.Order != "name" || cfg.BuildSecrets != "args" || cfg.IncludeDefaults || cfg.LogValues != "hide" {
+		t.Fatalf("defaults = %+v, %v", cfg, err)
+	}
+	next := project.VariableSettings{Order: "created", BuildSecrets: "secrets", IncludeDefaults: true, LogValues: "show"}
+	if err := s.SetVariableSettings(ctx, web.ID, next); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.VariableSettings(ctx, web.ID)
+	if err != nil || got != next {
+		t.Fatalf("got = %+v, want %+v, err = %v", got, next, err)
+	}
+
+	if err := s.ReplaceAppVariables(ctx, web.ID, []AppVariable{
+		{Name: "ZEBRA", Sealed: []byte("1"), Buildtime: true, Runtime: false, Literal: true},
+		{Name: "ALPHA", Sealed: []byte("2"), Buildtime: false, Runtime: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.AppVariables(ctx, web.ID)
+	if err != nil || len(list) != 2 || list[0].Name != "ZEBRA" || list[1].Name != "ALPHA" || !list[0].Buildtime || list[0].Runtime || !list[0].Literal {
+		t.Errorf("created order = %+v, %v", list, err)
 	}
 }
 

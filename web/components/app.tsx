@@ -97,9 +97,16 @@ function Frame({ id, children }: { id: number; children: ReactNode }) {
         actions={
           <>
             {app.live === "running" && app.url && (
-              <a href={app.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: "outline" }))}>
+              <a
+                href={app.url}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={t("app.open")}
+                title={t("app.open")}
+                className={cn(buttonVariants({ variant: "outline" }), "max-w-60 min-w-0")}
+              >
                 <DIconExternalLink />
-                {t("app.open")}
+                <span className="truncate">{app.domain || app.url}</span>
               </a>
             )}
             {app.live === "running" && (
@@ -122,7 +129,7 @@ function Frame({ id, children }: { id: number; children: ReactNode }) {
         }
       />
       <PageHeader title={t(appSections.find((section) => section.slug === slug)!.title)} />
-      <div className="flex w-full max-w-5xl flex-1 flex-col gap-6">
+      <div className="flex w-full flex-1 flex-col gap-6">
         <FormError problem={failure} />
         {children}
       </div>

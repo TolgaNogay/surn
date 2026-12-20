@@ -1,6 +1,6 @@
 "use client";
 
-import { DIconPackage, DIconPackageOpen, DIconPlus, DIconSettings } from "@dokedu/icons/react";
+import { DIconPackage, DIconPackageOpen, DIconPlus, DIconSettings, DIconShieldAlert } from "@dokedu/icons/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
@@ -12,6 +12,7 @@ import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
 import { LoadError } from "@/components/load-error";
 import { PageHeader } from "@/components/page-header";
+import { PasswordInput } from "@/components/password-input";
 import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
 import { api, appPath, environmentPath, type Environment } from "@/lib/api";
@@ -123,8 +124,8 @@ function EnvironmentView({ id, startAdding }: { id: number; startAdding: boolean
             await api.renameEnvironment(id, name);
             saved();
           }}
-          onDelete={async () => {
-            await api.deleteEnvironment(id);
+          onDelete={async (password) => {
+            await api.deleteEnvironment(id, password);
             router.replace(environmentPath(project.environments.find((e) => e.id !== id)!.id)); // the last one cannot be deleted
           }}
         />
@@ -137,21 +138,88 @@ type EnvironmentDialogProps = {
   environment?: Environment;
   onClose: () => void;
   onSubmit: (name: string) => Promise<void>;
-  onDelete?: () => Promise<void>;
+  onDelete?: (password: string) => Promise<void>;
 };
 
 function EnvironmentDialog({ environment, onClose, onSubmit, onDelete }: EnvironmentDialogProps) {
   const t = useText();
   const [name, setName] = useState(environment?.name ?? "");
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmName, setConfirmName] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
+  if (environment && confirmingDelete && onDelete) {
+    return (
+      <FormDialog
+        key="delete"
+        icon={DIconShieldAlert}
+        title={t("environment.delete")}
+        text={t("environment.deleteConfirm", { name: environment.name })}
+        submitLabel={t("action.confirmDelete")}
+        submitVariant="destructive"
+        submitDisabled={confirmName !== environment.name || confirmPassword === ""}
+        onClose={onClose}
+        onSubmit={() => onDelete(confirmPassword)}
+        footerAction={
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="mr-auto px-3"
+            onClick={() => {
+              setConfirmingDelete(false);
+              setConfirmName("");
+              setConfirmPassword("");
+            }}
+          >
+            {t("action.back")}
+          </Button>
+        }
+      >
+        {(errors) => (
+          <>
+            <Field
+              name="confirmName"
+              label={t("environment.deleteTypeName", { name: environment.name })}
+              placeholder={environment.name}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              value={confirmName}
+              onChange={(e) => setConfirmName(e.target.value)}
+            />
+            <PasswordInput
+              name="password"
+              label={t("login.password")}
+              autoComplete="current-password"
+              required
+              error={errors.password}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
+          </>
+        )}
+      </FormDialog>
+    );
+  }
+
   return (
     <FormDialog
+      key="edit"
       icon={DIconPackage}
       title={t(environment ? "environment.settings" : "environment.new")}
       text={environment ? environment.name : t("environment.newText")}
       submitLabel={t(environment ? "action.save" : "action.create")}
       onClose={onClose}
       onSubmit={() => onSubmit(name)}
-      deletion={onDelete && { label: t("environment.delete"), run: onDelete }}
+      footerAction={
+        onDelete && (
+          <Button type="button" variant="destructive" size="lg" className="mr-auto px-3" onClick={() => setConfirmingDelete(true)}>
+            {t("environment.delete")}
+          </Button>
+        )
+      }
     >
       {(errors) => (
         <Field

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { parseDotenv } from "./dotenv";
+import { formatDeveloperDotenv, parseDeveloperDotenv, parseDotenv } from "./dotenv";
 
 it("reads a .env file", () => {
   const text = [
@@ -20,4 +20,14 @@ it.each([
   ['A=1\n\nB="never closed\nC=2', 3],
 ])("says which line of %j is wrong", (text, badLine) => {
   expect(parseDotenv(text)).toMatchObject({ badLine });
+});
+
+it("roundtrips developer directives and flags", () => {
+  const input = [
+    { name: "PLAIN", value: "abc", buildtime: false, runtime: true, literal: false },
+    { name: "BUILD_KEY", value: "line 1\nline 2", buildtime: true, runtime: false, literal: true },
+  ];
+  const formatted = formatDeveloperDotenv(input);
+  expect(formatted).toBe('PLAIN=abc\n# surn: buildtime=true runtime=false literal=true\nBUILD_KEY="line 1\\nline 2"');
+  expect(parseDeveloperDotenv(formatted)).toEqual({ variables: input });
 });

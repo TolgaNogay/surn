@@ -16,7 +16,15 @@ export default function config(phase: string): NextConfig {
     const server = process.env.SURN_ADDR || "127.0.0.1:8000";
     return {
       ...shared,
-      rewrites: async () => [{ source: "/api/:path*", destination: `http://${server}/api/:path*` }],
+      headers: async () => [{
+        source: "/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      }],
+      rewrites: async () => [
+        { source: "/api/:path*", destination: `http://${server}/api/:path*` },
+        { source: "/auth/:path*", destination: `http://${server}/auth/:path*` },
+        { source: "/mcp", destination: `http://${server}/mcp` },
+      ],
     };
   }
   return { ...shared, output: "export" };

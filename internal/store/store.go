@@ -15,7 +15,7 @@ import (
 
 // schemaVersion is the number of the last file in schema/. A released file never
 // changes: every database runs the ones it has not seen yet, in order.
-const schemaVersion = 6
+const schemaVersion = 20
 
 //go:embed schema/*.sql
 var schema embed.FS
@@ -28,6 +28,9 @@ var (
 	ErrDomainTaken     = errors.New("domain is already used")
 	ErrNotEmpty        = errors.New("still has apps")
 	ErrLastEnvironment = errors.New("a project needs an environment")
+	ErrCannotRollback  = errors.New("cannot roll back to this deployment")
+	ErrMountPathTaken  = errors.New("mount path is already used")
+	ErrSSHKeyInUse     = errors.New("ssh key is used by an application")
 )
 
 type Store struct{ db *sql.DB }

@@ -77,12 +77,14 @@ func TestProjectFlow(t *testing.T) {
 	web["repo"] = "https://github.com/ada/api"
 	c.wantStatus(c.send("PUT", app, web), 204)
 
-	c.wantStatus(c.do("DELETE", stagingPath, "", nil), 409)
-	c.wantStatus(c.do("DELETE", fmt.Sprintf("/api/projects/%v", id), "", nil), 409)
-	c.wantStatus(c.do("DELETE", app, "", nil), 204)
-	c.wantStatus(c.do("DELETE", stagingPath, "", nil), 204)
-	c.wantStatus(c.do("DELETE", fmt.Sprintf("/api/environments/%v", env["id"]), "", nil), 409)
-	c.wantStatus(c.do("DELETE", fmt.Sprintf("/api/projects/%v", id), "", nil), 204)
+	c.wantStatus(c.send("DELETE", stagingPath, values{"password": password}), 409)
+	c.wantField(c.send("DELETE", fmt.Sprintf("/api/projects/%v", id), values{"password": "wrong"}), "password")
+	c.wantStatus(c.send("DELETE", fmt.Sprintf("/api/projects/%v", id), values{"password": password}), 409)
+	c.wantField(c.send("DELETE", app, values{"password": "wrong"}), "password")
+	c.wantStatus(c.send("DELETE", app, values{"password": password}), 204)
+	c.wantStatus(c.send("DELETE", stagingPath, values{"password": password}), 204)
+	c.wantStatus(c.send("DELETE", fmt.Sprintf("/api/environments/%v", env["id"]), values{"password": password}), 409)
+	c.wantStatus(c.send("DELETE", fmt.Sprintf("/api/projects/%v", id), values{"password": password}), 204)
 	for _, path := range []string{"/api/environments/99/apps", "/api/environments/x/apps"} {
 		c.wantStatus(c.do("GET", path, "", nil), 404)
 	}

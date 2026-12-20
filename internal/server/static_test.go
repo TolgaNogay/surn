@@ -24,7 +24,7 @@ var site = fstest.MapFS{
 
 func get(panel fs.FS, path string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	New(nil, nil, "", panel).ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+	New(nil, nil, "", panel, nil).ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 	return w
 }
 
@@ -65,9 +65,10 @@ func TestPanelNotBuilt(t *testing.T) {
 
 func TestSecurityHeaders(t *testing.T) {
 	t.Parallel()
-	for _, path := range []string{"/", "/api/x"} {
+	for _, path := range []string{"/", "/login", "/_next/static/a.js", "/missing", "/api/x"} {
 		h := get(site, path).Header()
 		for name, want := range map[string]string{
+			"X-Robots-Tag":           "noindex, nofollow",
 			"X-Content-Type-Options": "nosniff",
 			"Referrer-Policy":        "no-referrer",
 		} {
@@ -113,7 +114,7 @@ func TestContentSecurityPolicy(t *testing.T) {
 func TestStaticRejectsPost(t *testing.T) {
 	t.Parallel()
 	w := httptest.NewRecorder()
-	New(nil, nil, "", site).ServeHTTP(w, httptest.NewRequest("POST", "/login", nil))
+	New(nil, nil, "", site, nil).ServeHTTP(w, httptest.NewRequest("POST", "/login", nil))
 	if w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("status = %d, want 405", w.Code)
 	}

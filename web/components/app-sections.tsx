@@ -1,22 +1,28 @@
 "use client";
 
-import { DIconArrowRight, DIconGlobe, DIconRocket } from "@dokedu/icons/react";
+import { DIconArrowRight, DIconGlobe, DIconRocket, DIconShieldAlert } from "@dokedu/icons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useState } from "react";
 import { useApp } from "@/components/app";
 import { AppForm } from "@/components/app-form";
-import { FormError } from "@/components/auth-shell";
+import { AppFiles, AppTerminal, AppUsage } from "@/components/app-inspect";
+import { Health, Limits, Storage } from "@/components/app-ops";
 import { Deployments } from "@/components/deployments";
+import { Domain } from "@/components/domain";
 import { EmptyPage } from "@/components/empty-page";
 import { Field } from "@/components/field";
+import { FormDialog } from "@/components/form-dialog";
 import { LoadError } from "@/components/load-error";
 import { LogView } from "@/components/log-view";
-import { RichText } from "@/components/rich-text";
+import { PasswordInput } from "@/components/password-input";
+import { Rollback } from "@/components/rollback";
 import { SettingsCard } from "@/components/settings-card";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { Variables } from "@/components/variables";
-import { api, appPath, environmentPath, toApiError, type ApiError } from "@/lib/api";
+import { Webhooks } from "@/components/webhooks";
+import { api, appPath, environmentPath } from "@/lib/api";
 import { appSections } from "@/lib/app-menu";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
@@ -27,8 +33,16 @@ const built: Record<string, () => React.ReactNode> = {
   domain: Domain,
   variables: Variables,
   source: Source,
+  storage: Storage,
+  health: Health,
+  limits: Limits,
   deployments: AppDeployments,
   logs: Logs,
+  terminal: AppTerminal,
+  usage: AppUsage,
+  files: AppFiles,
+  webhooks: Webhooks,
+  rollback: Rollback,
   danger: Danger,
 };
 
@@ -76,7 +90,7 @@ function General() {
       </SettingsCard>
       <SettingsCard title={t("general.run")}>
         <div>
-          <Field name="method" label={t("general.method")} readOnly value="Dockerfile" />
+          <Field name="method" label={t("general.method")} readOnly value="Dockerfile / Auto" />
         </div>
         <div>
           <AppForm
@@ -88,27 +102,19 @@ function General() {
   );
 }
 
-const never = () => () => {};
-
-function Domain() {
-  const t = useText();
-  const { app } = useApp();
-  const local = useSyncExternalStore(never, () => window.location.hostname === "localhost", () => false);
-  return (
-    <SettingsCard title={t("section.domain")}>
-      <div>
-        <AppForm fields={[{ name: "domain", label: t("resource.domainOptional"), placeholder: t("resource.domainExample"), inputMode: "url" }]}>
-          <p className="text-sm text-muted-foreground">
-            {t("domain.text")} {local && <RichText text={t("app.localDomain", { name: app.name })} />}
-          </p>
-        </AppForm>
-      </div>
-    </SettingsCard>
-  );
-}
-
 function Source() {
   const t = useText();
+  const { app } = useApp();
+  const { data: keys } = useLoaded(api.sshKeys);
+  const currentSSH = app.sshKeyId ?? 0;
+  const [pickedSSH, setPickedSSH] = useState<number>();
+  const sshKeyId = pickedSSH ?? currentSSH;
+
+  const options: [string, string][] = [["0", t("ssh.none")]];
+  for (const k of keys ?? []) {
+    options.push([String(k.id), `${k.name} (${k.fingerprint})`]);
+  }
+
   return (
     <SettingsCard title={t("section.source")}>
       <div>
@@ -117,7 +123,22 @@ function Source() {
             { name: "repo", label: t("resource.repo"), placeholder: t("resource.repoExample"), inputMode: "url", required: true },
             { name: "branch", label: t("resource.branch"), placeholder: t("resource.branchDefault"), hint: t("general.nextDeployment") },
           ]}
-        />
+          extra={sshKeyId !== currentSSH ? { sshKeyId } : undefined}
+          extraDirty={sshKeyId !== currentSSH}
+          onSaved={() => setPickedSSH(undefined)}
+        >
+          <div className="space-y-1.5 text-sm">
+            <span className="font-medium">{t("ssh.keyForApp")}</span>
+            <ChoiceMenu
+              label={t("ssh.keyForApp")}
+              className="flex h-10 w-full"
+              value={String(sshKeyId)}
+              options={options}
+              onChange={(v) => setPickedSSH(Number(v))}
+            />
+            <p className="text-xs text-muted-foreground">{t("ssh.keyForAppHint")}</p>
+          </div>
+        </AppForm>
       </div>
     </SettingsCard>
   );
@@ -151,38 +172,69 @@ function Danger() {
   const t = useText();
   const router = useRouter();
   const { app } = useApp();
-  const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmName, setConfirmName] = useState("");
+  const [password, setPassword] = useState("");
 
   async function remove() {
-    if (!asking) return setAsking(true);
-    setBusy(true);
-    try {
-      await api.deleteApp(app.id);
-      router.replace(environmentPath(app.environmentId));
-    } catch (e) {
-      setError(toApiError(e));
-      setAsking(false);
-      setBusy(false);
-    }
+    await api.deleteApp(app.id, password);
+    router.replace(environmentPath(app.environmentId));
   }
+
   return (
-    <SettingsCard title={t("resource.delete")}>
-      <div className="space-y-4">
-        <p className="text-sm text-muted-foreground">{t("danger.text")}</p>
-        <FormError problem={error} />
-        <div className="flex gap-2">
-          <Button variant="destructive" size="lg" className="px-3" disabled={busy} onClick={remove}>
-            {t(asking ? "action.confirmDelete" : "resource.delete")}
-          </Button>
-          {asking && !busy && (
-            <Button variant="outline" size="lg" className="px-3" onClick={() => setAsking(false)}>
-              {t("action.cancel")}
+    <>
+      <SettingsCard title={t("resource.delete")}>
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">{t("danger.text")}</p>
+          <div>
+            <Button variant="destructive" size="lg" className="px-3" onClick={() => setConfirming(true)}>
+              {t("resource.delete")}
             </Button>
-          )}
+          </div>
         </div>
-      </div>
-    </SettingsCard>
+      </SettingsCard>
+
+      {confirming && (
+        <FormDialog
+          icon={DIconShieldAlert}
+          title={t("resource.delete")}
+          text={t("danger.confirm", { app: app.name })}
+          submitLabel={t("action.confirmDelete")}
+          submitVariant="destructive"
+          submitDisabled={confirmName !== app.name || password === ""}
+          onSubmit={remove}
+          onClose={() => {
+            setConfirming(false);
+            setConfirmName("");
+            setPassword("");
+          }}
+        >
+          {(errors) => (
+            <>
+              <Field
+                name="confirmName"
+                label={t("danger.typeName", { app: app.name })}
+                placeholder={app.name}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                value={confirmName}
+                onChange={(e) => setConfirmName(e.target.value)}
+              />
+              <PasswordInput
+                name="password"
+                label={t("login.password")}
+                autoComplete="current-password"
+                required
+                error={errors.password}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </>
+          )}
+        </FormDialog>
+      )}
+    </>
   );
 }

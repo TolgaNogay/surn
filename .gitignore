@@ -1,8 +1,10 @@
 /surn
+/kloudera
 .DS_Store
 node_modules
 web/.next
 web/out
+web/.vitest/
 internal/panel/dist/*
 !internal/panel/dist/.gitkeep
 test-results

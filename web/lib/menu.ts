@@ -1,17 +1,23 @@
+import { channels, names } from "./notifications";
 import {
   DIconActivity,
+  DIconArrowDashedRotateClockwise,
   DIconBell,
   DIconBook,
+  DIconDatabase,
   DIconGrid,
   DIconHeart,
   DIconHome,
   DIconKey,
   DIconLanguages,
+  DIconMail,
   DIconMessageCircle,
   DIconPaintbrush,
   DIconPlug,
   DIconServer,
   DIconSettings,
+  DIconShieldAlert,
+  DIconShieldCheck,
   DIconSparkles,
   DIconTag,
   DIconTerminal,
@@ -34,6 +40,37 @@ type Leaf = {
 export type MenuItem = { icon: Icon } & (Leaf | { title: Key; pages: Leaf[] });
 export type MenuGroup = { title?: Key; items: MenuItem[] };
 
+export type SettingsPage = Leaf & { icon: Icon };
+
+export const authProviders = [
+  ["oidc", "OpenID Connect"],
+  ["authentik", "Authentik"],
+  ["azure", "Azure"],
+  ["bitbucket", "Bitbucket"],
+  ["clerk", "Clerk"],
+  ["discord", "Discord"],
+  ["github", "GitHub"],
+  ["gitlab", "GitLab"],
+  ["google", "Google"],
+  ["infomaniak", "Infomaniak"],
+  ["zitadel", "Zitadel"],
+] as const;
+
+/** Groups shown inside the Settings submenu. */
+export const settingsMenu: SettingsPage[][] = [
+  [
+    { title: "menu.settingsGeneral", icon: DIconSettings, href: "/settings/general" },
+    { title: "menu.settingsAdvanced", icon: DIconGrid, href: "/settings/advanced" },
+    { title: "menu.settingsUpdates", icon: DIconArrowDashedRotateClockwise, href: "/settings/updates" },
+    { title: "menu.settingsImageScanning", icon: DIconShieldAlert, href: "/settings/image-scanning" },
+  ],
+  [
+    { title: "menu.settingsAuthentication", icon: DIconKey, href: "/settings/authentication" },
+    { title: "menu.email", icon: DIconMail, href: "/settings/email" },
+    { title: "menu.settingsBackup", icon: DIconDatabase, href: "/settings/backup" },
+  ],
+];
+
 export const menu: MenuGroup[] = [
   {
     items: [
@@ -43,11 +80,11 @@ export const menu: MenuGroup[] = [
         title: "menu.monitoring",
         icon: DIconActivity,
         pages: [
-          { title: "menu.usage", href: "/monitoring/resources", soon: "soon.usage" },
-          { title: "menu.logs", href: "/monitoring/logs", soon: "soon.logs" },
+          { title: "menu.usage", href: "/monitoring/resources", ownTitle: true },
+          { title: "menu.logs", href: "/monitoring/logs", ownTitle: true },
         ],
       },
-      { title: "menu.terminal", icon: DIconTerminal, href: "/terminal", soon: "soon.terminal" },
+      { title: "menu.terminal", icon: DIconTerminal, href: "/terminal", ownTitle: true },
     ],
   },
   {
@@ -66,8 +103,8 @@ export const menu: MenuGroup[] = [
         title: "menu.variables",
         icon: DIconVariable,
         pages: [
-          { title: "menu.variablesGlobal", href: "/variables/global", soon: "soon.variablesGlobal" },
-          { title: "menu.variablesProject", href: "/variables/project", soon: "soon.variablesProject" },
+          { title: "menu.variablesGlobal", href: "/variables/global" },
+          { title: "menu.variablesProject", href: "/variables/project" },
         ],
       },
     ],
@@ -86,17 +123,13 @@ export const menu: MenuGroup[] = [
       {
         title: "menu.notifications",
         icon: DIconBell,
-        pages: [
-          { title: "menu.email", href: "/notifications/email", soon: "soon.email" },
-          { title: "menu.telegram", href: "/notifications/telegram", soon: "soon.telegram" },
-          { title: "menu.discord", href: "/notifications/discord", soon: "soon.discord" },
-        ],
+        pages: channels.map(channel => ({ title:names[channel], href:"/notifications/"+channel, ownTitle:true })),
       },
       {
         title: "menu.keys",
         icon: DIconKey,
         pages: [
-          { title: "menu.sshKeys", href: "/keys/ssh", soon: "soon.sshKeys" },
+          { title: "menu.sshKeys", href: "/keys/ssh" },
           { title: "menu.apiKeys", href: "/keys/api", soon: "soon.apiKeys" },
         ],
       },
@@ -104,18 +137,20 @@ export const menu: MenuGroup[] = [
       {
         title: "menu.settings",
         icon: DIconSettings,
-        pages: [
-          { title: "menu.profile", href: "/settings/profile" },
-          { title: "menu.appearance", href: "/settings/appearance" },
-          { title: "menu.language", href: "/settings/language" },
-          { title: "menu.security", href: "/settings/security" },
-        ],
+        pages: settingsMenu.flat(),
       },
     ],
   },
 ];
 
 export type Page = Leaf & { icon: Icon; parent?: Key };
+
+const accountPages: Page[] = [
+  { title: "menu.profile", icon: DIconUser, href: "/settings/profile" },
+  { title: "menu.appearance", icon: DIconPaintbrush, href: "/settings/appearance" },
+  { title: "menu.language", icon: DIconLanguages, href: "/settings/language" },
+  { title: "menu.security", icon: DIconShieldCheck, href: "/settings/security" },
+];
 
 const aboutPages: Page[] = [
   { title: "menu.news", icon: DIconSparkles, href: "/news" },
@@ -126,21 +161,19 @@ const aboutPages: Page[] = [
 
 /** The menu behind the account button, in groups. */
 export const accountMenu: Page[][] = [
-  [
-    { title: "menu.profile", icon: DIconUser, href: "/settings/profile" },
-    { title: "menu.appearance", icon: DIconPaintbrush, href: "/settings/appearance" },
-    { title: "menu.language", icon: DIconLanguages, href: "/settings/language" },
-  ],
+  accountPages,
   aboutPages,
 ];
 
 export const pages: Page[] = menu
   .flatMap((group) =>
     group.items.flatMap((item): Page[] =>
-      "pages" in item ? item.pages.map((page) => ({ ...page, icon: item.icon, parent: item.title })) : [item],
+      "pages" in item
+        ? item.pages.map((page) => ({ ...page, icon: "icon" in page ? (page.icon as Icon) : item.icon, parent: item.title }))
+        : [item],
     ),
   )
-  .concat(aboutPages);
+  .concat(accountPages, aboutPages);
 
 /** The menu entry that stands for an address, also for pages that have none themselves. */
 export const menuPath = (path: string) => (path === "/project" ? "/projects" : path);

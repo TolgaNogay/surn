@@ -69,22 +69,99 @@ func (d *Docker) labels(deployment int64) []string {
 	return []string{"--label", instanceLabel + "=" + d.Prefix, "--label", fmt.Sprintf("%s=%d", deploymentLabel, deployment)}
 }
 
-func (d *Docker) Build(ctx context.Context, dir string, deployment int64, log io.Writer) error {
+// BuildOpts configures variables passed while building an image.
+type BuildOpts struct {
+	Env        map[string]string
+	UseSecrets bool
+}
+
+func (d *Docker) Build(ctx context.Context, dir string, deployment int64, opts BuildOpts, log io.Writer) error {
 	file := filepath.Join(dir, "Dockerfile")
 	// A link could point at a file of the server.
-	if info, err := os.Lstat(file); err != nil || !info.Mode().IsRegular() {
+	info, err := os.Lstat(file)
+	switch {
+	case err == nil:
+		if !info.Mode().IsRegular() {
+			return ErrNoDockerfile
+		}
+	case errors.Is(err, os.ErrNotExist):
+		kind, generated, detErr := detectDockerfile(dir, opts)
+		if detErr != nil {
+			return detErr
+		}
+		tmp, tmpErr := os.CreateTemp("", "surn-Dockerfile-*")
+		if tmpErr != nil {
+			return tmpErr
+		}
+		file = tmp.Name()
+		defer os.Remove(file)
+		if _, wErr := tmp.WriteString(generated); wErr != nil {
+			tmp.Close()
+			return wErr
+		}
+		if cErr := tmp.Close(); cErr != nil {
+			return cErr
+		}
+		if log != nil {
+			fmt.Fprintf(log, "==> No Dockerfile found; detected %s, generating build plan\n", kind)
+		}
+	default:
 		return ErrNoDockerfile
 	}
 	args := append([]string{"build", "--progress=plain", "--provenance=false", "--tag", d.image(deployment), "--file", file}, d.labels(deployment)...)
-	_, err := d.run(ctx, log, append(args, dir)...)
+	env := dockerEnv()
+	if len(opts.Env) > 0 {
+		if opts.UseSecrets {
+			secretDir, err := os.MkdirTemp("", "surn-secrets-*")
+			if err != nil {
+				return err
+			}
+			defer os.RemoveAll(secretDir)
+			if err := os.Chmod(secretDir, 0o700); err != nil {
+				return err
+			}
+			for _, name := range slices.Sorted(maps.Keys(opts.Env)) {
+				path := filepath.Join(secretDir, name)
+				if err := os.WriteFile(path, []byte(opts.Env[name]), 0o600); err != nil {
+					return err
+				}
+				args = append(args, "--secret", fmt.Sprintf("id=%s,src=%s", name, path))
+			}
+		} else {
+			for _, name := range slices.Sorted(maps.Keys(opts.Env)) {
+				value := opts.Env[name]
+				if ownVariable.MatchString(name) {
+					args = append(args, "--build-arg", name+"="+value)
+				} else {
+					env = append(env, name+"="+value)
+					args = append(args, "--build-arg", name)
+				}
+			}
+		}
+	}
+	_, err = command.Run(ctx, log, env, "docker", append(args, dir)...)
 	return err
 }
 
+func (d *Docker) volume(id int64) string {
+	return fmt.Sprintf("%s-vol-%d", d.Prefix, id)
+}
+
+// Mount maps a managed Docker volume into an app container.
+type Mount struct {
+	ID     int64
+	Target string
+}
+
 type Spec struct {
-	Deployment, Project int64
-	Port                int
-	Alias               string // a name for the other apps of the project
-	Env                 map[string]string
+	Deployment, Project, App int64
+	Port                     int
+	Alias                    string // a name for the other apps of the project
+	Env                      map[string]string
+	Mounts                   []Mount
+	MemoryMB                 int
+	CPUs                     float64
+	PidsLimit                int
 }
 
 // Start runs the image of a deployment. It is not restarted after a crash until
@@ -93,6 +170,14 @@ func (d *Docker) Start(ctx context.Context, s Spec) error {
 	network := d.network(s.Project)
 	if err := d.ensureNetwork(ctx, network); err != nil {
 		return err
+	}
+	mem := "1g"
+	if s.MemoryMB > 0 {
+		mem = fmt.Sprintf("%dm", s.MemoryMB)
+	}
+	pids := 512
+	if s.PidsLimit > 0 {
+		pids = s.PidsLimit
 	}
 	args := append([]string{"run", "--detach", "--name", d.container(s.Deployment), "--network", network, "--network-alias", s.Alias,
 		"--env-file", "/dev/stdin",
@@ -103,14 +188,37 @@ func (d *Docker) Start(ctx context.Context, s Spec) error {
 		"--init",
 		// A broken or hijacked app must not take the server with it.
 		"--security-opt", "no-new-privileges", "--cap-drop", "ALL",
-		"--memory", "1g", "--memory-swap", "1g", "--pids-limit", "512",
+		"--memory", mem, "--memory-swap", mem, "--pids-limit", strconv.Itoa(pids),
 	}, d.labels(s.Deployment)...)
+	if s.CPUs > 0 {
+		args = append(args, "--cpus", strconv.FormatFloat(s.CPUs, 'f', -1, 64))
+	}
+	for _, m := range s.Mounts {
+		vol := d.volume(m.ID)
+		if err := d.ensureVolume(ctx, vol, s.App); err != nil {
+			return err
+		}
+		args = append(args, "--mount", fmt.Sprintf("type=volume,src=%s,dst=%s", vol, m.Target))
+	}
 	// What common images need to prepare their files and then leave root.
 	for _, capability := range []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_BIND_SERVICE", "SETGID", "SETUID"} {
 		args = append(args, "--cap-add", capability)
 	}
 	lines, env, flags := passEnv(s.Env)
 	_, err := command.RunInput(ctx, lines, nil, append(dockerEnv(), env...), "docker", append(append(args, flags...), d.image(s.Deployment))...)
+	return err
+}
+
+func (d *Docker) ensureVolume(ctx context.Context, name string, appID int64) error {
+	if _, err := d.run(ctx, nil, "volume", "inspect", name); err == nil {
+		return nil
+	}
+	_, err := d.run(ctx, nil, "volume", "create", "--label", instanceLabel+"="+d.Prefix, "--label", fmt.Sprintf("surn.app=%d", appID), name)
+	return err
+}
+
+func (d *Docker) RemoveVolume(ctx context.Context, volumeID int64) error {
+	_, err := d.run(ctx, nil, "volume", "rm", "--force", d.volume(volumeID))
 	return err
 }
 
@@ -181,9 +289,12 @@ var probeClient = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-// Probe asks the app for its first page and returns the HTTP status.
-func (d *Docker) Probe(ctx context.Context, hostPort, domain string) (int, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+hostPort+"/", nil)
+// Probe asks the app for healthPath and returns the HTTP status.
+func (d *Docker) Probe(ctx context.Context, hostPort, domain, healthPath string) (int, error) {
+	if healthPath == "" || !strings.HasPrefix(healthPath, "/") {
+		healthPath = "/"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+hostPort+healthPath, nil)
 	if err != nil {
 		return 0, err
 	}

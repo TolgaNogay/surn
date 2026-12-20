@@ -107,3 +107,44 @@ func TestVariableClean(t *testing.T) {
 		}
 	}
 }
+
+func TestAppCleanSSHAndOperationsValidation(t *testing.T) {
+	sshApp := App{Name: "web", Repo: "git@github.com:ada/private-repo.git", Branch: "main", Port: 3000, SSHKeyID: 1}
+	if got, fields := sshApp.Clean(); len(fields) != 0 || got.SSHKeyID != 1 {
+		t.Fatalf("SSH app rejected: %+v %v", got, fields)
+	}
+	sshScheme := App{Name: "web", Repo: "ssh://git@gitlab.com/ada/private-repo.git", Port: 3000, SSHKeyID: 2}
+	if _, fields := sshScheme.Clean(); len(fields) != 0 {
+		t.Fatalf("ssh:// repo rejected: %v", fields)
+	}
+	for _, bad := range []string{"ssh://git@github.com/ada/../x", "git@bad host:ada/repo", "ssh://-oProxyCommand=x@host/a/b", "ext::sh -c id"} {
+		a := sshApp
+		a.Repo = bad
+		if _, fields := a.Clean(); fields["repo"] == "" {
+			t.Errorf("unsafe SSH repo %q accepted", bad)
+		}
+	}
+
+	if got, code := CleanMountPath("/data/uploads/"); got != "/data/uploads" || code != "" {
+		t.Errorf("CleanMountPath = %q, %q", got, code)
+	}
+	for _, badMount := range []string{"", "relative", "/", "/etc", "/var/run/docker.sock", "/data/../etc", "/data:ro", "/data a"} {
+		if _, code := CleanMountPath(badMount); code == "" {
+			t.Errorf("bad mount %q accepted", badMount)
+		}
+	}
+
+	if p, to, fields := CleanHealth("/api/health", 15); p != "/api/health" || to != 15 || len(fields) != 0 {
+		t.Errorf("CleanHealth = %q %d %v", p, to, fields)
+	}
+	if _, _, fields := CleanHealth("no-slash", 2); fields["healthPath"] == "" || fields["healthTimeout"] == "" {
+		t.Errorf("expected health errors, got %v", fields)
+	}
+
+	if fields := CleanLimits(512, 1.5, 256); len(fields) != 0 {
+		t.Errorf("valid limits rejected: %v", fields)
+	}
+	if fields := CleanLimits(16, -1, 10); len(fields) != 3 {
+		t.Errorf("invalid limits accepted: %v", fields)
+	}
+}

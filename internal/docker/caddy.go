@@ -22,6 +22,9 @@ type Route struct {
 	Domain              string
 	Deployment, Project int64
 	Port                int
+	HTTP, NoIndex       bool
+	Redirect            string
+	Permanent           bool
 }
 
 // Caddy receives all visitors. It runs in its own container and keeps working while the panel is stopped.
@@ -37,7 +40,8 @@ func (c *Caddy) name() string { return c.Docker.Prefix + "-caddy" }
 // URL is where visitors find a domain.
 func (c *Caddy) URL(domain string) string {
 	scheme, port, usual := "https", c.HTTPSPort, 443
-	if isLocal(domain) {
+	if isLocal(domain) || strings.HasPrefix(domain, "http://") {
+		domain = strings.TrimPrefix(domain, "http://")
 		scheme, port, usual = "http", c.HTTPPort, 80
 	}
 	if port != usual {
@@ -57,10 +61,23 @@ func (c *Caddy) render(routes []Route) string {
 	b.WriteString("# Written by Surn, changes are lost.\n{\n\tadmin localhost:2019\n}\n")
 	for _, r := range routes {
 		site := r.Domain
-		if isLocal(site) {
+		if r.HTTP || isLocal(site) {
 			site = "http://" + site
 		}
-		fmt.Fprintf(&b, "\n%s {\n\treverse_proxy %s:%d\n}\n", site, c.Docker.container(r.Deployment), r.Port)
+		fmt.Fprintf(&b, "\n%s {\n", site)
+		if r.NoIndex {
+			b.WriteString("\theader X-Robots-Tag noindex\n")
+		}
+		if r.Redirect != "" {
+			code := 302
+			if r.Permanent {
+				code = 301
+			}
+			fmt.Fprintf(&b, "\tredir %s{uri} %d\n", r.Redirect, code)
+		} else {
+			fmt.Fprintf(&b, "\treverse_proxy %s:%d\n", c.Docker.container(r.Deployment), r.Port)
+		}
+		b.WriteString("}\n")
 	}
 	return b.String()
 }

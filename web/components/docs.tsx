@@ -9,6 +9,7 @@ const topics = [
   ["docs.phone.title", "docs.phone.text"],
   ["docs.data.title", "docs.data.text"],
   ["docs.address.title", "docs.address.text"],
+  ["docs.https.title", "docs.https.text"],
 ] as const;
 
 export function Docs() {

@@ -71,3 +71,23 @@ it("goes back from the second step with an empty password", async () => {
   expect(screen.getByLabelText("Kullanıcı adı veya e-posta")).toHaveValue("ada");
   expect(screen.getByLabelText("Şifre")).toHaveValue("");
 });
+
+it("renders enabled social providers returned by the server", async () => {
+  stubApi({
+    "GET /api/setup": { status: 200, body: { needed: false } },
+    "GET /api/me": unauthorized,
+    "GET /api/auth/providers": {
+      status: 200,
+      body: {
+        disablePasswordOnOAuth: false,
+        providers: [
+          { provider: "github", label: "GitHub", buttonLabel: "" },
+          { provider: "oidc", label: "OpenID Connect", buttonLabel: "Şirket SSO" },
+        ],
+      },
+    },
+  });
+  render(<LoginPage />);
+  expect(await screen.findByRole("link", { name: "GitHub ile devam et" })).toHaveAttribute("href", "/auth/github");
+  expect(screen.getByRole("link", { name: "Şirket SSO" })).toHaveAttribute("href", "/auth/oidc");
+});
