@@ -28,7 +28,7 @@ function parseRich(text: string): { variables: AppVariable[]; badLine?: number }
     const line = lines[i];
     const dir = directive.exec(line);
     if (dir) {
-      pending = { ...pending, ...parseFlags(dir[1]) };
+      pending = { ...(pending ?? {}), ...parseFlags(dir[1]) };
       continue;
     }
     if (/^\s*(#|$)/.test(line)) {
