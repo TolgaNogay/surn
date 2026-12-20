@@ -13,6 +13,7 @@ it.each([
   ["GÜVENLİK", "/settings/security"],
   ["  ssh ", "/keys/ssh"],
   ["izleme log", "/monitoring/logs"],
+  ["yenilik", "/news"],
   ["ISIM", undefined],
 ])("searches %j without caring about case or Turkish letters", (query, href) => {
   expect(searchPages(query)[0]?.href).toBe(href);

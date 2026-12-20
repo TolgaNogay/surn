@@ -2,16 +2,21 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { SessionGate } from "@/components/session-gate";
+import { news } from "@/lib/news";
 import { ada, stubApi } from "@/test-utils";
 import { PanelShell } from "./panel-shell";
 
 const nav = vi.hoisted(() => ({ router: { replace: vi.fn(), push: vi.fn() }, path: "/" }));
 vi.mock("next/navigation", () => ({ useRouter: () => nav.router, usePathname: () => nav.path }));
-beforeEach(() => nav.router.push.mockClear());
+beforeEach(() => {
+  nav.router.push.mockClear();
+  nav.router.replace.mockClear();
+  localStorage.clear();
+});
 
 async function open(path: string) {
   nav.path = path;
-  stubApi({ "GET /api/setup": { status: 200, body: { needed: false } }, "GET /api/me": { status: 200, body: ada } });
+  stubApi({ "GET /api/setup": { status: 200, body: { needed: false } }, "GET /api/me": { status: 200, body: ada }, "POST /api/logout": { status: 204 } });
   render(
     <SessionGate page="home">
       <PanelShell>içerik</PanelShell>
@@ -43,7 +48,7 @@ it.each(["{Meta>}k{/Meta}", "{Control>}k{/Control}"])("searches with %s and open
   await userEvent.keyboard(keys);
   const input = await screen.findByRole("combobox", { name: "Ara" });
   await waitFor(() => expect(input).toHaveFocus());
-  await userEvent.type(input, "bildirim");
+  await userEvent.type(input, "bildirimler");
   const options = screen.getAllByRole("option");
   expect(options).toHaveLength(3);
   expect(options[0]).toHaveAttribute("aria-selected", "true");
@@ -65,4 +70,36 @@ it("says when nothing matches, and starts empty the next time", async () => {
   await waitFor(() => expect(screen.queryByRole("combobox")).not.toBeInTheDocument());
   await userEvent.click(screen.getByRole("button", { name: /^Ara/ }));
   expect(await screen.findByRole("combobox")).toHaveValue("");
+});
+
+it("opens the account menu, with the number of unread news", async () => {
+  await open("/");
+  await userEvent.click(screen.getByRole("button", { name: "Hesap menüsü" }));
+  const menu = await screen.findByRole("menu");
+  expect(within(menu).getByText("ada@example.com")).toBeInTheDocument();
+  const items = within(menu).getAllByRole("menuitem");
+  expect(items.map((item) => item.getAttribute("href"))).toEqual([
+    "/settings/profile", "/settings/appearance", "/news", "/docs", "/feedback", "/sponsor", null,
+  ]);
+  expect(items[2]).toHaveTextContent(`Yenilikler${news.length > 9 ? "9+" : news.length}`);
+  await userEvent.click(within(menu).getByRole("menuitem", { name: "Çıkış yap" }));
+  await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/login"));
+});
+
+it("counts only news that came after the last visit", async () => {
+  localStorage.setItem("news-seen", String(news[1].id));
+  await open("/");
+  await userEvent.click(screen.getByRole("button", { name: "Hesap menüsü" }));
+  expect(await screen.findByRole("menuitem", { name: /Yenilikler/ })).toHaveTextContent("Yenilikler1");
+});
+
+it("narrows the sidebar, remembers it, and widens it to show a section", async () => {
+  const menu = await open("/");
+  await userEvent.click(screen.getByRole("button", { name: "Menüyü daralt" }));
+  expect(localStorage.getItem("sidebar")).toBe("narrow");
+  expect(within(menu).getByRole("link", { name: "Projeler" })).toHaveAttribute("title", "Projeler");
+  await userEvent.click(within(menu).getByRole("button", { name: "Ekip" }));
+  expect(localStorage.getItem("sidebar")).toBeNull();
+  expect(within(menu).getByRole("link", { name: "Üyeler" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Menüyü daralt" })).toBeInTheDocument();
 });

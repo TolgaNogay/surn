@@ -55,7 +55,8 @@ async function register(page: Page, link: string) {
 async function logout(page: Page) {
   const menu = page.getByRole("button", { name: "Menüyü aç" });
   if (await menu.isVisible()) await menu.click();
-  await page.getByRole("button", { name: "Çıkış yap" }).click();
+  await page.getByRole("button", { name: "Hesap menüsü" }).click();
+  await page.getByRole("menuitem", { name: "Çıkış yap" }).click();
 }
 
 test("first user registers, the panel opens, registration closes", async ({ page, server }) => {
@@ -72,7 +73,7 @@ test("first user registers, the panel opens, registration closes", async ({ page
 
   await register(page, server.link);
   expect(new URL(page.url()).pathname).toBe("/");
-  await expect(page.getByText("ada", { exact: true })).toBeVisible();
+  await expect(page.getByText("Ada Lovelace")).toBeVisible();
 
   await logout(page);
   await expect(page).toHaveURL(`${server.url}/login`);
@@ -205,13 +206,13 @@ test("every menu page opens, by click, by address and by search", async ({ page,
   const menu = page.getByRole("navigation", { name: "Menü" });
   for (const section of await menu.getByRole("button").all()) await section.click();
   const links = await menu.getByRole("link").evaluateAll((all) => all.map((a) => [a.getAttribute("href")!, a.textContent!]));
-  expect(links).toHaveLength(20);
+  expect(links).toHaveLength(21);
   for (const [href, title] of links) {
     await menu.locator(`a[href="${href}"]`).click();
     await expect(page).toHaveURL(server.url + href);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
     // Moving between pages must not fold what was opened by hand.
-    await expect(menu.getByRole("link")).toHaveCount(20);
+    await expect(menu.getByRole("link")).toHaveCount(21);
   }
   await page.goto(`${server.url}/monitoring/logs`);
   await expect(page.getByText("Bu bölüm henüz hazır değil.")).toBeVisible();
@@ -224,9 +225,34 @@ test("every menu page opens, by click, by address and by search", async ({ page,
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`${server.url}/settings/security`);
 
+  const account = page.getByRole("button", { name: "Hesap menüsü" });
+  await account.click();
+  await shot("account");
+  await page.getByRole("menuitem", { name: /Yenilikler/ }).click();
+  await expect(page).toHaveURL(`${server.url}/news`);
+  for (const [name, path] of [["Profil", "/settings/profile"], ["Görünüm", "/settings/appearance"], ["Dokümantasyon", "/docs"], ["Geri bildirim", "/feedback"], ["Destek ol", "/sponsor"]]) {
+    await account.click();
+    await page.getByRole("menuitem", { name }).click();
+    await expect(page).toHaveURL(server.url + path);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+  }
+  await page.goto(`${server.url}/settings/appearance`);
+  await expect(menu.getByRole("link", { name: "Görünüm" })).toBeInViewport({ ratio: 1 });
+  await shot("appearance");
+  await page.getByRole("button", { name: "Menüyü daralt" }).click();
+  expect((await page.locator("aside").boundingBox())!.width).toBeLessThan(80);
+  await page.reload();
+  await account.click();
+  await shot("narrow");
+  await page.keyboard.press("Escape");
+  expect((await page.locator("aside").boundingBox())!.width).toBeLessThan(80);
+
+  // Phones show the whole menu, also when it was narrowed on a wide window.
   await page.setViewportSize({ width: 375, height: 667 });
   await expect(menu).toBeHidden();
   await page.getByRole("button", { name: "Menüyü aç" }).click();
+  await expect(menu.getByText("Projeler")).toBeInViewport();
+  expect((await menu.getByText("Projeler").boundingBox())!.width).toBeGreaterThan(40);
   await shot("menu-mobile");
   await menu.getByRole("link", { name: "Projeler" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Projeler");

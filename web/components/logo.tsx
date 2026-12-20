@@ -12,7 +12,7 @@ export function Logo() {
           strokeLinejoin="round"
         />
       </svg>
-      Surn
+      <span className="md:group-data-narrow/side:sr-only">Surn</span>
     </span>
   );
 }

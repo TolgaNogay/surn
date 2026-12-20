@@ -22,10 +22,10 @@ export function MenuSearch() {
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Trigger className="flex h-9 w-full items-center gap-2 rounded-lg bg-foreground/5 px-3 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+      <Dialog.Trigger className="flex h-9 w-full shrink-0 items-center gap-2 rounded-lg bg-foreground/5 px-3 md:group-data-narrow/side:justify-center md:group-data-narrow/side:px-0 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
         <DIconSearch className="size-4" />
-        Ara
-        <kbd className="ml-auto hidden rounded-md bg-foreground/10 px-1.5 py-0.5 font-sans text-xs md:block">
+        <span className="md:group-data-narrow/side:sr-only">Ara</span>
+        <kbd className="ml-auto hidden rounded-md bg-foreground/10 px-1.5 py-0.5 font-sans text-xs md:block md:group-data-narrow/side:hidden">
           {/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K"}
         </kbd>
       </Dialog.Trigger>

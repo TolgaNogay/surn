@@ -2,18 +2,21 @@
 
 import { useSyncExternalStore } from "react";
 
-// The choice is stored only while it differs from the system's theme.
+/** null follows the system. */
+export type ThemeChoice = "light" | "dark" | null;
+
 const KEY = "theme";
 const CHANGED = "surn:theme";
 
 const systemDark = () => window.matchMedia("(prefers-color-scheme: dark)");
 
 // Without storage (blocked by the browser) the choice lasts until the page is left.
-let choice: string | null = null;
+let choice: ThemeChoice = null;
 
-function readChoice(): string | null {
+function readChoice(): ThemeChoice {
   try {
-    return localStorage.getItem(KEY);
+    const stored = localStorage.getItem(KEY);
+    return stored === "light" || stored === "dark" ? stored : null;
   } catch {
     return choice;
   }
@@ -28,9 +31,14 @@ function apply() {
   document.documentElement.classList.toggle("dark", isDark());
 }
 
+/** Going back to what the system uses means following it again. */
 function toggle() {
   const next = isDark() ? "light" : "dark";
-  choice = next === (systemDark().matches ? "dark" : "light") ? null : next;
+  choose(next === (systemDark().matches ? "dark" : "light") ? null : next);
+}
+
+function choose(next: ThemeChoice) {
+  choice = next;
   try {
     if (choice) localStorage.setItem(KEY, choice);
     else localStorage.removeItem(KEY);
@@ -55,5 +63,10 @@ function subscribe(notify: () => void) {
 }
 
 export function useTheme() {
-  return { dark: useSyncExternalStore(subscribe, isDark, () => false), toggle };
+  return {
+    dark: useSyncExternalStore(subscribe, isDark, () => false),
+    choice: useSyncExternalStore(subscribe, readChoice, () => null),
+    toggle,
+    choose,
+  };
 }

@@ -3,18 +3,18 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ThemeToggle } from "./theme-toggle";
 
-let system: { matches: boolean; change?: () => void };
+let system: { matches: boolean; listeners: Set<() => void> };
 
 beforeEach(() => {
   localStorage.clear();
   document.documentElement.className = "";
-  system = { matches: false };
+  system = { matches: false, listeners: new Set() };
   vi.stubGlobal("matchMedia", () => ({
     get matches() {
       return system.matches;
     },
-    addEventListener: (_: string, listener: () => void) => (system.change = listener),
-    removeEventListener: () => {},
+    addEventListener: (_: string, listener: () => void) => system.listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => system.listeners.delete(listener),
   }));
 });
 
@@ -22,7 +22,7 @@ const isDark = () => document.documentElement.classList.contains("dark");
 const changeSystem = (dark: boolean) =>
   act(() => {
     system.matches = dark;
-    system.change?.();
+    system.listeners.forEach((listener) => listener());
   });
 
 it("switches to dark, remembers it and stays there when the system changes", async () => {

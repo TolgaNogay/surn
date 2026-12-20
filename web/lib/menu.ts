@@ -1,14 +1,20 @@
 import {
   DIconActivity,
   DIconBell,
+  DIconBook,
   DIconGrid,
+  DIconHeart,
   DIconHome,
   DIconKey,
+  DIconMessageCircle,
+  DIconPaintbrush,
   DIconPlug,
   DIconServer,
   DIconSettings,
+  DIconSparkles,
   DIconTag,
   DIconTerminal,
+  DIconUser,
   DIconUsers,
   DIconVariable,
   type Icon,
@@ -91,6 +97,7 @@ export const menu: MenuGroup[] = [
         icon: DIconSettings,
         pages: [
           { title: "Profil", href: "/settings/profile" },
+          { title: "Görünüm", href: "/settings/appearance" },
           { title: "Güvenlik", href: "/settings/security" },
         ],
       },
@@ -100,11 +107,29 @@ export const menu: MenuGroup[] = [
 
 export type Page = Leaf & { icon: Icon; parent?: string };
 
-export const pages: Page[] = menu.flatMap((group) =>
-  group.items.flatMap((item): Page[] =>
-    "pages" in item ? item.pages.map((page) => ({ ...page, icon: item.icon, parent: item.title })) : [item],
-  ),
-);
+const aboutPages: Page[] = [
+  { title: "Yenilikler", icon: DIconSparkles, href: "/news" },
+  { title: "Dokümantasyon", icon: DIconBook, href: "/docs" },
+  { title: "Geri bildirim", icon: DIconMessageCircle, href: "/feedback", soon: "Hata bildirip öneri yazacağın yer." },
+  { title: "Destek ol", icon: DIconHeart, href: "/sponsor", soon: "Surn'ün gelişmesine destek olabileceğin yer." },
+];
+
+/** The menu behind the account button, in groups. */
+export const accountMenu: Page[][] = [
+  [
+    { title: "Profil", icon: DIconUser, href: "/settings/profile" },
+    { title: "Görünüm", icon: DIconPaintbrush, href: "/settings/appearance" },
+  ],
+  aboutPages,
+];
+
+export const pages: Page[] = menu
+  .flatMap((group) =>
+    group.items.flatMap((item): Page[] =>
+      "pages" in item ? item.pages.map((page) => ({ ...page, icon: item.icon, parent: item.title })) : [item],
+    ),
+  )
+  .concat(aboutPages);
 
 export const findPage = (path: string) => pages.find((page) => page.href === path);
 
