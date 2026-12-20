@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"net/netip"
 	"strconv"
@@ -106,7 +108,8 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	key := clientKey(r.RemoteAddr)
 	if ok, retry := s.logins.Allowed(key); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int(retry.Seconds())+1))
-		writeError(w, http.StatusTooManyRequests, "Çok fazla hatalı deneme. Biraz bekleyip tekrar dene.")
+		minutes := int(math.Ceil(retry.Minutes()))
+		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("Çok fazla hatalı deneme. %d dakika sonra tekrar dene.", minutes))
 		return
 	}
 	// Count the attempt before the slow check, so parallel guesses cannot slip through.

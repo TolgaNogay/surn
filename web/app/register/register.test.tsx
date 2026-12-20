@@ -77,3 +77,21 @@ it("does not send a weak or mismatched password", async () => {
   expect(screen.getByLabelText("Şifre tekrar")).toHaveAccessibleDescription("Şifreler aynı değil");
   expect(fetchMock.mock.calls.some(([path]) => path === "/api/register")).toBe(false);
 });
+
+it("explains how to get a new link when the code is rejected", async () => {
+  window.history.replaceState(null, "", "/register?code=old");
+  stubApi({ ...needed, "POST /api/register": { status: 403, body: { error: "Kayıt linki geçersiz." } } });
+  render(<RegisterPage />);
+  await fill();
+  expect(await screen.findByText("kloudera setup-link")).toBeInTheDocument();
+  expect(screen.getByText("Kayıt linki geçersiz.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Hesabı oluştur" })).not.toBeInTheDocument();
+});
+
+it("goes to login when registration has closed meanwhile", async () => {
+  window.history.replaceState(null, "", "/register?code=abc");
+  stubApi({ ...needed, "POST /api/register": { status: 409, body: { error: "Kayıt kapalı." } } });
+  render(<RegisterPage />);
+  await fill();
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
+});

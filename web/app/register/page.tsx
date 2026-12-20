@@ -22,21 +22,22 @@ export default function RegisterPage() {
 function Register() {
   // The gate renders this only in the browser, so window is available.
   const [code] = useState(() => new URLSearchParams(window.location.search).get("code"));
-  if (!code) {
+  const [rejected, setRejected] = useState("");
+  if (!code || rejected) {
     return (
-      <AuthShell title="Kayıt linki gerekli" intro="Kayıt için kurulumun verdiği linki aç.">
+      <AuthShell title="Kayıt linki gerekli" intro={rejected || "Kayıt için kurulumun verdiği linki aç."}>
         <p className="text-sm leading-relaxed">
-          Linki sunucuda <Code>kloudera setup-link</Code> komutuyla görebilirsin.
+          Güncel linki sunucuda <Code>kloudera setup-link</Code> komutuyla görebilirsin. Linkin tamamını kopyala.
         </p>
       </AuthShell>
     );
   }
-  return <RegisterForm code={code} />;
+  return <RegisterForm code={code} onRejected={setRejected} />;
 }
 
 const empty = { fullName: "", username: "", email: "", password: "", passwordConfirm: "" };
 
-function RegisterForm({ code }: { code: string }) {
+function RegisterForm({ code, onRejected }: { code: string; onRejected: (message: string) => void }) {
   const router = useRouter();
   const [values, setValues] = useState(empty);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -73,6 +74,8 @@ function RegisterForm({ code }: { code: string }) {
       await api.register({ code, ...values });
       router.replace("/");
     } catch (e) {
+      if (e instanceof ApiError && e.status === 403) return onRejected(e.message);
+      if (e instanceof ApiError && e.status === 409) return router.replace("/login");
       setBusy(false);
       setError(errorMessage(e));
       if (e instanceof ApiError) fail(e.fields);

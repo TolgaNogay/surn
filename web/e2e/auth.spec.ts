@@ -10,7 +10,7 @@ type Server = { url: string; link: string };
 const test = base.extend<{ server: Server }>({
   server: async ({}, provide) => {
     const dir = await mkdtemp(join(tmpdir(), "kloudera-e2e-"));
-    const child: ChildProcess = spawn("../kloudera", ["serve"], {
+    const child: ChildProcess = spawn(process.env.KLOUDERA_BIN ?? "../kloudera", ["serve"], {
       env: { ...process.env, KLOUDERA_DATA_DIR: dir, KLOUDERA_ADDR: "127.0.0.1:0" },
       stdio: ["ignore", "pipe", "inherit"],
     });

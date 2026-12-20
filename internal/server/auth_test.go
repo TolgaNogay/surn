@@ -211,6 +211,9 @@ func TestLoginRateLimit(t *testing.T) {
 	if r.header.Get("Retry-After") == "" {
 		t.Error("no Retry-After")
 	}
+	if msg, _ := r.body["error"].(string); !strings.Contains(msg, "15 dakika") {
+		t.Errorf("error = %q, want it to say how long to wait", msg)
+	}
 }
 
 func TestSuccessfulLoginClearsFailures(t *testing.T) {
