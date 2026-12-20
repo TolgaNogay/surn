@@ -9,6 +9,8 @@ build: web
 # The panel is exported as static files and embedded into the Go binary.
 web: web/node_modules
 	cd web && npm run build
+	@test $$(cat web/out/_next/static/chunks/*.js | grep -oE 'DIcon[A-Za-z]+' | sort -u | wc -l) -lt 200 || \
+		{ echo "The whole icon set ended up in the page, see optimizePackageImports in web/next.config.ts"; exit 1; }
 	find internal/panel/dist -mindepth 1 -maxdepth 1 ! -name .gitkeep -exec rm -rf {} +
 	cp -R web/out/. internal/panel/dist/
 

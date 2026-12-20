@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
+import { DIconLoader } from "@dokedu/icons/react";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -82,7 +82,9 @@ export function SessionGate({ page, children }: { page: Page; children: ReactNod
           </Button>
         </div>
       ) : (
-        <LoaderCircle role="status" aria-label="Yükleniyor" className="size-6 animate-spin text-muted-foreground" />
+        <span role="status" aria-label="Yükleniyor">
+          <DIconLoader className="size-6 animate-spin text-muted-foreground" />
+        </span>
       )}
     </main>
   );

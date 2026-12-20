@@ -3,6 +3,8 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
 export default function config(phase: string): NextConfig {
   const shared: NextConfig = {
+    // Without this all 2,000+ icons would end up in the page.
+    experimental: { optimizePackageImports: ["@dokedu/icons/react"] },
     turbopack: {
       rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } },
     },

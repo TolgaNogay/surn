@@ -1,6 +1,6 @@
 "use client";
 
-import { FolderKanban, LogOut } from "lucide-react";
+import { DIconFolderKanban, DIconLogout } from "@dokedu/icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Logo } from "@/components/logo";
@@ -27,7 +27,7 @@ function Home() {
             <ThemeToggle />
           </div>
           <p className="mt-8 hidden items-center gap-2 rounded-lg bg-sidebar-accent px-3 py-2 text-sm font-medium md:flex">
-            <FolderKanban className="size-4" aria-hidden="true" />
+            <DIconFolderKanban className="size-4" />
             Projeler
           </p>
         </div>
@@ -68,7 +68,7 @@ function Account() {
         <p className="truncate text-muted-foreground">{user.username}</p>
       </div>
       <Button variant="outline" size="lg" onClick={logout}>
-        <LogOut aria-hidden="true" />
+        <DIconLogout />
         Çıkış yap
       </Button>
       {error && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, GitCommitHorizontal, Package, type LucideIcon } from "lucide-react";
+import { DIconCheck, DIconGitCommit, DIconPackage, type Icon } from "@dokedu/icons/react";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 const logs = ["Build tamam", "Sağlık kontrolü geçti", "Trafik yeni sürümde"];
@@ -40,27 +40,27 @@ export function DeployFlow() {
   const live = phase === LIVE;
   return (
     <div className="w-full max-w-md">
-      <Step icon={GitCommitHorizontal} title="Kodunu gönder" active={phase === 0} done={phase > 0}>
+      <Step icon={DIconGitCommit} title="Kodunu gönder" active={phase === 0} done={phase > 0}>
         <div className="rounded-lg bg-teal-950 px-3.5 py-2.5 font-mono text-[13px] leading-6 text-teal-100">
           <p key={round} className={animated ? "typing" : undefined}>
             $ git push origin main
           </p>
         </div>
       </Step>
-      <Step icon={Package} title="Kloudera hazırlasın" active={phase > 0 && !live} done={live}>
+      <Step icon={DIconPackage} title="Kloudera hazırlasın" active={phase > 0 && !live} done={live}>
         <ul className="h-23 overflow-hidden rounded-lg bg-teal-950 px-3.5 py-2.5 font-mono text-[13px] leading-6 text-teal-100">
           {logs.slice(0, phase).map((line) => (
             <li
               key={line}
               className="flex items-center gap-2 duration-500 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-left-6"
             >
-              <Check className="size-3.5 shrink-0 text-teal-400" />
+              <DIconCheck className="size-3.5 shrink-0 text-teal-400" />
               <span className="truncate">{line}</span>
             </li>
           ))}
         </ul>
       </Step>
-      <Step icon={Check} title="Siten yayında" active={live} last>
+      <Step icon={DIconCheck} title="Siten yayında" active={live} last>
         <div className="overflow-hidden rounded-lg">
           <div
             key={round}
@@ -86,7 +86,7 @@ export function DeployFlow() {
 }
 
 type StepProps = {
-  icon: LucideIcon;
+  icon: Icon;
   title: string;
   active: boolean;
   done?: boolean;
@@ -94,7 +94,7 @@ type StepProps = {
   children: ReactNode;
 };
 
-function Step({ icon: Icon, title, active, done, last, children }: StepProps) {
+function Step({ icon: StepIcon, title, active, done, last, children }: StepProps) {
   const color = active ? "bg-teal-300 text-teal-950 scale-110" : done ? "bg-teal-600" : "bg-teal-800";
   return (
     <div className="relative flex gap-4 pb-7 last:pb-0">
@@ -108,7 +108,7 @@ function Step({ icon: Icon, title, active, done, last, children }: StepProps) {
       <span
         className={`relative grid size-10 shrink-0 place-items-center rounded-full transition duration-500 ${color}`}
       >
-        <Icon className="size-5" />
+        <StepIcon className="size-5" />
       </span>
       <div className="min-w-0 flex-1">
         <p className="mb-1 text-lg leading-10 font-medium">{title}</p>
