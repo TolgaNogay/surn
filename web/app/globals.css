@@ -130,3 +130,17 @@
     @apply font-sans;
   }
 }
+
+/* Types the 22 characters of the git command in the auth screens' picture. */
+.typing {
+  width: 22ch;
+  overflow: hidden;
+  white-space: nowrap;
+  animation: typing 1.3s steps(22) both;
+}
+
+@keyframes typing {
+  from {
+    width: 0;
+  }
+}

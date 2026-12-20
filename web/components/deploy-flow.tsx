@@ -1,26 +1,83 @@
-import { Check, GitCommitHorizontal, Package, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+"use client";
 
-/** Decorative picture of what Kloudera does, shown beside the auth forms. */
+import { Check, GitCommitHorizontal, Package, type LucideIcon } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+
+const logs = ["Build tamam", "Sağlık kontrolü geçti", "Trafik yeni sürümde"];
+const sites = [
+  { host: "blog.site.com", Sketch: Blog },
+  { host: "magaza.site.com", Sketch: Shop },
+  { host: "rapor.site.com", Sketch: Report },
+];
+
+// One deploy: the command is typed, each log line arrives, the site goes live.
+const LIVE = logs.length + 1;
+const durations = [1800, ...logs.map(() => 900), 3600];
+
+// Also false on phones, where the picture is hidden.
+const query = "(min-width: 48rem) and (prefers-reduced-motion: no-preference)";
+
+function subscribe(notify: () => void) {
+  const media = window.matchMedia(query);
+  media.addEventListener("change", notify);
+  return () => media.removeEventListener("change", notify);
+}
+
+/** Decorative animation of what Kloudera does, shown beside the auth forms. */
 export function DeployFlow() {
+  const animated = useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false);
+  const [tick, setTick] = useState(0);
+  const round = Math.floor(tick / durations.length);
+  const phase = animated ? tick % durations.length : LIVE;
+
+  useEffect(() => {
+    if (!animated) return;
+    const timer = setTimeout(() => setTick(tick + 1), durations[phase]);
+    return () => clearTimeout(timer);
+  }, [animated, tick, phase]);
+
+  const { host, Sketch } = sites[round % sites.length];
+  const live = phase === LIVE;
   return (
     <div className="w-full max-w-md">
-      <Step icon={GitCommitHorizontal} title="Kodunu gönder">
-        <Log lines={["$ git push origin main"]} />
-      </Step>
-      <Step icon={Package} title="Kloudera hazırlasın">
-        <Log lines={["Build tamam", "Sağlık kontrolü geçti", "Trafik yeni sürümde"]} />
-      </Step>
-      <Step icon={Check} title="Siten yayında" last>
-        <div className="overflow-hidden rounded-lg bg-white">
-          <p className="flex items-center gap-2 bg-teal-100 px-3 py-2 text-sm text-teal-950">
-            <i className="size-2 rounded-full bg-teal-600" />
-            blog.site.com
+      <Step icon={GitCommitHorizontal} title="Kodunu gönder" active={phase === 0} done={phase > 0}>
+        <div className="rounded-lg bg-teal-950 px-3.5 py-2.5 font-mono text-[13px] leading-6 text-teal-100">
+          <p key={round} className={animated ? "typing" : undefined}>
+            $ git push origin main
           </p>
-          <div className="space-y-2 px-3 pt-4 pb-5">
-            <i className="block h-4 w-1/2 rounded bg-teal-800" />
-            <i className="block h-2 rounded bg-teal-100" />
-            <i className="block h-2 w-3/4 rounded bg-teal-100" />
+        </div>
+      </Step>
+      <Step icon={Package} title="Kloudera hazırlasın" active={phase > 0 && !live} done={live}>
+        <ul className="h-23 overflow-hidden rounded-lg bg-teal-950 px-3.5 py-2.5 font-mono text-[13px] leading-6 text-teal-100">
+          {logs.slice(0, phase).map((line) => (
+            <li
+              key={line}
+              className="flex items-center gap-2 duration-500 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-left-6"
+            >
+              <Check className="size-3.5 shrink-0 text-teal-400" />
+              <span className="truncate">{line}</span>
+            </li>
+          ))}
+        </ul>
+      </Step>
+      <Step icon={Check} title="Siten yayında" active={live} last>
+        <div className="overflow-hidden rounded-lg">
+          <div
+            key={round}
+            className="rounded-lg bg-white duration-700 ease-out motion-safe:animate-in motion-safe:slide-in-from-right-full"
+          >
+            <p className="flex items-center gap-2 rounded-t-lg bg-teal-100 px-3 py-2 text-sm text-teal-950">
+              <i className={`size-2 rounded-full transition-colors ${live ? "bg-teal-600" : "bg-teal-300"}`} />
+              <span className="truncate">{host}</span>
+              {live && (
+                <span className="ml-auto rounded-full bg-teal-700 px-2 text-xs leading-5 text-white duration-500 motion-safe:animate-in motion-safe:zoom-in-50">
+                  Yayında
+                </span>
+              )}
+            </p>
+            <div className={`h-28 p-4 transition-opacity duration-700 ${live ? "" : "opacity-25"}`}>
+              <Sketch />
+            </div>
           </div>
         </div>
       </Step>
@@ -28,14 +85,28 @@ export function DeployFlow() {
   );
 }
 
-type StepProps = { icon: LucideIcon; title: string; last?: boolean; children: ReactNode };
+type StepProps = {
+  icon: LucideIcon;
+  title: string;
+  active: boolean;
+  done?: boolean;
+  last?: boolean;
+  children: ReactNode;
+};
 
-function Step({ icon: Icon, title, last, children }: StepProps) {
+function Step({ icon: Icon, title, active, done, last, children }: StepProps) {
+  const color = active ? "bg-teal-300 text-teal-950 scale-110" : done ? "bg-teal-600" : "bg-teal-800";
   return (
     <div className="relative flex gap-4 pb-7 last:pb-0">
-      {!last && <i className="absolute top-0 bottom-0 left-[19px] w-0.5 bg-teal-700" />}
+      {!last && (
+        <span className="absolute top-5 -bottom-5 left-[19px] w-0.5 bg-teal-800">
+          <i
+            className={`block h-full origin-top bg-teal-300 transition-transform ${done ? "scale-y-100 duration-700" : "scale-y-0 duration-300"}`}
+          />
+        </span>
+      )}
       <span
-        className={`relative grid size-10 shrink-0 place-items-center rounded-full ${last ? "bg-teal-300 text-teal-950" : "bg-teal-700"}`}
+        className={`relative grid size-10 shrink-0 place-items-center rounded-full transition duration-500 ${color}`}
       >
         <Icon className="size-5" />
       </span>
@@ -47,13 +118,35 @@ function Step({ icon: Icon, title, last, children }: StepProps) {
   );
 }
 
-function Log({ lines }: { lines: string[] }) {
+function Blog() {
   return (
-    <div className="rounded-lg bg-teal-950 px-3.5 py-2.5 font-mono text-[13px] leading-6 text-teal-100">
-      {lines.map((line) => (
-        <p key={line} className="truncate">
-          {line}
-        </p>
+    <div className="space-y-2.5">
+      <i className="block h-4 w-1/2 rounded bg-teal-800" />
+      <i className="block h-2 rounded bg-teal-100" />
+      <i className="block h-2 rounded bg-teal-100" />
+      <i className="block h-2 w-3/4 rounded bg-teal-100" />
+    </div>
+  );
+}
+
+function Shop() {
+  return (
+    <div className="grid h-full grid-cols-3 gap-3">
+      {["bg-teal-700", "bg-teal-300", "bg-teal-500"].map((color) => (
+        <div key={color} className="flex flex-col gap-2">
+          <i className={`flex-1 rounded ${color}`} />
+          <i className="h-2 w-3/4 rounded bg-teal-100" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Report() {
+  return (
+    <div className="flex h-full items-end gap-2">
+      {["h-1/3", "h-1/2", "h-2/5", "h-3/5", "h-3/4", "h-2/3", "h-full"].map((height) => (
+        <i key={height} className={`flex-1 rounded-t bg-teal-600 ${height}`} />
       ))}
     </div>
   );
