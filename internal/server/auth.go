@@ -15,12 +15,12 @@ import (
 	"sync"
 	"time"
 
-	"kloudera/internal/auth"
-	"kloudera/internal/store"
+	"surn/internal/auth"
+	"surn/internal/store"
 )
 
 const (
-	sessionCookie = "kloudera_session"
+	sessionCookie = "surn_session"
 	sessionLife   = 30 * 24 * time.Hour
 )
 

@@ -6,7 +6,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"kloudera/internal/cli"
+	"surn/internal/cli"
 )
 
 func main() {

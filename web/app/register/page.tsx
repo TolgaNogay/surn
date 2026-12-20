@@ -27,7 +27,7 @@ function Register() {
     return (
       <AuthShell title="Kayıt linki gerekli" intro={rejected || "Kayıt için kurulumun verdiği linki aç."}>
         <p className="text-sm leading-relaxed">
-          Güncel linki sunucuda <Code>kloudera setup-link</Code> komutuyla görebilirsin. Linkin tamamını kopyala.
+          Güncel linki sunucuda <Code>surn setup-link</Code> komutuyla görebilirsin. Linkin tamamını kopyala.
         </p>
       </AuthShell>
     );

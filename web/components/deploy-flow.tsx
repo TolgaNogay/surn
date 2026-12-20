@@ -23,7 +23,7 @@ function subscribe(notify: () => void) {
   return () => media.removeEventListener("change", notify);
 }
 
-/** Decorative animation of what Kloudera does, shown beside the auth forms. */
+/** Decorative animation of what Surn does, shown beside the auth forms. */
 export function DeployFlow() {
   const animated = useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false);
   const [tick, setTick] = useState(0);
@@ -47,7 +47,7 @@ export function DeployFlow() {
           </p>
         </div>
       </Step>
-      <Step icon={DIconPackage} title="Kloudera hazırlasın" active={phase > 0 && !live} done={live}>
+      <Step icon={DIconPackage} title="Surn hazırlasın" active={phase > 0 && !live} done={live}>
         <ul className="h-23 overflow-hidden rounded-lg bg-teal-950 px-3.5 py-2.5 font-mono text-[13px] leading-6 text-teal-100">
           {logs.slice(0, phase).map((line) => (
             <li

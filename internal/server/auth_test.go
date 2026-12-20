@@ -20,11 +20,11 @@ import (
 	"testing/fstest"
 	"time"
 
-	"kloudera/internal/auth"
-	"kloudera/internal/store"
+	"surn/internal/auth"
+	"surn/internal/store"
 )
 
-const password = "Kloudera2026!"
+const password = "Istanbul2026!"
 
 type client struct {
 	t    *testing.T
@@ -38,7 +38,7 @@ type client struct {
 func newClient(t *testing.T) *client {
 	t.Helper()
 	dir := t.TempDir()
-	st, err := store.Open(filepath.Join(dir, "kloudera.db"))
+	st, err := store.Open(filepath.Join(dir, "surn.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestRegisterThenMe(t *testing.T) {
 		t.Fatalf("cookies = %v", r.cookies)
 	}
 	k := r.cookies[0]
-	if k.Name != "kloudera_session" || !k.HttpOnly || k.SameSite != http.SameSiteLaxMode || k.Path != "/" || k.MaxAge != 30*24*3600 {
+	if k.Name != "surn_session" || !k.HttpOnly || k.SameSite != http.SameSiteLaxMode || k.Path != "/" || k.MaxAge != 30*24*3600 {
 		t.Errorf("cookie = %+v", k)
 	}
 	me := c.do("GET", "/api/me", "", nil)

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const goodPassword = "Kloudera2026!"
+const goodPassword = "Istanbul2026!"
 
 func validForm() Registration {
 	return Registration{

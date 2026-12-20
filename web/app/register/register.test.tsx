@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 beforeEach(() => router.replace.mockClear());
 
 const needed = { "GET /api/setup": { status: 200, body: { needed: true } } };
-const password = "Kloudera2026!";
+const password = "Istanbul2026!";
 
 async function fill(values: { password?: string; confirm?: string } = {}) {
   const user = userEvent.setup();
@@ -25,7 +25,7 @@ async function fill(values: { password?: string; confirm?: string } = {}) {
 it("register without code shows the setup-link help and no form", async () => {
   stubApi(needed);
   render(<RegisterPage />);
-  expect(await screen.findByText("kloudera setup-link")).toBeInTheDocument();
+  expect(await screen.findByText("surn setup-link")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Hesabı oluştur" })).not.toBeInTheDocument();
 });
 
@@ -64,12 +64,12 @@ it("says what the password still needs while typing", async () => {
   stubApi(needed);
   render(<RegisterPage />);
   const input = await screen.findByLabelText("Şifre");
-  await userEvent.type(input, "kloudera2026");
+  await userEvent.type(input, "istanbul2026");
   expect(input).toHaveAccessibleDescription("Eksik: büyük harf, özel işaret");
   await userEvent.type(input, "K!");
   expect(input).toHaveAccessibleDescription("Şifre uygun");
   const confirm = screen.getByLabelText("Şifre tekrar");
-  await userEvent.type(confirm, "kloudera2026K");
+  await userEvent.type(confirm, "istanbul2026K");
   expect(confirm).toHaveAccessibleDescription("Şifreler henüz aynı değil");
   await userEvent.type(confirm, "!");
   expect(confirm).toHaveAccessibleDescription("Şifreler aynı");
@@ -104,7 +104,7 @@ it("explains how to get a new link when the code is rejected", async () => {
   stubApi({ ...needed, "POST /api/register": { status: 403, body: { error: "Kayıt linki geçersiz." } } });
   render(<RegisterPage />);
   await fill();
-  expect(await screen.findByText("kloudera setup-link")).toBeInTheDocument();
+  expect(await screen.findByText("surn setup-link")).toBeInTheDocument();
   expect(screen.getByText("Kayıt linki geçersiz.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Hesabı oluştur" })).not.toBeInTheDocument();
 });

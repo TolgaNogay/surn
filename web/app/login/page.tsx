@@ -68,7 +68,7 @@ function LoginForm() {
         </Button>
       </form>
       <p className="mt-6 text-sm leading-relaxed text-muted-foreground">
-        Şifreni mi unuttun? Sunucuda <Code>kloudera reset-password</Code> çalıştır.
+        Şifreni mi unuttun? Sunucuda <Code>surn reset-password</Code> çalıştır.
       </p>
     </AuthShell>
   );

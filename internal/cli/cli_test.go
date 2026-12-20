@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const oldPassword, newPassword = "Kloudera2026!", "Yepyeni-Sifre-7"
+const oldPassword, newPassword = "Istanbul2026!", "Yepyeni-Sifre-7"
 
 var linkPattern = regexp.MustCompile(`http://localhost:\d+/register\?code=[\w-]{43}`)
 
@@ -39,7 +39,7 @@ func (o *output) String() string {
 
 func envFor(dir, addr string) func(string) string {
 	return func(key string) string {
-		return map[string]string{"KLOUDERA_DATA_DIR": dir, "KLOUDERA_ADDR": addr}[key]
+		return map[string]string{"SURN_DATA_DIR": dir, "SURN_ADDR": addr}[key]
 	}
 }
 
@@ -243,7 +243,7 @@ func TestResetPasswordInWrongDirectory(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir() + "/wrong"
 	code, out := run(dir, "", "reset-password")
-	if code != 1 || !strings.Contains(out, dir) || !strings.Contains(out, "KLOUDERA_DATA_DIR") {
+	if code != 1 || !strings.Contains(out, dir) || !strings.Contains(out, "SURN_DATA_DIR") {
 		t.Errorf("code %d, output %q", code, out)
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
@@ -266,7 +266,7 @@ func TestLinksUseConfiguredURL(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	env := func(key string) string {
-		return map[string]string{"KLOUDERA_DATA_DIR": dir, "KLOUDERA_URL": "https://panel.example.com/"}[key]
+		return map[string]string{"SURN_DATA_DIR": dir, "SURN_URL": "https://panel.example.com/"}[key]
 	}
 	var out output
 	code := Run(context.Background(), []string{"setup-link"}, env, strings.NewReader(""), &out, &out)

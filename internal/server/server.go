@@ -11,8 +11,8 @@ import (
 	"net/http"
 	"time"
 
-	"kloudera/internal/auth"
-	"kloudera/internal/store"
+	"surn/internal/auth"
+	"surn/internal/store"
 )
 
 const maxBody = 64 << 10

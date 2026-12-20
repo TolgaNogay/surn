@@ -15,7 +15,7 @@ var ada = Admin{FullName: "Ada Lovelace", Username: "ada", Email: "ada@example.c
 
 func openTemp(t *testing.T) (*Store, string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "kloudera.db")
+	path := filepath.Join(t.TempDir(), "surn.db")
 	s, err := Open(path)
 	if err != nil {
 		t.Fatalf("Open: %v", err)

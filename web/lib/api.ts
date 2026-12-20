@@ -14,7 +14,7 @@ export class ApiError extends Error {
 }
 
 /** Fired on window when a request finds that the session has ended. */
-export const SESSION_ENDED = "kloudera:session-ended";
+export const SESSION_ENDED = "surn:session-ended";
 
 async function request<T>(method: string, path: string, input?: unknown): Promise<T> {
   let res: Response;

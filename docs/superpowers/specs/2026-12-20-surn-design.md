@@ -1,4 +1,4 @@
-# Kloudera: İlk Sürüm Tasarımı
+# Surn: İlk Sürüm Tasarımı
 
 Tarih: 2026-12-20
 Durum: Onaylandı (2026-12-20). Aynı gün güncellendi: panel ve kayıt ekranı ilk aşamaya alındı.
@@ -44,14 +44,14 @@ Arka planda Go kullanıcının kararıdır. Next.js'i kullanıcı istedi, statik
  tarayıcı / GitHub
         │
    Caddy (container) ── 80/443, SSL
-        ├── panel domaini ──► kloudera (sunucuda servis)
+        ├── panel domaini ──► surn (sunucuda servis)
         └── site domainleri ─► uygulama container'ları
 
- kloudera ──► SQLite
+ surn ──► SQLite
           └─► Docker ──► build, uygulamalar, veritabanları, Caddy
 ```
 
-`kloudera` tek bir Go programıdır. Systemd servisi olarak çalışır.
+`surn` tek bir Go programıdır. Systemd servisi olarak çalışır.
 
 Panel Next.js ile yazılır, statik dosya olarak derlenip Go programının içine gömülür. Sunucuda Node çalışmaz. Bu yüzden Next.js'in sunucu tarafı özellikleri (API route, server action, middleware) kullanılmaz, panel tüm veriyi Go API'sinden alır.
 
@@ -134,7 +134,7 @@ Deploy logları dosyada tutulur, SQLite'a yazılmaz.
 - Gizli değerler AES-256-GCM ile şifrelenir. Anahtar yalnızca root'un okuyabildiği ayrı bir dosyadadır. Anahtar kaybolursa bu değerler kurtarılamaz.
 - Bilinen gizli değerler loglarda maskelenir.
 - Uygulamalara Docker erişimi ve ayrıcalıklı mod verilmez.
-- `kloudera` Docker'ı yönettiği için sunucuda root yetkisine denktir. Panelin güvenliği sunucunun güvenliğidir.
+- `surn` Docker'ı yönettiği için sunucuda root yetkisine denktir. Panelin güvenliği sunucunun güvenliğidir.
 - Panel internete hiçbir zaman şifresiz HTTP ile açılmaz. Kurulum panel domainini sorar ve HTTPS ile açar. Domain yoksa panel yalnızca sunucunun içinden veya SSH tüneliyle erişilir. (Öneri)
 - HTTPS ile birlikte oturum çerezi `Secure` ve `__Host-` önekli olur, HSTS açılır. Giriş deneme sınırı gerçek istemci IP'sini yalnızca Caddy'den geliyorsa kabul eder.
 - Panel yalnızca kendi dosyalarını ve derlemede üretilen scriptleri çalıştırır (CSP). Girişler IP adresiyle loglanır, yazılan ad ve şifre loglanmaz.
@@ -143,7 +143,7 @@ Deploy logları dosyada tutulur, SQLite'a yazılmaz.
 ### Çalıştırılan uygulamalar (2. aşamadan itibaren, Öneri)
 
 - Container'lar `no-new-privileges` ile başlar, gereksiz Linux yetkileri kapatılır, işlem sayısı ve RAM sınırı vardır. Biri çökerse veya ele geçirilirse sunucuyu kilitleyememelidir.
-- Sunucunun klasörleri bağlanamaz, yalnızca Kloudera'nın oluşturduğu kalıcı diskler kullanılır.
+- Sunucunun klasörleri bağlanamaz, yalnızca Surn'ün oluşturduğu kalıcı diskler kullanılır.
 - Uygulamalar panele, Caddy yönetimine ve başka projelerin ağlarına erişemez. Bu, testle doğrulanır.
 - Ortam değişkenleri şifreli saklanır, panelde gizli gösterilir, build ve uygulama loglarında maskelenir.
 - Repo adresi, branch, domain ve klasör girdileri komuta veya Caddy ayarına karışamayacak şekilde doğrulanır.
@@ -173,7 +173,3 @@ Her aşama tek başına çalışır durumda biter ve kendi planını alır.
 ## Yapana bırakılanlar
 
 Go ve Next.js kütüphaneleri, API yollarının adları, klasör düzeni, panelin görsel ayrıntıları.
-
-## Açık konu
-
-"Kloudera" adı, veri şirketi Cloudera'ya çok yakın. Proje dışarı açılacaksa isim yeniden düşünülmeli.

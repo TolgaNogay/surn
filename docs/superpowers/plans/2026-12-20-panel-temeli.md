@@ -8,21 +8,21 @@
 
 **Tech Stack:** Go 1.25 (`net/http`), `modernc.org/sqlite`, `golang.org/x/crypto/argon2`, `golang.org/x/text/unicode/norm`; Next.js 16, TypeScript, Tailwind 4, shadcn/ui; Vitest, Playwright
 
-**Spec:** `docs/superpowers/specs/2026-12-20-kloudera-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-20-surn-design.md`
 
 **Bu aşamada yok:** proje ve uygulama ekleme, Docker, Caddy, panel domaini ve HTTPS (2. aşama); Linux kurulum komutu (5. aşama). Docker gerekmez.
 
 ## Global Constraints
 
 - Kod, yorum ve commit mesajları İngilizce. Kullanıcının gördüğü her metin Türkçe, `<html lang="tr">`.
-- cgo yok: `CGO_ENABLED=0 GOOS=linux go build ./cmd/kloudera` her zaman çalışmalı.
+- cgo yok: `CGO_ENABLED=0 GOOS=linux go build ./cmd/surn` her zaman çalışmalı.
 - Sunucuda Node çalışmaz. Next.js `output: "export"` ile derlenir; API route, server action ve middleware kullanılmaz.
 - Şifre: en az 12, en çok 128 karakter; en az bir büyük harf, küçük harf, rakam ve özel işaret. Karakter sayısı bayt değil Unicode karakteridir. Türkçe harfler harf sayılır.
 - Kullanıcı adı: `^[a-z][a-z0-9_-]{2,31}$`, küçük harfe çevrilerek saklanır. E-posta da küçük harfle saklanır.
 - Argon2id: 19 MiB bellek, 2 tur, 1 iş parçacığı, 16 bayt salt, 32 bayt çıktı, standart `$argon2id$...` biçiminde.
-- Oturum: 32 bayt rastgele, veritabanında yalnızca SHA-256 özeti, süresi 30 gün. Çerez `kloudera_session`, `HttpOnly`, `SameSite=Lax`, `Path=/`.
+- Oturum: 32 bayt rastgele, veritabanında yalnızca SHA-256 özeti, süresi 30 gün. Çerez `surn_session`, `HttpOnly`, `SameSite=Lax`, `Path=/`.
 - Şifre, kayıt kodu ve oturum anahtarı hiçbir zaman loglanmaz. Tek istisna, kayıt linkinin açılışta terminale yazılmasıdır.
-- `KLOUDERA_ADDR` varsayılanı `127.0.0.1:8000`. `KLOUDERA_DATA_DIR` yoksa Linux'ta `/var/lib/kloudera`, macOS'ta `~/.kloudera`. Klasör `0700`, içindeki dosyalar `0600`.
+- `SURN_ADDR` varsayılanı `127.0.0.1:8000`. `SURN_DATA_DIR` yoksa Linux'ta `/var/lib/surn`, macOS'ta `~/.surn`. Klasör `0700`, içindeki dosyalar `0600`.
 - Next.js 16 ve TypeScript 7 yeni sürümlerdir. Ezberden değil, kurulu paketin belgelerine bakılarak yazılır.
 
 ## Review Focus
@@ -37,7 +37,7 @@
 
 | Dosya | Sorumluluğu |
 |---|---|
-| `cmd/kloudera/main.go` | Sinyaller, `cli.Run` |
+| `cmd/surn/main.go` | Sinyaller, `cli.Run` |
 | `internal/cli/` | `serve`, `setup-link`, `reset-password` |
 | `internal/store/` | SQLite şeması, admin ve oturum sorguları |
 | `internal/auth/` | Form doğrulama, şifre özeti, kayıt kodu, deneme sınırı |
@@ -52,7 +52,7 @@
 ### Task 1: İskelet ve veritabanı
 
 **Files:**
-- Create: `go.mod` (modül `kloudera`), `.gitignore`, `internal/store/schema.sql`, `internal/store/store.go`, `internal/store/admin.go`, `internal/store/session.go`
+- Create: `go.mod` (modül `surn`), `.gitignore`, `internal/store/schema.sql`, `internal/store/store.go`, `internal/store/admin.go`, `internal/store/session.go`
 - Test: `internal/store/store_test.go`
 
 **Interfaces:**
@@ -80,7 +80,7 @@ func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) error
 
 Tek admin kuralı şemadadır: `admin(id INTEGER PRIMARY KEY CHECK (id = 1), ...)`. Şema sürümü `PRAGMA user_version` ile izlenir. WAL, `foreign_keys=ON`, `busy_timeout=5000`.
 
-- [ ] **Step 1:** `git init -b main`, `go mod init kloudera`, `.gitignore` (`/kloudera`, `.DS_Store`, `node_modules`, `web/.next`, `web/out`, `internal/panel/dist/*`, `!internal/panel/dist/.gitkeep`, `test-results`). `docs/` ile ilk commit: `docs: add design and plans`.
+- [ ] **Step 1:** `git init -b main`, `go mod init surn`, `.gitignore` (`/surn`, `.DS_Store`, `node_modules`, `web/.next`, `web/out`, `internal/panel/dist/*`, `!internal/panel/dist/.gitkeep`, `test-results`). `docs/` ile ilk commit: `docs: add design and plans`.
 - [ ] **Step 2: Başarısız testleri yaz**
 
 ```go
@@ -130,15 +130,15 @@ Ortak şifre testleri, `testdata/password_cases.json`:
 
 ```json
 [
-  {"password": "Kloudera2026!", "failed": []},
+  {"password": "Istanbul2026!", "failed": []},
   {"password": "Şeker-Çayı-42", "failed": []},
   {"password": "Aa1!Aa1!Aa1", "failed": ["length"]},
   {"password": "Şşğ1!Şşğ1!ç", "failed": ["length"]},
-  {"password": "kloudera2026!", "failed": ["upper"]},
-  {"password": "KLOUDERA2026!", "failed": ["lower"]},
-  {"password": "Kloudera-Panel", "failed": ["digit"]},
-  {"password": "Kloudera20266", "failed": ["special"]},
-  {"password": "Kloudera 2026", "failed": ["special"]},
+  {"password": "istanbul2026!", "failed": ["upper"]},
+  {"password": "ISTANBUL2026!", "failed": ["lower"]},
+  {"password": "Istanbul-Panel", "failed": ["digit"]},
+  {"password": "Istanbul20266", "failed": ["special"]},
+  {"password": "Istanbul 2026", "failed": ["special"]},
   {"password": "", "failed": ["length", "upper", "lower", "digit", "special"]}
 ]
 ```
@@ -241,8 +241,8 @@ export function failedRules(password: string): PasswordRule[];
 ```
 
 **Ekranlar:**
-- **Kayıt:** ad soyad, kullanıcı adı, e-posta, şifre, şifre tekrar, "Hesabı oluştur". Beş şifre kuralı yazarken işaretlenir. Sunucudan gelen alan hataları ilgili alanın altında görünür. Kod adresten (`?code=`) okunur. Kod yoksa form yerine şu yazar: "Kayıt için kurulumun verdiği linki aç. Linki sunucuda `kloudera setup-link` komutuyla görebilirsin."
-- **Giriş:** "Kullanıcı adı veya e-posta", şifre, "Giriş yap", altında "Şifreni mi unuttun? Sunucuda `kloudera reset-password` çalıştır."
+- **Kayıt:** ad soyad, kullanıcı adı, e-posta, şifre, şifre tekrar, "Hesabı oluştur". Beş şifre kuralı yazarken işaretlenir. Sunucudan gelen alan hataları ilgili alanın altında görünür. Kod adresten (`?code=`) okunur. Kod yoksa form yerine şu yazar: "Kayıt için kurulumun verdiği linki aç. Linki sunucuda `surn setup-link` komutuyla görebilirsin."
+- **Giriş:** "Kullanıcı adı veya e-posta", şifre, "Giriş yap", altında "Şifreni mi unuttun? Sunucuda `surn reset-password` çalıştır."
 - **Ana ekran:** solda logo ve "Projeler", altta kullanıcı adı ve "Çıkış yap". Ortada "Henüz projen yok. Proje ekleme bir sonraki sürümde geliyor." Çalışmayan menü veya düğme konmaz.
 - **Yönlendirme (`SessionGate`):** kurulum gerekiyorsa `/register`, oturum yoksa `/login`, oturum varsa `/`. Herhangi bir istek 401 dönerse `/login`. Kontrol sürerken yükleniyor göstergesi, sunucuya ulaşılamıyorsa "Sunucuya ulaşılamıyor" ve "Tekrar dene".
 - Görünüm sistemin açık/koyu tercihine uyar, telefonda da kullanılabilir. Alanlarda doğru `autocomplete` (`new-password`, `current-password`, `username`, `email`) ve `label` bulunur. Şifre göster/gizle düğmesi klavyeyle çalışır.
@@ -271,7 +271,7 @@ export function failedRules(password: string): PasswordRule[];
 ### Task 5: Komutlar, tek program ve uçtan uca test
 
 **Files:**
-- Create: `internal/cli/cli.go`, `cmd/kloudera/main.go`, `Makefile`, `web/e2e/auth.spec.ts`, `web/playwright.config.ts`, `README.md`
+- Create: `internal/cli/cli.go`, `cmd/surn/main.go`, `Makefile`, `web/e2e/auth.spec.ts`, `web/playwright.config.ts`, `README.md`
 - Test: `internal/cli/cli_test.go`
 
 **Interfaces:**
@@ -280,9 +280,9 @@ export function failedRules(password: string): PasswordRule[];
 
 | Komut | Davranış |
 |---|---|
-| `kloudera serve` | Sunucuyu açar. Admin yoksa kayıt linkini yazar: `http://localhost:8000/register?code=...` |
-| `kloudera setup-link` | Aynı linki yazar. Admin varsa "Kayıt kapalı" der, çıkış kodu 1 |
-| `kloudera reset-password` | Yeni şifreyi iki kez gizli sorar, kuralları uygular, tüm oturumları kapatır |
+| `surn serve` | Sunucuyu açar. Admin yoksa kayıt linkini yazar: `http://localhost:8000/register?code=...` |
+| `surn setup-link` | Aynı linki yazar. Admin varsa "Kayıt kapalı" der, çıkış kodu 1 |
+| `surn reset-password` | Yeni şifreyi iki kez gizli sorar, kuralları uygular, tüm oturumları kapatır |
 
 `make build` paneli derler, `web/out` içeriğini `internal/panel/dist` içine kopyalar ve Go programını üretir. `make dev` Go sunucusunu ve `next dev`'i birlikte çalıştırır.
 
@@ -311,6 +311,6 @@ TestUnknownCommand              // exit 2 and usage
 ```
 
 - [ ] **Step 6:** `make e2e` çalıştır. Beklenen: PASS.
-- [ ] **Step 7:** README yaz: `make build`, `./kloudera serve`, şifre sıfırlama, `make dev`, testler.
-- [ ] **Step 8:** `go vet ./...`, `go test -race ./...`, `CGO_ENABLED=0 GOOS=linux go build -o /dev/null ./cmd/kloudera` çalıştır. Hepsi hatasız olmalı. Kayıt, giriş ve ana ekranın açık ve koyu görünümde ekran görüntülerini alıp gözle kontrol et.
+- [ ] **Step 7:** README yaz: `make build`, `./surn serve`, şifre sıfırlama, `make dev`, testler.
+- [ ] **Step 8:** `go vet ./...`, `go test -race ./...`, `CGO_ENABLED=0 GOOS=linux go build -o /dev/null ./cmd/surn` çalıştır. Hepsi hatasız olmalı. Kayıt, giriş ve ana ekranın açık ve koyu görünümde ekran görüntülerini alıp gözle kontrol et.
 - [ ] **Step 9:** Commit: `feat: add serve command and end-to-end tests`

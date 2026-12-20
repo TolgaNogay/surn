@@ -8,7 +8,7 @@ const sans = Inter_Tight({ variable: "--font-inter-tight", subsets: ["latin", "l
 const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin", "latin-ext"] });
 
 export const metadata: Metadata = {
-  title: "Kloudera",
+  title: "Surn",
   description: "Kendi sunucunda deploy paneli",
   robots: { index: false, follow: false },
 };

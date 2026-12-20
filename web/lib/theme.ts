@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 
 // The choice is stored only while it differs from the system's theme.
 const KEY = "theme";
-const CHANGED = "kloudera:theme";
+const CHANGED = "surn:theme";
 
 const systemDark = () => window.matchMedia("(prefers-color-scheme: dark)");
 

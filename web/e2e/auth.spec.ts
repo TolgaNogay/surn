@@ -9,9 +9,9 @@ type Server = { url: string; link: string };
 // Every test gets its own copy of the real binary with an empty data directory.
 const test = base.extend<{ server: Server }>({
   server: async ({}, provide) => {
-    const dir = await mkdtemp(join(tmpdir(), "kloudera-e2e-"));
-    const child: ChildProcess = spawn(process.env.KLOUDERA_BIN ?? "../kloudera", ["serve"], {
-      env: { ...process.env, KLOUDERA_DATA_DIR: dir, KLOUDERA_ADDR: "127.0.0.1:0" },
+    const dir = await mkdtemp(join(tmpdir(), "surn-e2e-"));
+    const child: ChildProcess = spawn(process.env.SURN_BIN ?? "../surn", ["serve"], {
+      env: { ...process.env, SURN_DATA_DIR: dir, SURN_ADDR: "127.0.0.1:0" },
       stdio: ["ignore", "pipe", "inherit"],
     });
     try {
@@ -141,7 +141,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await page.setViewportSize({ width: 1100, height: 800 });
     await page.goto(server.link);
-    await page.getByLabel("Şifre", { exact: true }).fill("kloudera2026");
+    await page.getByLabel("Şifre", { exact: true }).fill("istanbul2026");
     await page.getByRole("button", { name: "Hesabı oluştur" }).click();
     await expect(page.getByText("Şifreler aynı değil")).toBeVisible();
     await shot("register");

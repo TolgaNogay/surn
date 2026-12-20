@@ -68,7 +68,7 @@ export function SessionGate({ page, children }: { page: Page; children: ReactNod
           <div className="space-y-1">
             <h1 className="text-lg font-semibold">{target.failed || "Sunucuya ulaşılamıyor"}</h1>
             <p className="text-sm text-muted-foreground">
-              {target.failed ? "Ayrıntı için sunucudaki Kloudera loglarına bak." : "Kloudera çalışıyor mu, kontrol et."}
+              {target.failed ? "Ayrıntı için sunucudaki Surn loglarına bak." : "Surn çalışıyor mu, kontrol et."}
             </p>
           </div>
           <Button

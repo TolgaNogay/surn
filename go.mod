@@ -1,4 +1,4 @@
-module kloudera
+module surn
 
 go 1.26.12
 

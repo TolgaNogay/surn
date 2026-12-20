@@ -1,4 +1,4 @@
-// Package cli implements the kloudera commands.
+// Package cli implements the surn commands.
 package cli
 
 import (
@@ -19,22 +19,22 @@ import (
 
 	"golang.org/x/term"
 
-	"kloudera/internal/auth"
-	"kloudera/internal/panel"
-	"kloudera/internal/server"
-	"kloudera/internal/store"
+	"surn/internal/auth"
+	"surn/internal/panel"
+	"surn/internal/server"
+	"surn/internal/store"
 )
 
-const usage = `Kullanım: kloudera <komut>
+const usage = `Kullanım: surn <komut>
 
   serve            Paneli başlatır
   setup-link       İlk kayıt için gereken linki gösterir
   reset-password   Admin şifresini değiştirir ve açık oturumları kapatır
 
 Ayarlar (ortam değişkeni):
-  KLOUDERA_ADDR      Dinlenecek adres (varsayılan 127.0.0.1:8000)
-  KLOUDERA_DATA_DIR  Veri klasörü
-  KLOUDERA_URL       Linklerde gösterilecek panel adresi
+  SURN_ADDR      Dinlenecek adres (varsayılan 127.0.0.1:8000)
+  SURN_DATA_DIR  Veri klasörü
+  SURN_URL       Linklerde gösterilecek panel adresi
 `
 
 type app struct {
@@ -47,7 +47,7 @@ type app struct {
 // Run executes one command and returns the process exit code:
 // 0 for success, 1 for a failure and 2 for wrong usage.
 func Run(ctx context.Context, args []string, env func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
-	a := &app{addr: env("KLOUDERA_ADDR"), dataDir: env("KLOUDERA_DATA_DIR"), url: strings.TrimRight(env("KLOUDERA_URL"), "/"), stdin: stdin, stdout: stdout}
+	a := &app{addr: env("SURN_ADDR"), dataDir: env("SURN_DATA_DIR"), url: strings.TrimRight(env("SURN_URL"), "/"), stdin: stdin, stdout: stdout}
 	commands := map[string]func(context.Context, *store.Store) error{
 		"serve":          a.serve,
 		"setup-link":     a.setupLink,
@@ -69,8 +69,8 @@ func Run(ctx context.Context, args []string, env func(string) string, stdin io.R
 
 // noAdmin names the directory, since looking in the wrong one is the likely cause.
 func (a *app) noAdmin() error {
-	return fmt.Errorf("%s klasöründe admin hesabı yok. Panel başka bir veri klasörüyle çalışıyorsa aynı KLOUDERA_DATA_DIR ile dene. "+
-		"Henüz kayıt olmadıysan `kloudera setup-link` çalıştır", a.dataDir)
+	return fmt.Errorf("%s klasöründe admin hesabı yok. Panel başka bir veri klasörüyle çalışıyorsa aynı SURN_DATA_DIR ile dene. "+
+		"Henüz kayıt olmadıysan `surn setup-link` çalıştır", a.dataDir)
 }
 
 func (a *app) withStore(ctx context.Context, create bool, command func(context.Context, *store.Store) error) error {
@@ -81,7 +81,7 @@ func (a *app) withStore(ctx context.Context, create bool, command func(context.C
 		}
 		a.dataDir = dir
 	}
-	db := filepath.Join(a.dataDir, "kloudera.db")
+	db := filepath.Join(a.dataDir, "surn.db")
 	if !create {
 		if _, err := os.Stat(db); errors.Is(err, fs.ErrNotExist) {
 			return a.noAdmin()
@@ -100,10 +100,10 @@ func (a *app) withStore(ctx context.Context, create bool, command func(context.C
 
 func defaultDataDir() (string, error) {
 	if runtime.GOOS == "linux" {
-		return "/var/lib/kloudera", nil
+		return "/var/lib/surn", nil
 	}
 	home, err := os.UserHomeDir()
-	return filepath.Join(home, ".kloudera"), err
+	return filepath.Join(home, ".surn"), err
 }
 
 func (a *app) serve(ctx context.Context, st *store.Store) error {
@@ -157,7 +157,7 @@ func (a *app) setupLink(ctx context.Context, st *store.Store) error {
 		return err
 	}
 	if has {
-		return errors.New("Kayıt kapalı, admin hesabı zaten var. Şifreni unuttuysan `kloudera reset-password` çalıştır.")
+		return errors.New("Kayıt kapalı, admin hesabı zaten var. Şifreni unuttuysan `surn reset-password` çalıştır.")
 	}
 	link, err := a.registerLink(a.panelURL(a.addr))
 	if err != nil {

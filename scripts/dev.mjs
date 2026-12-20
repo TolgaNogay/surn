@@ -6,13 +6,13 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..");
-const temp = mkdtempSync(join(tmpdir(), "kloudera-dev-"));
-const binary = join(temp, "kloudera");
+const temp = mkdtempSync(join(tmpdir(), "surn-dev-"));
+const binary = join(temp, "surn");
 const env = {
   ...process.env,
-  KLOUDERA_ADDR: process.env.KLOUDERA_ADDR || "127.0.0.1:8000", // next.config.ts forwards /api here
-  KLOUDERA_URL: "http://localhost:3000",
-  KLOUDERA_DATA_DIR: process.env.KLOUDERA_DATA_DIR || join(homedir(), ".kloudera"),
+  SURN_ADDR: process.env.SURN_ADDR || "127.0.0.1:8000", // next.config.ts forwards /api here
+  SURN_URL: "http://localhost:3000",
+  SURN_DATA_DIR: process.env.SURN_DATA_DIR || join(homedir(), ".surn"),
 };
 
 // Detached children get their own process group, so each can be stopped as a whole.
@@ -38,7 +38,7 @@ async function stop(code) {
 }
 
 async function restart() {
-  if ((await exited(run("go", ["build", "-o", binary, "./cmd/kloudera"]))) !== 0) return false; // the old one keeps running
+  if ((await exited(run("go", ["build", "-o", binary, "./cmd/surn"]))) !== 0) return false; // the old one keeps running
   const old = server;
   server = undefined;
   await kill(old);

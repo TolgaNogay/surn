@@ -4,7 +4,7 @@ export function Logo() {
       <svg viewBox="0 0 32 32" className="size-7" aria-hidden="true">
         <rect width="32" height="32" rx="8" className="fill-primary" />
         <path
-          d="M10 8v16M22 8l-9 8 9 8"
+          d="M21.6 11.4C20.8 9.3 18.7 8 16 8c-3.2 0-5.5 1.600-5.5 4 0 5.3 11.3 2.7 11.3 8 0 2.500-2.5 4-5.8 4-2.9 0-5.100-1.300-5.900-3.500"
           className="stroke-primary-foreground"
           fill="none"
           strokeWidth="3.5"
@@ -12,7 +12,7 @@ export function Logo() {
           strokeLinejoin="round"
         />
       </svg>
-      Kloudera
+      Surn
     </span>
   );
 }
