@@ -1,0 +1,88 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, expect, it, vi } from "vitest";
+import { stubApi } from "@/test-utils";
+import { EnvironmentPage } from "./environment";
+
+const nav = vi.hoisted(() => ({ router: { push: vi.fn(), replace: vi.fn() }, search: "env=10" }));
+vi.mock("next/navigation", () => ({ useRouter: () => nav.router, useSearchParams: () => new URLSearchParams(nav.search) }));
+beforeEach(() => {
+  nav.search = "env=10";
+  nav.router.push.mockClear();
+  nav.router.replace.mockClear();
+});
+
+const projects = [
+  { id: 1, name: "Blog", description: "", createdAt: 1, resources: 2, environments: [{ id: 10, name: "production" }, { id: 11, name: "staging" }] },
+  { id: 2, name: "Mağaza", description: "", createdAt: 2, resources: 0, environments: [{ id: 20, name: "production" }] },
+];
+const app = (id: number, name: string, domain = "") => ({ id, name, repo: `https://github.com/ada/${name}`, branch: "main", domain, port: 3000 });
+const replies = {
+  "GET /api/projects": { status: 200, body: projects },
+  "GET /api/environments/10/apps": { status: 200, body: [app(1, "web", "example.com"), app(2, "api")] },
+};
+const rows = () => screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent);
+
+it("shows the resources in a table that can be searched and sorted", async () => {
+  stubApi(replies);
+  render(<EnvironmentPage />);
+  expect(await screen.findByRole("heading", { level: 1, name: "production" })).toBeInTheDocument();
+  expect(screen.getByText(/2 kaynak/)).toHaveTextContent("Blog içinde 2 kaynak");
+  expect(rows()).toEqual(["api", "web"]);
+  expect(screen.getAllByRole("row")[2]).toHaveTextContent("Yayınlanmadı");
+  expect(screen.getByRole("link", { name: "example.com" })).toHaveAttribute("href", "https://example.com");
+  await userEvent.click(screen.getByRole("button", { name: "Kaynak" }));
+  expect(rows()).toEqual(["web", "api"]);
+  expect(screen.getByRole("columnheader", { name: "Kaynak" })).toHaveAttribute("aria-sort", "descending");
+  await userEvent.type(screen.getByRole("searchbox", { name: "Kaynak ara" }), "example");
+  expect(rows()).toEqual(["web"]);
+});
+
+it("adds a resource", async () => {
+  nav.search = "env=10&new=1";
+  stubApi({ ...replies, "POST /api/environments/10/apps": { status: 422, body: { error: "x", fields: { domain: "Dolu." } } } });
+  render(<EnvironmentPage />);
+  await userEvent.type(await screen.findByLabelText("Repo adresi"), "https://github.com/ada/Yeni_Site.git");
+  // The name is suggested from the address until it is typed by hand.
+  expect(screen.getByLabelText("Ad")).toHaveValue("yeni-site");
+  await userEvent.type(screen.getByLabelText("Domain (isteğe bağlı)"), "example.com");
+  await userEvent.click(screen.getByRole("button", { name: "Ekle" }));
+  await waitFor(() => expect(screen.getByLabelText("Domain (isteğe bağlı)")).toHaveAccessibleDescription("Dolu."));
+  const fetchMock = stubApi({ ...replies, "POST /api/environments/10/apps": { status: 201, body: app(3, "yeni-site") } });
+  await userEvent.click(screen.getByRole("button", { name: "Ekle" }));
+  await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/project?env=10"));
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+    name: "yeni-site", repo: "https://github.com/ada/Yeni_Site.git", branch: "main", domain: "example.com", port: 3000,
+  });
+});
+
+it("switches between projects and environments", async () => {
+  stubApi({ ...replies, "POST /api/projects/1/environments": { status: 201, body: { id: 12, name: "test" } } });
+  render(<EnvironmentPage />);
+  await userEvent.click(await screen.findByRole("button", { name: "Proje: Blog" }));
+  expect(await screen.findByRole("menuitem", { name: "Mağaza" })).toHaveAttribute("href", "/project?env=20");
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(screen.getByRole("button", { name: "Ortam: production" }));
+  expect(await screen.findByRole("menuitem", { name: "staging" })).toHaveAttribute("href", "/project?env=11");
+  await userEvent.click(screen.getByRole("menuitem", { name: "Yeni ortam" }));
+  await userEvent.type(await screen.findByLabelText("Ortam adı"), "test");
+  await userEvent.click(screen.getByRole("button", { name: "Oluştur" }));
+  await waitFor(() => expect(nav.router.push).toHaveBeenCalledWith("/project?env=12"));
+});
+
+it("goes to a remaining environment after deleting this one", async () => {
+  stubApi({ ...replies, "DELETE /api/environments/10": { status: 204 } });
+  render(<EnvironmentPage />);
+  await userEvent.click(await screen.findByRole("button", { name: "Ortam ayarları" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Ortamı sil" }));
+  await userEvent.click(screen.getByRole("button", { name: "Evet, sil" }));
+  await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/project?env=11"));
+});
+
+it("says when the environment is gone", async () => {
+  nav.search = "env=99";
+  stubApi({ ...replies, "GET /api/environments/99/apps": { status: 404, body: { error: "Bulunamadı. Silinmiş olabilir." } } });
+  render(<EnvironmentPage />);
+  expect(await screen.findByText("Bulunamadı. Silinmiş olabilir.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Projelere dön" })).toHaveAttribute("href", "/projects");
+});

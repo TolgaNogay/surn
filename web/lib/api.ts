@@ -8,6 +8,22 @@ export type TwoFactorStatus = { enabled: boolean; recoveryCodes: number };
 /** A suggested secret, and the same as a link for the QR code. */
 export type TwoFactorSetup = { secret: string; uri: string };
 
+export type Environment = { id: number; name: string };
+export type Project = {
+  id: number;
+  name: string;
+  description: string;
+  /** Unix seconds */
+  createdAt: number;
+  /** Never empty, oldest first. */
+  environments: Environment[];
+  resources: number;
+};
+export type AppInput = { name: string; repo: string; branch: string; domain: string; port: number };
+export type App = AppInput & { id: number };
+
+export const environmentPath = (id: number) => `/project?env=${id}`;
+
 export class ApiError extends Error {
   constructor(
     /** HTTP status, or 0 when the server could not be reached. */
@@ -57,6 +73,19 @@ export const api = {
   enableTwoFactor: (secret: string, password: string, code: string) =>
     request<{ recoveryCodes: string[] }>("POST", "/api/2fa/enable", { secret, password, code }),
   disableTwoFactor: (password: string, code: string) => request<void>("POST", "/api/2fa/disable", { password, code }),
+  projects: () => request<Project[]>("GET", "/api/projects"),
+  createProject: (name: string, description: string) => request<Project>("POST", "/api/projects", { name, description }),
+  updateProject: (id: number, name: string, description: string) =>
+    request<void>("PUT", `/api/projects/${id}`, { name, description }),
+  deleteProject: (id: number) => request<void>("DELETE", `/api/projects/${id}`),
+  createEnvironment: (projectId: number, name: string) =>
+    request<Environment>("POST", `/api/projects/${projectId}/environments`, { name }),
+  renameEnvironment: (id: number, name: string) => request<void>("PUT", `/api/environments/${id}`, { name }),
+  deleteEnvironment: (id: number) => request<void>("DELETE", `/api/environments/${id}`),
+  apps: (environmentId: number) => request<App[]>("GET", `/api/environments/${environmentId}/apps`),
+  createApp: (environmentId: number, app: AppInput) => request<App>("POST", `/api/environments/${environmentId}/apps`, app),
+  updateApp: (id: number, app: AppInput) => request<void>("PUT", `/api/apps/${id}`, app),
+  deleteApp: (id: number) => request<void>("DELETE", `/api/apps/${id}`),
 };
 
 export const errorMessage = (e: unknown) =>

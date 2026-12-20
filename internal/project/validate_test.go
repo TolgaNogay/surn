@@ -1,0 +1,78 @@
+package project
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestCleanName(t *testing.T) {
+	if got, msg := CleanName("  Müşteri   siteleri "); got != "Müşteri siteleri" || msg != "" {
+		t.Errorf("got %q, %q", got, msg)
+	}
+	for _, bad := range []string{"", "   ", "a\x00b", "a\u202eb", strings.Repeat("ş", 61)} {
+		if _, msg := CleanName(bad); msg == "" {
+			t.Errorf("name %q accepted", bad)
+		}
+	}
+}
+
+func TestCleanSlug(t *testing.T) {
+	if got, msg := CleanSlug(" Production "); got != "production" || msg != "" {
+		t.Errorf("got %q, %q", got, msg)
+	}
+	for _, ok := range []string{"a", "web-2", "0x", strings.Repeat("a", 40)} {
+		if _, msg := CleanSlug(ok); msg != "" {
+			t.Errorf("%q: %s", ok, msg)
+		}
+	}
+	for _, bad := range []string{"", "-a", "a-", "a b", "a_b", "a/b", "../x", "çay", "a\nb", strings.Repeat("a", 41)} {
+		if _, msg := CleanSlug(bad); msg == "" {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+// These values end up in git and proxy settings later, so nothing may change their meaning there.
+func TestAppClean(t *testing.T) {
+	good := App{Name: "web", Repo: "https://github.com/ada/web", Branch: "main", Domain: "", Port: 3000}
+	if got, fields := good.Clean(); len(fields) != 0 || got != good {
+		t.Errorf("got %+v, %v", got, fields)
+	}
+	typed := App{Name: " Web ", Repo: " https://github.com/ada/web.git/ ", Branch: " feature/a_b.1 ", Domain: " HTTPS://Www.Example.COM/ ", Port: 80}
+	want := App{Name: "web", Repo: "https://github.com/ada/web.git", Branch: "feature/a_b.1", Domain: "www.example.com", Port: 80}
+	if got, fields := typed.Clean(); len(fields) != 0 || got != want {
+		t.Errorf("got %+v, %v", got, fields)
+	}
+	if got, _ := (App{Name: "web", Repo: good.Repo}).Clean(); got.Branch != "main" || got.Port != 3000 {
+		t.Errorf("defaults = %+v", got)
+	}
+	change := map[string]func(*App, string){
+		"name":   func(a *App, v string) { a.Name = v },
+		"repo":   func(a *App, v string) { a.Repo = v },
+		"branch": func(a *App, v string) { a.Branch = v },
+		"domain": func(a *App, v string) { a.Domain = v },
+	}
+	for field, values := range map[string][]string{
+		"name": {"", "a b", "-x"},
+		"repo": {"", "github.com/ada/web", "http://github.com/ada/web", "git@github.com:ada/web.git", "file:///etc", "ext::sh -c id",
+			"https://user:token@github.com/ada/web", "https://github.com/ada", "https://github.com/ada/web?x=1", "https://github.com/ada/web#x",
+			"https://github.com/ada/../x", "https://github.com/ada/--upload-pack", "https://github.com/ada/we b", "https://github.com/ada/w%0ab", "https:///ada/web"},
+		"branch": {"-x", "--upload-pack=x", "a..b", "a b", "a//b", "a/", "/a", "a.lock", "a~1", "a:b", "a\nb", "a.", "a@{1}"},
+		"domain": {"localhost", "a b.com", "-a.com", "a-.com", "a..com", "example.com/x", "example.com:80", "*.example.com", "a.com {", "a.com\nb", "1.2.3.4", strings.Repeat("a", 64) + ".com"},
+	} {
+		for _, v := range values {
+			a := good
+			change[field](&a, v)
+			if _, fields := a.Clean(); fields[field] == "" || len(fields) != 1 {
+				t.Errorf("%s %q: fields = %v", field, v, fields)
+			}
+		}
+	}
+	for _, port := range []int{-1, 65536} {
+		a := good
+		a.Port = port
+		if _, fields := a.Clean(); fields["port"] == "" {
+			t.Errorf("port %d accepted", port)
+		}
+	}
+}

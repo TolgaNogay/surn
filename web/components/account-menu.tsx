@@ -7,12 +7,10 @@ import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { useUser } from "@/components/session-gate";
+import { menuPopup, menuRow } from "@/components/ui/menu";
 import { api, errorMessage } from "@/lib/api";
 import { accountMenu } from "@/lib/menu";
 import { useUnreadNews } from "@/lib/news";
-
-const row =
-  "flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium outline-none select-none data-highlighted:bg-muted";
 
 export function AccountMenu() {
   const router = useRouter();
@@ -51,7 +49,7 @@ export function AccountMenu() {
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner side="top" align="start" sideOffset={8} className="z-10 outline-none">
-            <Menu.Popup className="w-(--anchor-width) min-w-60 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg outline-none">
+            <Menu.Popup className={`w-(--anchor-width) min-w-60 ${menuPopup}`}>
               <div className="px-3 py-2">
                 <p className="truncate text-sm font-semibold">{user.fullName}</p>
                 <p className="truncate text-xs text-muted-foreground">{user.email}</p>
@@ -60,7 +58,7 @@ export function AccountMenu() {
                 <Fragment key={i}>
                   <Menu.Separator className="my-1.5 h-px bg-border" />
                   {group.map(({ href, title, icon: Icon }) => (
-                    <Menu.LinkItem key={href} closeOnClick render={<Link href={href} />} className={row}>
+                    <Menu.LinkItem key={href} closeOnClick render={<Link href={href} />} className={menuRow}>
                       <Icon className={`size-4 ${href === "/sponsor" ? "text-pink-600 dark:text-pink-400" : ""}`} />
                       {title}
                       {href === "/news" && unread > 0 && (
@@ -71,7 +69,7 @@ export function AccountMenu() {
                 </Fragment>
               ))}
               <Menu.Separator className="my-1.5 h-px bg-border" />
-              <Menu.Item onClick={logout} className={row}>
+              <Menu.Item onClick={logout} className={menuRow}>
                 <DIconLogout className="size-4" />
                 Çıkış yap
               </Menu.Item>

@@ -57,6 +57,7 @@ func (s *server) handler(panel fs.FS) http.Handler {
 	mux.HandleFunc("POST /api/2fa/setup", s.setupTwoFactor)
 	mux.HandleFunc("POST /api/2fa/enable", s.enableTwoFactor)
 	mux.HandleFunc("POST /api/2fa/disable", s.disableTwoFactor)
+	s.projectRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "Böyle bir adres yok.")
 	})

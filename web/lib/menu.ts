@@ -19,17 +19,24 @@ import {
   DIconVariable,
   type Icon,
 } from "@dokedu/icons/react";
+import { matches } from "@/lib/search";
 
-/** soon marks a page that is not built yet, and says what it will be for. */
-type Leaf = { title: string; href: string; soon?: string };
-export type MenuItem = { title: string; icon: Icon } & ({ href: string; soon?: string } | { pages: Leaf[] });
+type Leaf = {
+  title: string;
+  href: string;
+  /** Marks a page that is not built yet, and says what it will be for. */
+  soon?: string;
+  /** The page draws its own title, with buttons next to it. */
+  ownTitle?: boolean;
+};
+export type MenuItem = { icon: Icon } & (Leaf | { title: string; pages: Leaf[] });
 export type MenuGroup = { title?: string; items: MenuItem[] };
 
 export const menu: MenuGroup[] = [
   {
     items: [
       { title: "Genel bakış", icon: DIconHome, href: "/" },
-      { title: "Projeler", icon: DIconGrid, href: "/projects", soon: "Repo bağlayıp tek tıkla yayınlayacağın yer." },
+      { title: "Projeler", icon: DIconGrid, href: "/projects", ownTitle: true },
       {
         title: "İzleme",
         icon: DIconActivity,
@@ -131,16 +138,11 @@ export const pages: Page[] = menu
   )
   .concat(aboutPages);
 
+/** The menu entry that stands for an address, also for pages that have none themselves. */
+export const menuPath = (path: string) => (path === "/project" ? "/projects" : path);
+
 export const findPage = (path: string) => pages.find((page) => page.href === path);
 
-/** "GÜVENLİK", "güvenlik" and "guvenlik" all become the same text. */
-const fold = (text: string) =>
-  text.toLocaleLowerCase("tr").replaceAll("ı", "i").normalize("NFD").replace(/\p{M}/gu, "");
-
 export function searchPages(query: string): Page[] {
-  const words = fold(query).split(/\s+/).filter(Boolean);
-  return pages.filter((page) => {
-    const text = fold(`${page.parent ?? ""} ${page.title}`);
-    return words.every((word) => text.includes(word));
-  });
+  return pages.filter((page) => matches(`${page.parent ?? ""} ${page.title}`, query));
 }

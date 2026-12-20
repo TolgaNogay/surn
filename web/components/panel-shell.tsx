@@ -7,9 +7,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccountMenu } from "@/components/account-menu";
 import { Logo } from "@/components/logo";
 import { MenuSearch } from "@/components/menu-search";
+import { PageHeader } from "@/components/page-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { findPage, menu, type MenuItem } from "@/lib/menu";
+import { findPage, menu, menuPath, type MenuItem } from "@/lib/menu";
 import { useStored } from "@/lib/stored";
 
 /** The sidebar and title around every page of the signed-in panel. */
@@ -66,7 +67,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
                 <ul className="space-y-1">
                   {group.items.map((item) => (
                     <li key={item.title}>
-                      <Item item={item} path={path} narrow={narrow} onWiden={() => setWidth(null)} />
+                      <Item item={item} path={menuPath(path)} narrow={narrow} onWiden={() => setWidth(null)} />
                     </li>
                   ))}
                 </ul>
@@ -88,8 +89,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col p-6 md:p-10">
-        {page?.parent && <p className="mb-1 text-sm text-muted-foreground">{page.parent}</p>}
-        <h1 className="mb-6 text-2xl font-semibold tracking-tight">{page?.title}</h1>
+        {page && !page.ownTitle && <PageHeader title={page.title} above={page.parent} />}
         {children}
       </main>
     </div>

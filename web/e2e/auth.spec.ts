@@ -303,6 +303,98 @@ test("a wide photo becomes a small square one, next to the name", async ({ page,
   expect(problems).toEqual([]);
 });
 
+test("projects: create, add resources, switch environments, delete", async ({ page, server }, info) => {
+  const problems: string[] = [];
+  page.on("pageerror", (e) => problems.push(String(e)));
+  page.on("console", (m) => {
+    if (/Content.Security.Policy/i.test(m.text())) problems.push(m.text());
+  });
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+  const title = page.getByRole("heading", { level: 1 });
+  await register(page, server.link);
+  await page.getByRole("link", { name: "Projelere Git" }).click();
+  await shot("projects-empty");
+  for (const name of ["Müşteri siteleri", "Blog"]) {
+    await page.getByRole("button", { name: "Yeni Proje" }).first().click();
+    await page.getByLabel("Proje adı").fill(name);
+    await page.getByLabel("Proje adı").press("Enter");
+    await expect(title).toHaveText("production");
+    await expect(page.getByRole("button", { name: `Proje: ${name}` })).toBeVisible();
+    await page.getByRole("link", { name: "Projeler" }).first().click();
+    await expect(title).toHaveText("Projeler");
+  }
+  await page.getByRole("link", { name: "Blog: yeni kaynak" }).click();
+  await page.getByLabel("Repo adresi").fill("git@github.com:ada/web.git");
+  await page.getByLabel("Ad", { exact: true }).fill("web");
+  await page.getByLabel("Port").fill("abc");
+  await page.getByRole("button", { name: "Ekle" }).click();
+  await expect(page.getByText("https://github.com/kullanici/repo gibi bir adres yaz.")).toBeVisible();
+  await expect(page.getByText("1 ile 65535 arasında bir sayı yaz.")).toBeVisible();
+  await shot("resource-form");
+  await page.getByLabel("Repo adresi").fill("https://github.com/ada/web");
+  await page.getByLabel("Port").fill("8080");
+  await page.getByLabel("Domain").fill("https://Blog.Example.com/");
+  await page.getByRole("button", { name: "Ekle" }).click();
+  await expect(page.getByRole("link", { name: "blog.example.com" })).toBeVisible();
+  for (const name of ["api", "worker"]) {
+    await page.getByRole("button", { name: "Yeni Kaynak" }).click();
+    await page.getByLabel("Repo adresi").fill(`https://github.com/ada/${name}`);
+    await page.getByRole("button", { name: "Ekle" }).click();
+    await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+  await page.reload();
+  await expect(page.getByText("Blog içinde 3 kaynak")).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByRole("navigation", { name: "Menü" }).getByRole("link", { name: "Projeler" })).toHaveAttribute("aria-current", "page");
+  await shot("environment");
+
+  await page.getByRole("button", { name: "web", exact: true }).click();
+  await expect(page.getByLabel("Port")).toHaveValue("8080");
+  await page.getByRole("button", { name: "Uygulamayı sil" }).click();
+  await page.getByRole("button", { name: "Evet, sil" }).click();
+  await expect(page.getByText("Blog içinde 2 kaynak")).toBeVisible();
+
+  await page.getByRole("button", { name: "Ortam: production" }).click();
+  await shot("environment-menu");
+  await page.getByRole("menuitem", { name: "Yeni ortam" }).click();
+  await page.getByLabel("Ortam adı").fill("staging");
+  await page.getByRole("button", { name: "Oluştur" }).click();
+  await expect(title).toHaveText("staging");
+  await expect(page.getByText("Burada henüz kaynak yok.")).toBeVisible();
+  await page.getByRole("button", { name: "Ortam ayarları" }).click();
+  await page.getByRole("button", { name: "Ortamı sil" }).click();
+  await page.getByRole("button", { name: "Evet, sil" }).click();
+  await expect(title).toHaveText("production");
+
+  await page.getByRole("button", { name: "Ortam ayarları" }).click();
+  await page.getByLabel("Ortam adı").fill("a".repeat(40));
+  await page.getByRole("button", { name: "Kaydet" }).click();
+  await expect(title).toHaveText("a".repeat(40));
+  await page.setViewportSize({ width: 375, height: 667 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  const switcher = (await page.getByRole("button", { name: /^Ortam: / }).boundingBox())!;
+  expect(switcher.width).toBeLessThanOrEqual(240);
+  expect((await page.getByRole("button", { name: /^Ortam: / }).locator("svg").boundingBox())!.x).toBeLessThan(switcher.x + switcher.width);
+  await shot("environment-mobile");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`${server.url}/projects`);
+  await expect(page.getByText("1 ortam · 2 kaynak")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Sırala/ })).not.toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+  await shot("projects");
+  await page.getByRole("button", { name: "Blog: ayarlar" }).click();
+  await page.getByRole("button", { name: "Projeyi sil" }).click();
+  await page.getByRole("button", { name: "Evet, sil" }).click();
+  await expect(page.getByText("Önce içindeki kaynakları sil.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Müşteri siteleri: ayarlar" }).click();
+  await page.getByRole("button", { name: "Projeyi sil" }).click();
+  await page.getByRole("button", { name: "Evet, sil" }).click();
+  await expect(page.getByText("Müşteri siteleri")).toBeHidden();
+  await page.goto(`${server.url}/project?env=999`);
+  await expect(page.getByText("Bulunamadı. Silinmiş olabilir.")).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
 test("home without a session goes to login", async ({ page, browser, server }) => {
   await register(page, server.link);
   const stranger = await browser.newPage();

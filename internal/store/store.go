@@ -15,15 +15,19 @@ import (
 
 // schemaVersion is the number of the last file in schema/. A released file never
 // changes: every database runs the ones it has not seen yet, in order.
-const schemaVersion = 3
+const schemaVersion = 4
 
 //go:embed schema/*.sql
 var schema embed.FS
 
 var (
-	ErrNotFound    = errors.New("not found")
-	ErrAdminExists = errors.New("admin already exists")
-	ErrTwoFactorOn = errors.New("two-factor login is already on")
+	ErrNotFound        = errors.New("not found")
+	ErrAdminExists     = errors.New("admin already exists")
+	ErrTwoFactorOn     = errors.New("two-factor login is already on")
+	ErrNameTaken       = errors.New("name is already used")
+	ErrDomainTaken     = errors.New("domain is already used")
+	ErrNotEmpty        = errors.New("still has apps")
+	ErrLastEnvironment = errors.New("a project needs an environment")
 )
 
 type Store struct{ db *sql.DB }
