@@ -28,9 +28,16 @@ type userBody struct {
 	FullName string `json:"fullName"`
 	Username string `json:"username"`
 	Email    string `json:"email"`
+	Avatar   string `json:"avatar"` // address of the profile photo, or empty
 }
 
-func userOf(a store.Admin) userBody { return userBody{a.FullName, a.Username, a.Email} }
+func userOf(a store.Admin) userBody {
+	u := userBody{FullName: a.FullName, Username: a.Username, Email: a.Email}
+	if a.AvatarID != "" {
+		u.Avatar = "/api/avatar?v=" + a.AvatarID
+	}
+	return u
+}
 
 func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 	has, err := s.store.HasAdmin(r.Context())

@@ -23,8 +23,8 @@ export function TwoFactorReminder() {
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border bg-card p-4">
       <DIconShield className="size-5 text-primary" />
       <p className="flex-1 basis-52 text-sm">İki adımlı doğrulama kapalı. Açarsan şifren çalınsa da hesabın korunur.</p>
-      <Link href="/settings/security" className={buttonVariants({ variant: "outline", size: "lg" })}>
-        Güvenliğe git
+      <Link href="/settings/security" className={buttonVariants({ variant: "secondary", size: "lg" })}>
+        Güvenliğe Git
       </Link>
     </div>
   );

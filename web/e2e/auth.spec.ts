@@ -110,7 +110,7 @@ test("two-factor login: turn on, sign in with the app and a recovery code, turn 
   });
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true });
   await register(page, server.link);
-  await page.getByRole("link", { name: "Güvenliğe git" }).click();
+  await page.getByRole("link", { name: "Güvenliğe Git" }).click();
   await expect(page).toHaveURL(`${server.url}/settings/security`);
   await page.getByRole("button", { name: "Aç", exact: true }).click();
   const secret = (await page.getByText(/^([A-Z2-7]{4} ){7}[A-Z2-7]{4}$/).textContent())!.replaceAll(" ", "");
@@ -258,6 +258,48 @@ test("every menu page opens, by click, by address and by search", async ({ page,
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Projeler");
   await expect(menu).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  expect(problems).toEqual([]);
+});
+
+test("a wide photo becomes a small square one, next to the name", async ({ page, server }, info) => {
+  const problems: string[] = [];
+  page.on("console", (m) => {
+    if (/Content.Security.Policy/i.test(m.text())) problems.push(m.text());
+  });
+  await register(page, server.link);
+  await page.screenshot({ path: info.outputPath("overview.png") });
+  // Red on the sides, which must be cut off, and blue in the middle.
+  const picture = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [3000, 1000];
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#f00";
+    context.fillRect(0, 0, 3000, 1000);
+    context.fillStyle = "#00f";
+    context.fillRect(1000, 0, 1000, 1000);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.goto(`${server.url}/settings/profile`);
+  await page.getByLabel("Fotoğraf seç").setInputFiles({ name: "ben.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64") });
+  const photo = page.getByRole("button", { name: "Hesap menüsü" }).locator("img");
+  await expect(photo).toBeVisible();
+  await page.reload();
+  await expect(photo).toBeVisible();
+  const seen = await photo.evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = img.naturalWidth;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(img, 0, 0);
+    const [red, , blue] = context.getImageData(4, 128, 1, 1).data;
+    return { size: [img.naturalWidth, img.naturalHeight], blue: blue > 200 && red < 50 };
+  });
+  expect(seen).toEqual({ size: [256, 256], blue: true });
+  await page.screenshot({ path: info.outputPath("profile.png") });
+  await page.getByRole("button", { name: "Kaldır" }).click();
+  await expect(photo).toBeHidden();
+  await page.getByLabel("Fotoğraf seç").setInputFiles({ name: "x.png", mimeType: "image/png", buffer: Buffer.from("not a picture") });
+  await expect(page.getByText("Bu dosya açılamadı. JPG veya PNG dene.")).toBeVisible();
   expect(problems).toEqual([]);
 });
 

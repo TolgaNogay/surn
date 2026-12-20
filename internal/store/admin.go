@@ -10,6 +10,7 @@ import (
 type Admin struct {
 	FullName, Username, Email, PasswordHash string
 	CreatedAt                               time.Time
+	AvatarID                                string // empty without a profile photo
 }
 
 func (s *Store) HasAdmin(ctx context.Context) (bool, error) {
@@ -38,8 +39,8 @@ func (s *Store) admin(ctx context.Context, where string, args ...any) (Admin, er
 	var a Admin
 	var created int64
 	err := s.db.QueryRowContext(ctx,
-		"SELECT full_name, username, email, password_hash, created_at FROM admin "+where, args...).
-		Scan(&a.FullName, &a.Username, &a.Email, &a.PasswordHash, &created)
+		"SELECT full_name, username, email, password_hash, created_at, avatar_id FROM admin "+where, args...).
+		Scan(&a.FullName, &a.Username, &a.Email, &a.PasswordHash, &created, &a.AvatarID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Admin{}, ErrNotFound
 	}

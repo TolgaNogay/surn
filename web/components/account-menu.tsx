@@ -5,6 +5,7 @@ import { DIconChevronUp, DIconLogout } from "@dokedu/icons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
+import { Avatar } from "@/components/avatar";
 import { useUser } from "@/components/session-gate";
 import { api, errorMessage } from "@/lib/api";
 import { accountMenu } from "@/lib/menu";
@@ -12,11 +13,6 @@ import { useUnreadNews } from "@/lib/news";
 
 const row =
   "flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium outline-none select-none data-highlighted:bg-muted";
-
-const initials = (name: string) => {
-  const words = name.split(/\s+/).filter(Boolean);
-  return [words[0], words.length > 1 ? words.at(-1) : ""].map((w) => [...(w ?? "")][0] ?? "").join("").toLocaleUpperCase("tr");
-};
 
 export function AccountMenu() {
   const router = useRouter();
@@ -46,8 +42,8 @@ export function AccountMenu() {
           aria-label="Hesap menüsü"
           className="group flex w-full items-center gap-2.5 rounded-lg border border-b-2 bg-background p-1.5 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 md:group-data-narrow/side:p-0.5"
         >
-          <span className="relative grid size-7 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-            {initials(user.fullName)}
+          <span className="relative shrink-0">
+            <Avatar user={user} className="size-7 text-xs" />
             {unread > 0 && <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-background bg-red-600" />}
           </span>
           <span className="truncate md:group-data-narrow/side:hidden">{user.fullName}</span>

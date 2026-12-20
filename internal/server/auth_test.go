@@ -144,7 +144,7 @@ func TestRegisterThenMe(t *testing.T) {
 	}
 	me := c.do("GET", "/api/me", "", nil)
 	c.wantStatus(me, 200)
-	want := map[string]any{"fullName": "Ada Lovelace", "username": "ada", "email": "ada@example.com"}
+	want := map[string]any{"fullName": "Ada Lovelace", "username": "ada", "email": "ada@example.com", "avatar": ""}
 	if !maps.Equal(me.body, want) {
 		t.Errorf("me = %s", me.raw)
 	}

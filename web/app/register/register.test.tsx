@@ -37,7 +37,7 @@ it("sends the code and the form, then opens the panel", async () => {
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
   const call = fetchMock.mock.calls.find(([path]) => path === "/api/register")!;
   expect(JSON.parse(call[1]!.body as string)).toEqual({
-    code: "abc", ...ada, password, passwordConfirm: password,
+    code: "abc", fullName: ada.fullName, username: ada.username, email: ada.email, password, passwordConfirm: password,
   });
 });
 

@@ -2,7 +2,7 @@
 
 import { DIconLoader } from "@dokedu/icons/react";
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, SESSION_ENDED, type User } from "@/lib/api";
 
@@ -23,6 +23,7 @@ async function findTarget(): Promise<Target> {
 }
 
 const UserContext = createContext<User | null>(null);
+const SetUserContext = createContext<(user: User) => void>(() => {});
 
 /** The signed-in user. Only for components inside <SessionGate page="home">. */
 export function useUser(): User {
@@ -30,6 +31,9 @@ export function useUser(): User {
   if (!user) throw new Error("useUser needs a signed-in user");
   return user;
 }
+
+/** Replaces the signed-in user after a change, so that every place shows it. */
+export const useSetUser = () => useContext(SetUserContext);
 
 /** Shows children only on the page the visitor belongs to, and sends them there otherwise. */
 export function SessionGate({ page, children }: { page: Page; children: ReactNode }) {
@@ -60,7 +64,14 @@ export function SessionGate({ page, children }: { page: Page; children: ReactNod
     return () => window.removeEventListener(SESSION_ENDED, toLogin);
   }, [ready, page, router]);
 
-  if (ready) return <UserContext value={target.user}>{children}</UserContext>;
+  const setUser = useCallback((user: User) => setTarget({ page, user }), [page]);
+  if (ready) {
+    return (
+      <SetUserContext value={setUser}>
+        <UserContext value={target.user}>{children}</UserContext>
+      </SetUserContext>
+    );
+  }
   return (
     <main className="grid min-h-dvh place-items-center p-6">
       {target ? (
