@@ -58,6 +58,7 @@ const (
 	// Deployments
 	DockerUnavailable   Code = "docker_unavailable"
 	DeployCheckout      Code = "deploy_checkout"
+	DeployNoBranch      Code = "deploy_no_branch"
 	DeployNoDockerfile  Code = "deploy_no_dockerfile"
 	DeployBuild         Code = "deploy_build"
 	DeployStart         Code = "deploy_start"

@@ -15,7 +15,7 @@ import (
 type App struct {
 	Name   string `json:"name"`
 	Repo   string `json:"repo"`
-	Branch string `json:"branch"`
+	Branch string `json:"branch"` // empty for the default one of the repository
 	Domain string `json:"domain"` // empty without one
 	Port   int    `json:"port"`   // the port the app listens on inside its container
 }
@@ -80,10 +80,7 @@ func (a App) Clean() (App, map[string]problem.Code) {
 	if !validRepo(a.Repo) {
 		fields["repo"] = problem.RepoInvalid
 	}
-	if a.Branch = strings.TrimSpace(a.Branch); a.Branch == "" {
-		a.Branch = "main"
-	}
-	if !validBranch(a.Branch) {
+	if a.Branch = strings.TrimSpace(a.Branch); a.Branch != "" && !validBranch(a.Branch) {
 		fields["branch"] = problem.BranchInvalid
 	}
 	a.Domain = strings.ToLower(strings.TrimSpace(a.Domain))

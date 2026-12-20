@@ -19,6 +19,7 @@ export type Project = {
   environments: Environment[];
   resources: number;
 };
+/** An empty branch means the default one of the repository. */
 export type AppInput = { name: string; repo: string; branch: string; domain: string; port: number };
 export type DeploymentStatus = "queued" | "building" | "starting" | "live" | "failed" | "cancelled" | "superseded";
 export type App = AppInput & {

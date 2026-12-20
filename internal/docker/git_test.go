@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -50,11 +51,26 @@ func TestCheckout(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(dest, "a.txt")); string(data) != "2" {
 		t.Errorf("a.txt = %q", data)
 	}
-	if _, err := d.Checkout(t.Context(), url, "nope", dest+"2", io.Discard); err == nil {
-		t.Error("no error for a missing branch")
+	if _, err := d.Checkout(t.Context(), url, "nope", dest+"2", io.Discard); !errors.Is(err, ErrNoBranch) {
+		t.Errorf("missing branch: %v", err)
+	}
+	if _, err := d.Checkout(t.Context(), url+"-gone", "main", dest+"4", io.Discard); err == nil || errors.Is(err, ErrNoBranch) {
+		t.Errorf("missing repository: %v", err)
 	}
 	if _, err := New("x").Checkout(t.Context(), url, "main", dest+"3", io.Discard); err == nil {
 		t.Error("only https may be used outside of tests")
+	}
+}
+
+func TestCheckoutWithoutBranchTakesTheDefault(t *testing.T) {
+	t.Parallel()
+	url, _ := newRepo(t, map[string]string{"a.txt": "1"})
+	if out, err := exec.Command("git", "-C", strings.TrimPrefix(url, "file://"), "branch", "-m", "main", "master").CombinedOutput(); err != nil {
+		t.Fatalf("%s", out)
+	}
+	d := &Docker{Prefix: "x", GitProtocols: "file"}
+	if got, err := d.Checkout(t.Context(), url, "", filepath.Join(t.TempDir(), "src"), io.Discard); err != nil || got.Message != "First" {
+		t.Errorf("%+v, %v", got, err)
 	}
 }
 

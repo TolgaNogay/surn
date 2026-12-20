@@ -91,7 +91,7 @@ function AppView({ id }: { id: number }) {
             <a href={app.repo} target="_blank" rel="noreferrer" className="break-all hover:text-foreground hover:underline">
               {app.repo.replace("https://", "")}
             </a>
-            <span>{app.branch}</span>
+            {app.branch && <span>{app.branch}</span>}
           </span>
         }
         actions={

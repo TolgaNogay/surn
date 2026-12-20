@@ -28,7 +28,7 @@ export function AppDialog({ environmentId, app, onClose, onSaved, onDeleted }: P
   const t = useText();
   const [repo, setRepo] = useState(app?.repo ?? "");
   const [typedName, setTypedName] = useState(app?.name);
-  const [branch, setBranch] = useState(app?.branch ?? "main");
+  const [branch, setBranch] = useState(app?.branch ?? "");
   const [port, setPort] = useState(String(app?.port ?? 3000));
   const [domain, setDomain] = useState(app?.domain ?? "");
   const name = typedName ?? suggestName(repo);
@@ -76,7 +76,7 @@ export function AppDialog({ environmentId, app, onClose, onSaved, onDeleted }: P
           />
           <Field name="name" label={t("resource.name")} required {...plain} error={errors.name} value={name} onChange={(e) => setTypedName(e.target.value)} />
           <div className="grid grid-cols-2 items-start gap-4">
-            <Field name="branch" label={t("resource.branch")} required {...plain} error={errors.branch} value={branch} onChange={(e) => setBranch(e.target.value)} />
+            <Field name="branch" label={t("resource.branch")} placeholder={t("resource.branchDefault")} {...plain} error={errors.branch} value={branch} onChange={(e) => setBranch(e.target.value)} />
             <Field name="port" label={t("resource.port")} inputMode="numeric" required {...plain} error={errors.port} value={port} onChange={(e) => setPort(e.target.value)} />
           </div>
           <Field

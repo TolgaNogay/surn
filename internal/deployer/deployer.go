@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -280,8 +281,11 @@ func (d *Deployer) build(ctx context.Context, dep store.Deployment, app store.Ap
 	if err := os.MkdirAll(filepath.Dir(work), 0o700); err != nil {
 		return err
 	}
-	out.step("Fetching %s (%s)", app.Repo, app.Branch)
+	out.step("%s", strings.TrimSpace("Fetching "+app.Repo+" "+app.Branch))
 	commit, err := d.engine.Checkout(limited, app.Repo, app.Branch, work, out)
+	if errors.Is(err, docker.ErrNoBranch) {
+		return &failure{problem.DeployNoBranch, err}
+	}
 	if err != nil {
 		return &failure{problem.DeployCheckout, withoutOutput(err)}
 	}

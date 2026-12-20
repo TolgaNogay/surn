@@ -56,7 +56,7 @@ func TestAppClean(t *testing.T) {
 	if got, fields := typed.Clean(); len(fields) != 0 || got != want {
 		t.Errorf("got %+v, %v", got, fields)
 	}
-	if got, _ := (App{Name: "web", Repo: good.Repo}).Clean(); got.Branch != "main" || got.Port != 3000 {
+	if got, _ := (App{Name: "web", Repo: good.Repo}).Clean(); got.Branch != "" || got.Port != 3000 {
 		t.Errorf("defaults = %+v", got)
 	}
 	change := map[string]func(*App, string){

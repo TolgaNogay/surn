@@ -20,6 +20,7 @@ import (
 
 var (
 	ErrUnavailable  = errors.New("docker is not running")
+	ErrNoBranch     = errors.New("no such branch in the repository")
 	ErrNoDockerfile = errors.New("no Dockerfile in the repository")
 )
 

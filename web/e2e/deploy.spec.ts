@@ -44,7 +44,6 @@ test("deploys a public repository from the panel", async ({ page, server }, info
   await page.getByRole("button", { name: "Oluştur" }).click();
   await page.getByRole("button", { name: "Yeni Kaynak" }).first().click();
   await page.getByLabel("Repo adresi").fill("https://github.com/crccheck/docker-hello-world");
-  await page.getByLabel("Branch").fill("master");
   await page.getByLabel("Port").fill("8000");
   await page.getByRole("button", { name: "Ekle" }).click();
   await expect(page.getByText("docker-hello-world.localhost")).toBeVisible();
@@ -73,11 +72,11 @@ test("deploys a public repository from the panel", async ({ page, server }, info
   await page.getByLabel("Branch").fill("no-such-branch");
   await page.getByRole("button", { name: "Kaydet" }).click();
   await page.getByRole("button", { name: "Yayınla" }).click();
-  await expect(page.getByText("Repo indirilemedi.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Repoda bu branch yok.")).toBeVisible({ timeout: 30_000 });
   await expect(open).toBeVisible();
   await expect(open).not.toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
   await expect(log).toHaveCount(1); // only the newest one is open
-  await expect(log).toContainText("==> Failed: exit status 128");
+  await expect(log).toContainText("==> Failed: no such branch");
   await shot("failed");
   expect((await visitor.reload())!.status()).toBe(200);
 

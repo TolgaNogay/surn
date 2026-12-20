@@ -54,7 +54,7 @@ it("adds a resource", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Ekle" }));
   await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/app?id=3"));
   expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
-    name: "yeni-site", repo: "https://github.com/ada/Yeni_Site.git", branch: "main", domain: "example.com", port: 3000,
+    name: "yeni-site", repo: "https://github.com/ada/Yeni_Site.git", branch: "", domain: "example.com", port: 3000,
   });
 });
 

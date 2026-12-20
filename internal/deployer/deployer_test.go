@@ -175,6 +175,7 @@ func TestFailuresKeepTheOldVersion(t *testing.T) {
 	}{
 		"docker":     {failAt("ready", broken), problem.DockerUnavailable, "broken"},
 		"checkout":   {failAt("checkout", broken), problem.DeployCheckout, "broken"},
+		"branch":     {failAt("checkout", docker.ErrNoBranch), problem.DeployNoBranch, "branch"},
 		"dockerfile": {failAt("build", docker.ErrNoDockerfile), problem.DeployNoDockerfile, "Dockerfile"},
 		"build":      {failAt("build", broken), problem.DeployBuild, "broken"},
 		"start":      {failAt("start", broken), problem.DeployStart, "broken"},
