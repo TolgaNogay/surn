@@ -1,5 +1,8 @@
 .PHONY: build web test e2e dev
 
+# Not ./..., which would also pick up Go files inside web/node_modules.
+GO_PACKAGES = ./cmd/... ./internal/...
+
 build: web
 	CGO_ENABLED=0 go build -o kloudera ./cmd/kloudera
 
@@ -14,8 +17,8 @@ web/node_modules: web/package-lock.json
 	touch web/node_modules
 
 test: web/node_modules
-	go vet ./...
-	go test -race ./...
+	go vet $(GO_PACKAGES)
+	go test -race $(GO_PACKAGES)
 	cd web && npm run lint && npm test -- --run
 
 # Drives the built binary with the installed Google Chrome.

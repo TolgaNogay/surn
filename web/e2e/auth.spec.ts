@@ -8,14 +8,14 @@ type Server = { url: string; link: string };
 
 // Every test gets its own copy of the real binary with an empty data directory.
 const test = base.extend<{ server: Server }>({
-  server: async ({}, use) => {
+  server: async ({}, provide) => {
     const dir = await mkdtemp(join(tmpdir(), "kloudera-e2e-"));
     const child: ChildProcess = spawn("../kloudera", ["serve"], {
       env: { ...process.env, KLOUDERA_DATA_DIR: dir, KLOUDERA_ADDR: "127.0.0.1:0" },
       stdio: ["ignore", "pipe", "inherit"],
     });
     try {
-      await use(await started(child));
+      await provide(await started(child));
     } finally {
       const closed = new Promise((resolve) => child.once("close", resolve));
       if (child.exitCode === null && child.kill()) await closed;
