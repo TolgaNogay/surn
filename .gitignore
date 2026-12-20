@@ -1,0 +1,10 @@
+/kloudera
+.DS_Store
+node_modules
+web/.next
+web/out
+internal/panel/dist/*
+!internal/panel/dist/.gitkeep
+test-results
+playwright-report
+.superpowers/
