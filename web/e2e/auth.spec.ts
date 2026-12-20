@@ -114,6 +114,26 @@ test("login is split in half with the form on the left", async ({ page, server }
   await expect(button).toBeVisible();
 });
 
+test("the chosen theme is kept on every screen and after a reload", async ({ page, server }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(server.link);
+  const html = page.locator("html");
+  await expect(html).not.toHaveClass(/dark/);
+  await page.getByRole("button", { name: "Koyu moda geç" }).click();
+  await expect(html).toHaveClass(/dark/);
+  await expect(page.locator("body")).toHaveCSS("color-scheme", "dark");
+
+  // The theme must be there before the first paint, so before the app's own scripts run.
+  await page.route("**/_next/static/**/*.js", (route) => route.abort());
+  await page.reload();
+  await expect(html).toHaveClass(/dark/);
+  await page.unroute("**/_next/static/**/*.js");
+
+  await register(page, server.link);
+  await page.getByRole("button", { name: "Açık moda geç" }).click();
+  await expect(html).not.toHaveClass(/dark/);
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`screens in ${colorScheme} mode`, async ({ page, server }, info) => {
     const shot = (name: string) =>

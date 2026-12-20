@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Logo } from "@/components/logo";
 import { SessionGate, useUser } from "@/components/session-gate";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api";
 
@@ -21,7 +22,10 @@ function Home() {
     <div className="flex min-h-dvh flex-col md:flex-row">
       <aside className="flex shrink-0 items-center justify-between gap-4 border-b bg-sidebar p-4 md:w-60 md:flex-col md:items-stretch md:border-r md:border-b-0">
         <div>
-          <Logo />
+          <div className="flex items-center gap-2 md:justify-between">
+            <Logo />
+            <ThemeToggle />
+          </div>
           <p className="mt-8 hidden items-center gap-2 rounded-lg bg-sidebar-accent px-3 py-2 text-sm font-medium md:flex">
             <FolderKanban className="size-4" aria-hidden="true" />
             Projeler
