@@ -880,6 +880,8 @@
   "news.6.text": "Le panneau est disponible en turc, anglais, allemand, français et coréen. À choisir dans Paramètres, Langue.",
   "news.8.title": "Menu d’application et variables",
   "news.8.text": "Chaque application a désormais son propre menu. Les variables d’environnement sont stockées chiffrées. La vue d’ensemble montre aussi le serveur et les derniers déploiements.",
+  "news.9.title": "v0.2.0 : GitHub App, Serveurs distants, Clés API & Équipe",
+  "news.9.text": "Connexion GitHub App/OAuth en un clic avec dépôts privés, déploiement auto par webhook push, déploiement SSH multi-serveurs, cibles S3, tags, espace équipe et jetons Bearer API ajoutés.",
   "news.7.title": "Le bouton Déployer",
   "news.7.text": "Déployer, sur la page d’une application, télécharge le dépôt, le construit et le lance. L’ancienne version reste jusqu’à ce que la nouvelle réponde.",
   "docs.deploy.title": "Comment déployer ma première application ?",

@@ -880,6 +880,8 @@
   "news.6.text": "The panel now speaks Turkish, English, German, French and Korean. Choose under Settings, Language.",
   "news.8.title": "App menu and variables",
   "news.8.text": "An app now has its own menu. Environment variables are stored encrypted. The overview also shows the server and recent deployments.",
+  "news.9.title": "v0.2.0: GitHub App, Remote Servers, API Keys & Team",
+  "news.9.text": "Added one-click GitHub App/OAuth connection with private repo cloning, push webhook auto-deploy, multi-server SSH deployment, S3 storage targets, resource tags, team workspace, and Bearer API keys.",
   "news.7.title": "The Deploy button",
   "news.7.text": "Deploy, on the page of an app, downloads the repository, builds it and runs it. The old version stays until the new one answers.",
   "docs.deploy.title": "How do I deploy my first app?",

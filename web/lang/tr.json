@@ -880,6 +880,8 @@
   "news.6.text": "Panel artık Türkçe, İngilizce, Almanca, Fransızca ve Korece. Ayarlar altındaki Dil sayfasından seçilir.",
   "news.8.title": "Uygulama menüsü ve değişkenler",
   "news.8.text": "Bir uygulamaya girince kendi menüsü açılıyor. Ortam değişkenleri şifreli saklanıyor. Genel bakışta sunucu ve son yayınlar da var.",
+  "news.9.title": "v0.2.0: GitHub App, Uzak Sunucular, API Anahtarları ve Ekip",
+  "news.9.text": "Tek tıkla GitHub App/OAuth bağlantısı ve özel repo çekme, push webhook ile otomatik yayınlama, çoklu sunucuya SSH deploy, S3 depolama hedefleri, etiketler, ekip yönetimi ve Bearer API anahtarları eklendi.",
   "news.7.title": "Yayınla düğmesi",
   "news.7.text": "Uygulamanın sayfasındaki Yayınla, repoyu indirir, derler ve çalıştırır. Yeni sürüm cevap vermeden eskisi kapanmaz.",
   "docs.deploy.title": "İlk uygulamamı nasıl yayınlarım?",

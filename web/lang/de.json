@@ -880,6 +880,8 @@
   "news.6.text": "Das Panel gibt es jetzt auf Türkisch, Englisch, Deutsch, Französisch und Koreanisch. Auswahl unter Einstellungen, Sprache.",
   "news.8.title": "Anwendungsmenü und Variablen",
   "news.8.text": "Anwendungen haben jetzt ein eigenes Menü. Umgebungsvariablen werden verschlüsselt gespeichert. Die Übersicht zeigt auch den Server und die letzten Deployments.",
+  "news.9.title": "v0.2.0: GitHub App, Remote-Server, API-Schlüssel & Team",
+  "news.9.text": "Ein-Klick-GitHub-App/OAuth-Verbindung mit privatem Repo-Checkout, Push-Webhook-Auto-Deploy, Multi-Server-SSH-Deploy, S3-Speicherziele, Tags, Team-Verwaltung und Bearer-API-Schlüssel hinzugefügt.",
   "news.7.title": "Der Deploy-Knopf",
   "news.7.text": "Deployen auf der Seite einer Anwendung lädt das Repository, baut es und startet es. Die alte Version bleibt, bis die neue antwortet.",
   "docs.deploy.title": "Wie deploye ich meine erste Anwendung?",
