@@ -12,6 +12,7 @@ import { MenuSearch } from "@/components/menu-search";
 import { NavLabel, NavLink, navRow } from "@/components/nav-link";
 import { PageHeader } from "@/components/page-header";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { UpdateNotice } from "@/components/update-notice";
 import { Button } from "@/components/ui/button";
 import { appSlug } from "@/lib/app-menu";
 import { useText } from "@/lib/language";
@@ -47,10 +48,10 @@ export function PanelShell({ children }: { children: ReactNode }) {
         data-narrow={narrow ? "" : undefined}
         className="group/side shrink-0 border-b bg-sidebar md:sticky md:top-0 md:flex md:h-dvh md:w-64 md:flex-col md:border-r md:border-b-0 md:data-narrow:w-17"
       >
-        <div className="flex items-center justify-between p-4 md:pb-3">
-          <div className="flex items-center gap-2">
+        <div className="flex h-16 shrink-0 items-center justify-between px-4">
+          <div className="flex h-9 items-center gap-2 pl-1 md:group-data-narrow/side:w-8 md:group-data-narrow/side:justify-center md:group-data-narrow/side:pl-0">
             <Logo />
-            <span className="pt-0.5 text-xs text-muted-foreground md:group-data-narrow/side:hidden">{`v${process.env.NEXT_PUBLIC_VERSION}`}</span>
+            <span className="text-xs leading-none text-muted-foreground md:group-data-narrow/side:hidden">{`v${process.env.NEXT_PUBLIC_VERSION}`}</span>
           </div>
           <div className="flex md:group-data-narrow/side:hidden">
             <ThemeToggle />
@@ -99,17 +100,20 @@ export function PanelShell({ children }: { children: ReactNode }) {
               ))}
             </div>
           </nav>
-          <div className="flex items-end gap-2 border-t pt-4 md:group-data-narrow/side:flex-col md:group-data-narrow/side:items-stretch">
-            <AccountMenu />
-            <Button
-              variant="ghost"
-              className="hidden h-10 px-2.5 md:inline-flex"
-              aria-label={narrowLabel}
-              title={narrowLabel}
-              onClick={() => setWidth(narrow ? null : "narrow")}
-            >
-              <DIconSidebar />
-            </Button>
+          <div className="space-y-3 border-t pt-4">
+            <UpdateNotice />
+            <div className="flex items-end gap-2 md:group-data-narrow/side:flex-col md:group-data-narrow/side:items-stretch">
+              <AccountMenu />
+              <Button
+                variant="ghost"
+                className="hidden h-10 px-2.5 md:inline-flex"
+                aria-label={narrowLabel}
+                title={narrowLabel}
+                onClick={() => setWidth(narrow ? null : "narrow")}
+              >
+                <DIconSidebar />
+              </Button>
+            </div>
           </div>
         </div>
       </aside>

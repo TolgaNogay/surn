@@ -33,12 +33,15 @@ import (
 	"surn/internal/problem"
 	"surn/internal/server"
 	"surn/internal/store"
+	"surn/internal/updater"
+	"surn/internal/version"
 )
 
 // The terminal speaks English only: a fresh server rarely knows the language of its owner.
 const usage = `Usage: surn <command>
 
   serve            Starts the panel
+  version          Prints the installed version
   setup-link       Shows the link for the first registration
   reset-password   Changes the admin password and signs out everywhere
   disable-2fa      Turns off two-factor login (when the phone and recovery codes are lost)
@@ -68,6 +71,10 @@ var lockWait = 10 * time.Second
 // Run executes one command and returns the process exit code:
 // 0 for success, 1 for a failure and 2 for wrong usage.
 func Run(ctx context.Context, args []string, env func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 1 && args[0] == "version" {
+		fmt.Fprintln(stdout, version.Current)
+		return 0
+	}
 	a := &app{addr: env("SURN_ADDR"), dataDir: env("SURN_DATA_DIR"), url: strings.TrimRight(env("SURN_URL"), "/"), env: env, stdin: stdin, stdout: stdout}
 	commands := map[string]func(context.Context, *store.Store) error{
 		"serve":          a.serve,
@@ -175,9 +182,14 @@ func (a *app) serve(ctx context.Context, st *store.Store) error {
 		return fmt.Errorf("cannot listen on %s, another program may be using it: %w", a.addr, err)
 	}
 	metrics := &monitor.Monitor{}
+	updates, err := updater.New(a.dataDir, version.Current, func(ctx context.Context, path string) error { return st.VacuumInto(ctx, path) })
+	if err != nil {
+		fmt.Fprintf(a.stdout, "Panel updates disabled: %v\n", err)
+	}
 	handler := server.NewWithOptions(st, deploys, a.dataDir, panel.FS(), metrics, server.Options{
 		TrustedProxies: proxies,
 		TrustedOrigin:  trustedOrigin,
+		Updater:        updates,
 	})
 	srv := &http.Server{
 		Handler:           handler,
@@ -210,11 +222,19 @@ func (a *app) serve(ctx context.Context, st *store.Store) error {
 	go func() { deploys.Run(ctx); close(stopped) }()
 	backedUp := make(chan struct{})
 	go func() { backup.RunLoop(ctx, st, a.dataDir); close(backedUp) }()
+	updated := make(chan struct{})
+	go func() {
+		if updates != nil {
+			updates.Run(ctx)
+		}
+		close(updated)
+	}()
 	defer func() {
 		cancel()
 		<-sampled
 		<-delivered
 		<-backedUp
+		<-updated
 		select {
 		case <-stopped:
 		case <-time.After(10 * time.Second): // what it leaves behind is repaired at the next start

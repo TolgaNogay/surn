@@ -21,6 +21,7 @@ export default function config(phase: string): NextConfig {
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       }],
       rewrites: async () => [
+        { source: "/settings/update/:release([a-f0-9]{18,256})", destination: "/settings/update/view" },
         { source: "/api/:path*", destination: `http://${server}/api/:path*` },
         { source: "/auth/:path*", destination: `http://${server}/auth/:path*` },
         { source: "/mcp", destination: `http://${server}/mcp` },

@@ -112,7 +112,7 @@ export type DnsCheckRecord = {
   host: string;
   target: string;
   resolved: string[];
-  status: "verified" | "rejected" | "unverified";
+  status: "verified" | "proxied" | "rejected" | "unverified";
 };
 export type DnsCheckResult = {
   host: string;
@@ -329,7 +329,29 @@ export type AdvancedSettings = {
   updatedAt: number;
 };
 
+export type ReleaseDetails = {
+  canUpdate?: boolean;
+  id: string;
+  version: string;
+  title: string;
+  body: string;
+  publishedAt: string;
+  url: string;
+  prerelease: boolean;
+};
+
+export type UpdateJob = {
+  version: string;
+  phase: "queued" | "scheduled" | "downloading" | "verifying" | "backing_up" | "installing" | "restarting" | "completed" | "failed" | "cancelled";
+  scheduledAt: number;
+  startedAt: number;
+  finishedAt: number;
+  error?: string;
+};
+export type UpdateJobStatus = { supported: boolean; currentVersion: string; job: UpdateJob | null };
+
 export type UpdateSettings = {
+  releaseId: string;
   channel: string;
   checkFrequency: string;
   dockerRegistry: string;
@@ -770,6 +792,11 @@ export const api = {
   saveAdvancedSettings: (input: Omit<AdvancedSettings, "updatedAt">) =>
     request<AdvancedSettings>("PUT", "/api/settings/advanced", input),
   updateSettings: () => request<UpdateSettings>("GET", "/api/settings/updates"),
+  updateNotice: () => request<UpdateSettings>("GET", "/api/updates"),
+  releaseDetails: (id: string) => request<ReleaseDetails>("GET", `/api/updates/${encodeURIComponent(id)}`),
+  updateJob: () => request<UpdateJobStatus>("GET", "/api/update-job"),
+  startUpdate: (releaseId: string, password: string, scheduledAt?: string) => request<UpdateJobStatus>("POST", "/api/update-job", { releaseId, password, scheduledAt }),
+  cancelUpdate: (password: string) => request<UpdateJobStatus>("DELETE", "/api/update-job", { password }),
   saveUpdateSettings: (input: {
     channel: string;
     checkFrequency: string;

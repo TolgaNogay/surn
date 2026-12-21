@@ -99,6 +99,8 @@ func (s *server) appFiles(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, problem.FileNotFound)
 	case errors.Is(err, docker.ErrNotADirectory):
 		writeError(w, http.StatusUnprocessableEntity, problem.NotADirectory)
+	case errors.Is(err, docker.ErrFileTooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, problem.FileTooLarge)
 	default:
 		s.reply(w, r, 0, nil, err)
 	}

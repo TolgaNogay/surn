@@ -158,7 +158,7 @@ func (s *server) cleanRemoteServerInput(ctx context.Context, in remoteServerInpu
 	if sshUser == "" {
 		sshUser = "root"
 	}
-	if len(sshUser) > 64 || strings.ContainsAny(sshUser, " \t\r\n") {
+	if !project.ValidSSHUser(sshUser) {
 		fields["sshUser"] = problem.FormInvalid
 	}
 

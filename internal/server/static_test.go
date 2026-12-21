@@ -15,11 +15,12 @@ import (
 var timeZero = time.Unix(0, 0)
 
 var site = fstest.MapFS{
-	"index.html":            {Data: []byte("home")},
-	"login.html":            {Data: []byte("login page")},
-	"login/__next.tree.txt": {Data: []byte("tree")},
-	"404.html":              {Data: []byte("not found page")},
-	"_next/static/a.js":     {Data: []byte("js")},
+	"index.html":                {Data: []byte("home")},
+	"login.html":                {Data: []byte("login page")},
+	"login/__next.tree.txt":     {Data: []byte("tree")},
+	"404.html":                  {Data: []byte("not found page")},
+	"settings/update/view.html": {Data: []byte("release page")},
+	"_next/static/a.js":         {Data: []byte("js")},
 }
 
 func get(panel fs.FS, path string) *httptest.ResponseRecorder {
@@ -39,6 +40,8 @@ func TestStaticRoutes(t *testing.T) {
 		{"/", 200, "home", "no-cache"},
 		{"/login", 200, "login page", "no-cache"},
 		{"/login?next=x", 200, "login page", "no-cache"},
+		{"/settings/update/7069e49436e6d70c302e332e302d64656d6f", 200, "release page", "no-cache"},
+		{"/settings/update/not-a-release", 404, "not found page", "no-cache"},
 		{"/login/__next.tree.txt", 200, "tree", "no-cache"},
 		{"/_next/static/a.js", 200, "js", "public, max-age=31536000, immutable"},
 		{"/_next/static/gone.js", 404, "not found page", "no-cache"},

@@ -8,6 +8,8 @@ on:
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout private source
         uses: actions/checkout@v4
@@ -24,6 +26,18 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: web/package-lock.json
+
+      - name: Verify release versions and notes
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          test "$(node -p "require('./web/package.json').version")" = "$version"
+          test "$(node -p "require('./web/package-lock.json').version")" = "$version"
+          test "$(go run ./cmd/surn version)" = "$version"
+          test -s "docs/releases/${GITHUB_REF_NAME}.md"
+
+      - name: Run release tests
+        run: make test
 
       - name: Build embedded web panel
         run: make web
@@ -48,13 +62,7 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}
           generate_release_notes: false
-          body: |
-            Public release binaries and SHA-256 checksums for Surn `${{ github.ref_name }}`.
-
-            Install on Linux:
-            ```bash
-            curl -fsSL https://surn.dev/install.sh | bash
-            ```
+          body_path: docs/releases/${{ github.ref_name }}.md
           files: |
             dist/surn-*
             dist/checksums.txt

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var (
@@ -17,6 +18,28 @@ var (
 	ErrNotADirectory = errors.New("not a directory")
 	ErrFileTooLarge  = errors.New("file too large")
 )
+
+// The container can lie about file sizes or produce arbitrary output. Bound
+// bytes on the host as they arrive, rather than after an unbounded allocation.
+type fileOutput struct {
+	buffer   bytes.Buffer
+	limit    int64
+	exceeded bool
+}
+
+func (b *fileOutput) Len() int       { return b.buffer.Len() }
+func (b *fileOutput) String() string { return b.buffer.String() }
+func (b *fileOutput) Bytes() []byte  { return b.buffer.Bytes() }
+
+func (b *fileOutput) Write(p []byte) (int, error) {
+	remaining := max(int64(0), b.limit-int64(b.Len()))
+	if int64(len(p)) > remaining {
+		n, _ := b.buffer.Write(p[:remaining])
+		b.exceeded = true
+		return n, ErrFileTooLarge
+	}
+	return b.buffer.Write(p)
+}
 
 type ContainerFile struct {
 	Name string `json:"name"`
@@ -65,16 +88,21 @@ done`
 
 // ListFiles lists directory entries inside a running deployment container.
 func (d *Docker) ListFiles(ctx context.Context, deployment int64, dirPath string) ([]ContainerFile, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
 	clean, ok := CleanContainerPath(dirPath)
 	if !ok {
 		return nil, ErrFileNotFound
 	}
 	cmd := exec.CommandContext(ctx, "docker", "exec", d.container(deployment), "sh", "-c", listFilesScript, "_", clean)
 	cmd.Env = dockerEnv()
-	var stdout, stderr bytes.Buffer
+	stdout, stderr := fileOutput{limit: 1 << 20}, fileOutput{limit: 64 << 10}
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
+	if stdout.exceeded || stderr.exceeded {
+		return nil, ErrFileTooLarge
+	}
 	if err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
@@ -120,16 +148,21 @@ cat -- "$p"`
 
 // ReadFile reads a single regular file from inside a running deployment container up to maxBytes.
 func (d *Docker) ReadFile(ctx context.Context, deployment int64, filePath string, maxBytes int64) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	clean, ok := CleanContainerPath(filePath)
 	if !ok {
 		return nil, ErrFileNotFound
 	}
 	cmd := exec.CommandContext(ctx, "docker", "exec", d.container(deployment), "sh", "-c", readFileScript, "_", clean, strconv.FormatInt(maxBytes, 10))
 	cmd.Env = dockerEnv()
-	var stdout, stderr bytes.Buffer
+	stdout, stderr := fileOutput{limit: maxBytes}, fileOutput{limit: 64 << 10}
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
+	if stdout.exceeded || stderr.exceeded {
+		return nil, ErrFileTooLarge
+	}
 	if err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {

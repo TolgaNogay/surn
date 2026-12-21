@@ -170,7 +170,7 @@ func (s *server) saveServerSettingsHandler(w http.ResponseWriter, r *http.Reques
 	}
 
 	sshUser := strings.TrimSpace(in.SSHUser)
-	if sshUser == "" || len(sshUser) > 64 || strings.ContainsAny(sshUser, " \t\r\n") {
+	if !project.ValidSSHUser(sshUser) {
 		fields["sshUser"] = problem.FormInvalid
 	}
 	if in.SSHPort < 1 || in.SSHPort > 65535 {

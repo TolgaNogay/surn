@@ -16,6 +16,7 @@ import (
 	"surn/internal/problem"
 	"surn/internal/project"
 	"surn/internal/store"
+	"surn/internal/version"
 )
 
 func (s *server) generalSettings(w http.ResponseWriter, r *http.Request) {
@@ -356,12 +357,13 @@ func validTargetHost(host string) bool {
 	return true
 }
 
-const currentPanelVersion = "0.2.1"
+const currentPanelVersion = version.Current
 
 type updateSettingsView struct {
 	store.UpdateSettings
 	CurrentVersion string `json:"currentVersion"`
 	UpToDate       bool   `json:"upToDate"`
+	ReleaseID      string `json:"releaseId"`
 }
 
 func makeUpdateView(u store.UpdateSettings) updateSettingsView {
@@ -372,7 +374,8 @@ func makeUpdateView(u store.UpdateSettings) updateSettingsView {
 	return updateSettingsView{
 		UpdateSettings: u,
 		CurrentVersion: currentPanelVersion,
-		UpToDate:       latest == currentPanelVersion,
+		UpToDate:       !newerRelease(latest, currentPanelVersion),
+		ReleaseID:      releaseKey(latest),
 	}
 }
 
@@ -388,6 +391,8 @@ func (s *server) saveUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.session(w, r); !ok {
 		return
 	}
+	s.updateMu.Lock()
+	defer s.updateMu.Unlock()
 	var in store.UpdateSettings
 	if !s.readJSON(w, r, &in) {
 		return
@@ -430,6 +435,11 @@ func (s *server) saveUpdateSettings(w http.ResponseWriter, r *http.Request) {
 
 	in.LastCheckedAt = cur.LastCheckedAt
 	in.LatestVersion = cur.LatestVersion
+	if in.Channel != cur.Channel {
+		in.LastCheckedAt = 0
+		in.LatestVersion = ""
+		s.updateAttempt = time.Time{}
+	}
 	saved, err := s.store.SaveUpdateSettings(r.Context(), in, time.Now())
 	if err == nil {
 		s.audit(r, "settings.updates.update", saved.Channel, "")
@@ -441,28 +451,15 @@ func (s *server) checkUpdates(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.session(w, r); !ok {
 		return
 	}
+	s.updateMu.Lock()
+	defer s.updateMu.Unlock()
 	cur, err := s.store.UpdateSettings(r.Context())
 	if err != nil {
 		s.reply(w, r, http.StatusOK, cur, err)
 		return
 	}
 
-	latest := currentPanelVersion
-	if s.versionChecker != nil {
-		v, checkErr := s.versionChecker(r.Context(), cur.Channel)
-		if checkErr != nil {
-			s.reply(w, r, http.StatusOK, cur, checkErr)
-			return
-		}
-		if strings.TrimSpace(v) != "" {
-			latest = strings.TrimSpace(v)
-		}
-	}
-
-	now := time.Now()
-	cur.LastCheckedAt = now.Unix()
-	cur.LatestVersion = latest
-	saved, err := s.store.SaveUpdateSettings(r.Context(), cur, now)
+	saved, err := s.refreshRelease(r.Context(), cur)
 	if err == nil {
 		s.audit(r, "settings.updates.check", saved.LatestVersion, "")
 	}

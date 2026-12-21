@@ -127,7 +127,7 @@ func TestUpdateSettingsAndCheck(t *testing.T) {
 	s := newServer(c.st, c.deploys, c.dir, 10*time.Second)
 	s.versionChecker = func(_ context.Context, channel string) (string, error) {
 		if channel == "nightly" {
-			return "0.2.0-nightly", nil
+			return "0.4.0-nightly", nil
 		}
 		return "0.1.0", nil
 	}
@@ -174,7 +174,7 @@ func TestUpdateSettingsAndCheck(t *testing.T) {
 	// Check now sees new version on nightly.
 	chk := c.do("POST", "/api/settings/updates/check", "", nil)
 	c.wantStatus(chk, 200)
-	if chk.body["latestVersion"] != "0.2.0-nightly" || chk.body["upToDate"] != false {
+	if chk.body["latestVersion"] != "0.4.0-nightly" || chk.body["upToDate"] != false {
 		t.Fatalf("checked = %s", chk.raw)
 	}
 }

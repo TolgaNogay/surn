@@ -190,3 +190,12 @@ func TestServerSettingsAndValidation(t *testing.T) {
 		t.Fatalf("expected details object: %s", det.raw)
 	}
 }
+
+func TestCloudflareProxyIPDetection(t *testing.T) {
+	if !isCloudflareProxyIP("188.114.97.2") || !isCloudflareProxyIP("104.21.10.5") {
+		t.Fatal("expected Cloudflare proxy IPv4s to be detected")
+	}
+	if isCloudflareProxyIP("62.210.90.50") || isCloudflareProxyIP("not-an-ip") {
+		t.Fatal("unexpected Cloudflare proxy detection for origin/invalid IP")
+	}
+}

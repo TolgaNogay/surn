@@ -6,11 +6,12 @@ import { FormError } from "@/components/auth-shell";
 import { Field } from "@/components/field";
 import { LoadError } from "@/components/load-error";
 import { SettingsCard } from "@/components/settings-card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { api, ApiError, toApiError } from "@/lib/api";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
+import { releasePath } from "@/lib/releases";
 import { fieldTexts } from "@/lib/text";
 
 const checkCronPlaceholder = "0 * * * *";
@@ -98,6 +99,11 @@ export function UpdateSettings() {
           <span className="text-xs text-muted-foreground">
             {data.upToDate ? t("updates.upToDate") : t("updates.available", { version: data.latestVersion })}
           </span>
+          {!data.upToDate && data.latestVersion && (
+            <a href={releasePath(data.releaseId)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              {t("updates.viewUpdate")}
+            </a>
+          )}
           <Button type="button" variant="outline" size="sm" disabled={checking || busy} onClick={() => void checkNow()}>
             <DIconArrowDashedRotateClockwise className={checking ? "motion-safe:animate-spin" : ""} />
             {t("updates.checkNow")}

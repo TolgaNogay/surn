@@ -178,8 +178,14 @@ func validImageRef(ref string) bool {
 	if strings.HasPrefix(ref, "-") || strings.Contains(ref, "..") {
 		return false
 	}
-	return true
+	return imageReference.MatchString(ref)
 }
+
+var imageReference = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:@-]*$`)
+var sshLoginName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
+
+// ValidSSHUser keeps a login name separate from SSH options and shell syntax.
+func ValidSSHUser(user string) bool { return sshLoginName.MatchString(user) }
 
 // Variable is an environment variable of an app.
 type Variable struct{ Name, Value string }

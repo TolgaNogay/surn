@@ -22,6 +22,7 @@ const detail:Record<number,{category:Category;href:string}>={
  7:{category:"deploy",href:"/projects"},
  8:{category:"deploy",href:"/projects"},
  9:{category:"deploy",href:"/integrations/github"},
+ 10:{category:"security",href:"/settings/updates"},
 };
 const categoryLabels:Record<Category,Key>={interface:"newsPage.interface",security:"newsPage.security",deploy:"newsPage.deploy"};
 

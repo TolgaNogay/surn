@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it } from "vitest";
 import { news } from "@/lib/news";
+import { translator } from "@/lib/text";
 import { Appearance } from "./appearance";
 import { News } from "./news";
 
@@ -24,12 +25,12 @@ it("lets you pick a theme or follow the system", async () => {
   expect(localStorage.getItem("theme")).toBeNull();
 });
 
-it("lists the news, newest first, and marks them as read", () => {
+it("lists grouped news, newest first, and marks them as read", async () => {
   render(<News />);
-  const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-  expect(titles).toHaveLength(news.length);
-  expect(titles[0]).toBe("Uygulama menüsü ve değişkenler");
-  expect(screen.getAllByText("20 Aralık 2026")).toHaveLength(news.length);
-  expect(news.map((n) => n.id)).toEqual(news.map((_, i) => news.length - i));
-  expect(localStorage.getItem("news-seen")).toBe(String(news.length));
+  const dates = [...new Set(news.map((item) => item.date))];
+  const headings = screen.getAllByRole("heading", { level: 2 }).slice(1);
+  expect(headings.map((heading) => heading.textContent)).toEqual(dates.map((date) => new Intl.DateTimeFormat("tr", { dateStyle: "long", timeZone: "UTC" }).format(new Date(date))));
+  await userEvent.click(screen.getAllByText("Detayları göster")[0]);
+  expect(screen.getByRole("link", { name: translator("tr")(`news.${news[0].id}.title`) })).toBeVisible();
+  expect(localStorage.getItem("news-seen")).toBe(String(news[0].id));
 });

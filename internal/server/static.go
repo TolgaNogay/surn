@@ -26,6 +26,9 @@ func static(panel fs.FS) http.Handler {
 			return
 		}
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if strings.HasPrefix(name, "settings/update/") && releaseKeyPattern.MatchString(strings.TrimPrefix(name, "settings/update/")) {
+			name = "settings/update/view"
+		}
 		if name == "" {
 			name = "index.html"
 		}

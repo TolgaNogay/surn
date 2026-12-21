@@ -2,6 +2,8 @@
 
 # Surn
 
+**v0.3.0** · [Release notes / Sürüm notları](docs/releases/v0.3.0.md)
+
 **Kendi sunucunda çalışan, tek binary'li, sıfır kesintili self-hosted dağıtım ve yönetim paneli.**  
 **Self-hosted, single-binary, zero-downtime deployment & infrastructure control panel.**
 

@@ -129,7 +129,7 @@ func (s *server) oauthStart(w http.ResponseWriter, r *http.Request) {
 	})
 
 	u, err := url.Parse(ep.authURL)
-	if err != nil {
+	if err != nil || !validOAuthEndpoint(ep.authURL) {
 		http.Redirect(w, r, "/login?oauthError=oauth_failed", http.StatusFound)
 		return
 	}
@@ -378,7 +378,7 @@ func (s *server) resolveOAuthEndpoints(ctx context.Context, id string, row store
 		if err := json.NewDecoder(io.LimitReader(resp.Body, 256<<10)).Decode(&doc); err != nil {
 			return providerEndpoints{}, err
 		}
-		if doc.AuthorizationEndpoint == "" || doc.TokenEndpoint == "" || doc.UserinfoEndpoint == "" {
+		if !validOAuthEndpoint(doc.AuthorizationEndpoint) || !validOAuthEndpoint(doc.TokenEndpoint) || !validOAuthEndpoint(doc.UserinfoEndpoint) {
 			return providerEndpoints{}, errors.New("incomplete oidc discovery")
 		}
 		scopes := row.Scopes
@@ -394,6 +394,11 @@ func (s *server) resolveOAuthEndpoints(ctx context.Context, id string, row store
 	default:
 		return providerEndpoints{}, errors.New("unknown provider")
 	}
+}
+
+func validOAuthEndpoint(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.Hostname() != "" && u.User == nil && u.Fragment == ""
 }
 
 func (s *server) exchangeOAuthCode(ctx context.Context, tokenURL, clientID, clientSecret, code, redirectURI, verifier string) (string, error) {

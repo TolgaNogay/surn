@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,6 +19,12 @@ import (
 	"surn/internal/project"
 	"surn/internal/store"
 )
+
+// A Go quoted string is not a POSIX shell literal: double quotes still expand
+// dollar substitutions and backticks. Quote every remote command argument.
+func shellLiteral(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
 
 func (d *Deployer) deployRemote(ctx context.Context, dep store.Deployment, app store.App, vars []project.AppVariable, out *logFile) (int64, error) {
 	srv, err := d.store.RemoteServer(ctx, app.ServerID)
@@ -55,16 +62,18 @@ func (d *Deployer) deployRemote(ctx context.Context, dep store.Deployment, app s
 
 	var script strings.Builder
 	script.WriteString("set -eu\n")
+	script.WriteString("umask 077\n")
 	script.WriteString("command -v docker >/dev/null 2>&1 || { echo 'Docker is not installed on remote server' >&2; exit 1; }\n")
 	script.WriteString(fmt.Sprintf("mkdir -p %s && cd %s\n", appDir, appDir))
-	script.WriteString(fmt.Sprintf("printf '%%s' %q | base64 -d > .env\n", envB64))
+	script.WriteString(fmt.Sprintf("chmod 700 %s\n", appDir))
+	script.WriteString(fmt.Sprintf("printf '%%s' %q | base64 -d > .env.next\nmv -f .env.next .env\n", envB64))
 
 	switch app.SourceType {
 	case "image":
-		script.WriteString(fmt.Sprintf("docker pull %q\n", app.Image))
+		script.WriteString(fmt.Sprintf("docker pull %s\n", shellLiteral(app.Image)))
 		script.WriteString(fmt.Sprintf("docker rm -f %s >/dev/null 2>&1 || true\n", containerName))
-		script.WriteString(fmt.Sprintf("docker run -d --name %s --restart unless-stopped --env-file .env -p %d:%d %q\n",
-			containerName, port, port, app.Image))
+		script.WriteString(fmt.Sprintf("docker run -d --name %s --restart unless-stopped --env-file .env -p %d:%d %s\n",
+			containerName, port, port, shellLiteral(app.Image)))
 	case "compose":
 		composeB64 := base64.StdEncoding.EncodeToString([]byte(app.ComposeYAML))
 		script.WriteString(fmt.Sprintf("printf '%%s' %q | base64 -d > compose.yaml\n", composeB64))
@@ -79,18 +88,22 @@ func (d *Deployer) deployRemote(ctx context.Context, dep store.Deployment, app s
 			containerName, port, port, imgTag))
 	default:
 		repoURL := app.Repo
+		gitEnv := ""
 		if tok := d.githubAccessToken(ctx, app.Repo); tok != "" {
-			if strings.HasPrefix(repoURL, "https://") {
-				repoURL = "https://x-access-token:" + tok + "@" + strings.TrimPrefix(repoURL, "https://")
+			if u, err := url.Parse(repoURL); err == nil && u.Scheme == "https" {
+				// Configuration through the environment never persists the token in
+				// .git/config or the image build context.
+				basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + tok))
+				gitEnv = "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=" + shellLiteral("http.https://"+u.Host+"/.extraheader") + " GIT_CONFIG_VALUE_0=" + shellLiteral("Authorization: Basic "+basic) + " "
 			}
 		}
 		branchFlag := ""
 		if app.Branch != "" {
-			branchFlag = fmt.Sprintf("--branch %q ", app.Branch)
+			branchFlag = "--branch " + shellLiteral(app.Branch) + " "
 		}
 		imgTag := fmt.Sprintf("%s:%d", containerName, dep.ID)
 		script.WriteString("rm -rf src\n")
-		script.WriteString(fmt.Sprintf("git clone --depth 1 --single-branch %s%q src\n", branchFlag, repoURL))
+		script.WriteString(fmt.Sprintf("%sgit -c credential.helper= -c core.hooksPath=/dev/null clone --depth 1 --single-branch %s-- %s src\n", gitEnv, branchFlag, shellLiteral(repoURL)))
 		script.WriteString("cd src\n")
 		script.WriteString(fmt.Sprintf("docker build -t %s .\n", imgTag))
 		script.WriteString(fmt.Sprintf("docker rm -f %s >/dev/null 2>&1 || true\n", containerName))
@@ -140,7 +153,10 @@ func (d *Deployer) runRemoteSSH(ctx context.Context, srv store.RemoteServer, add
 	if user == "" {
 		user = "root"
 	}
-	args = append(args, user+"@"+addr, "sh -s")
+	if !project.ValidSSHUser(user) {
+		return fmt.Errorf("invalid SSH login name")
+	}
+	args = append(args, "--", user+"@"+addr, "sh -s")
 
 	limited, cancel := context.WithTimeout(ctx, max(d.timing.BuildLimit, 5*time.Minute))
 	defer cancel()

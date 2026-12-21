@@ -130,8 +130,16 @@ download_binary() {
   [ "$expected" = "$actual" ] || fail "SHA-256 checksum mismatch for ${ASSET} (expected ${expected}, got ${actual})."
   ok "Verified SHA-256 checksum"
 
-  chmod +x "${tmp_dir}/${ASSET}"
-  $SUDO mv "${tmp_dir}/${ASSET}" "$INSTALL_BIN"
+  local staged_bin
+  staged_bin="$($SUDO mktemp "${INSTALL_BIN}.XXXXXX")"
+  if ! $SUDO install -m 0755 "${tmp_dir}/${ASSET}" "$staged_bin"; then
+    $SUDO rm -f "$staged_bin"
+    fail "Could not stage the verified binary."
+  fi
+  if ! $SUDO mv -f "$staged_bin" "$INSTALL_BIN"; then
+    $SUDO rm -f "$staged_bin"
+    fail "Could not replace the installed binary."
+  fi
   ok "Installed binary to ${INSTALL_BIN}"
 }
 
@@ -164,7 +172,8 @@ WantedBy=multi-user.target
 EOF
 
   $SUDO systemctl daemon-reload
-  $SUDO systemctl enable --now surn
+  $SUDO systemctl enable surn
+  $SUDO systemctl restart surn
   ok "surn.service is active and running"
 }
 

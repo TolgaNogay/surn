@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"surn/internal/problem"
@@ -184,11 +185,15 @@ func (s *server) checkDomainDNS(w http.ResponseWriter, r *http.Request) {
 				switch {
 				case slices.Contains(resolved, serverIP):
 					status = "verified"
+				case slices.ContainsFunc(resolved, isCloudflareProxyIP):
+					status = "proxied"
 				case len(resolved) > 0:
 					status = "rejected"
 				default:
 					status = "unverified"
 				}
+			} else if slices.ContainsFunc(resolved, isCloudflareProxyIP) {
+				status = "proxied"
 			} else if len(resolved) > 0 {
 				status = "rejected"
 			}
@@ -210,4 +215,33 @@ func (s *server) checkDomainDNS(w http.ResponseWriter, r *http.Request) {
 		"serverIp": serverIP,
 		"records":  records,
 	}, nil)
+}
+
+var cloudflareIPv4Prefixes = func() []netip.Prefix {
+	cidrs := []string{
+		"173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+		"141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+		"197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+		"104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+	}
+	out := make([]netip.Prefix, 0, len(cidrs))
+	for _, c := range cidrs {
+		if p, err := netip.ParsePrefix(c); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}()
+
+func isCloudflareProxyIP(raw string) bool {
+	addr, err := netip.ParseAddr(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	for _, p := range cloudflareIPv4Prefixes {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }

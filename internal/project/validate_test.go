@@ -16,6 +16,29 @@ func TestCleanName(t *testing.T) {
 	}
 }
 
+func TestImageReferencesAndSSHUsersRejectCommandSyntax(t *testing.T) {
+	for _, good := range []string{"nginx:alpine", "ghcr.io/example/app:V2", "localhost:5000/team/app", "repo/image@sha256:" + strings.Repeat("a", 64)} {
+		if !validImageRef(good) {
+			t.Errorf("valid image rejected: %q", good)
+		}
+	}
+	for _, bad := range []string{`nginx:$(printf x)`, `nginx:\x60printf-x\x60`, `nginx;id`, `nginx'quoted`, `nginx\\x`, `--help`} {
+		if validImageRef(bad) {
+			t.Errorf("command syntax accepted: %q", bad)
+		}
+	}
+	for _, good := range []string{"root", "ubuntu", "_service", "deploy-user", "service.user"} {
+		if !ValidSSHUser(good) {
+			t.Errorf("valid SSH user rejected: %q", good)
+		}
+	}
+	for _, bad := range []string{"-oProxyCommand=id", "user@host", "name;id", "name\nroot", "$(id)", "a`id`", ""} {
+		if ValidSSHUser(bad) {
+			t.Errorf("invalid SSH user accepted: %q", bad)
+		}
+	}
+}
+
 func TestCleanDescription(t *testing.T) {
 	for typed, want := range map[string]string{"": "", "  ": "", " ilk\nsatır ": "ilk satır", strings.Repeat("ş", 200): strings.Repeat("ş", 200)} {
 		if got, wrong := CleanDescription(typed); got != want || wrong != "" {

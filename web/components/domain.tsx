@@ -141,6 +141,11 @@ export function Domain() {
                     <DIconCheck className="size-3.5" />
                     {t("domain.statusVerified")}
                   </span>
+                ) : check?.status === "proxied" ? (
+                  <span className="inline-flex items-center gap-1 font-medium text-orange-600 dark:text-orange-400" title={check.resolved.join(", ")}>
+                    <DIconCheck className="size-3.5" />
+                    {t("domain.statusProxied")}
+                  </span>
                 ) : check?.status === "rejected" ? (
                   <span className="font-medium text-destructive" title={check.resolved.join(", ")}>
                     {t("domain.statusRejected")}
@@ -367,21 +372,27 @@ function DomainDialog({index, save, close}: {index:number; save:(rows:DomainReco
                   const statusLabel =
                     rec.status === "verified"
                       ? t("domain.statusVerified")
-                      : rec.status === "rejected"
-                        ? t("domain.statusRejected")
-                        : t("domain.statusUnverified");
+                      : rec.status === "proxied"
+                        ? t("domain.statusProxied")
+                        : rec.status === "rejected"
+                          ? t("domain.statusRejected")
+                          : t("domain.statusUnverified");
                   const dotClass =
                     rec.status === "verified"
                       ? "bg-emerald-500"
-                      : rec.status === "rejected"
-                        ? "bg-destructive"
-                        : "bg-amber-500";
+                      : rec.status === "proxied"
+                        ? "bg-orange-500"
+                        : rec.status === "rejected"
+                          ? "bg-destructive"
+                          : "bg-amber-500";
                   const textClass =
                     rec.status === "verified"
                       ? "text-emerald-600 dark:text-emerald-400"
-                      : rec.status === "rejected"
-                        ? "text-destructive"
-                        : "text-amber-600 dark:text-amber-400";
+                      : rec.status === "proxied"
+                        ? "text-orange-600 dark:text-orange-400"
+                        : rec.status === "rejected"
+                          ? "text-destructive"
+                          : "text-amber-600 dark:text-amber-400";
                   return (
                     <tr key={rec.host} className="*:px-3.5 *:py-2.5">
                       <td className="font-mono font-semibold whitespace-nowrap">{typeLabel}</td>

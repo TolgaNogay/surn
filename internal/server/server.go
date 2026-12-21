@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/netip"
+	"sync"
 	"time"
 
 	"surn/internal/auth"
@@ -20,17 +21,20 @@ import (
 	"surn/internal/monitor"
 	"surn/internal/problem"
 	"surn/internal/store"
+	"surn/internal/updater"
 )
 
 const maxBody = 64 << 10
 
 type Options struct {
+	Updater        *updater.Manager
 	TrustedProxies []netip.Prefix
 	TrustedOrigin  string
 	BodyTimeout    time.Duration
 }
 
 type server struct {
+	updater        *updater.Manager
 	monitor        *monitor.Monitor
 	store          *store.Store
 	deploys        *deployer.Deployer
@@ -46,6 +50,8 @@ type server struct {
 	bodyTimeout    time.Duration
 	ipDetector     func(context.Context) (string, string)
 	versionChecker func(context.Context, string) (string, error)
+	updateMu       sync.Mutex
+	updateAttempt  time.Time
 	oauthClient    *http.Client
 	smtpTestSender func(context.Context, string, int, string, string, int, string, string, *mail.Address, []string, string, string, string) error
 	backupHooks    backup.Hooks
@@ -63,6 +69,7 @@ func NewWithOptions(st *store.Store, deploys *deployer.Deployer, dataDir string,
 	}
 	s := newServer(st, deploys, dataDir, timeout)
 	s.monitor = m
+	s.updater = opts.Updater
 	s.trustedProxies = opts.TrustedProxies
 	s.trustedOrigin = opts.TrustedOrigin
 	return s.handler(panel)
@@ -78,8 +85,9 @@ func newServer(st *store.Store, deploys *deployer.Deployer, dataDir string, body
 		webhooks: auth.NewLimiter(30, time.Minute, time.Now),
 		hashing:  make(chan struct{}, 4),
 
-		terminals:   make(chan struct{}, 4),
-		bodyTimeout: bodyTimeout,
+		terminals:      make(chan struct{}, 4),
+		bodyTimeout:    bodyTimeout,
+		versionChecker: githubReleaseVersion,
 	}
 }
 
