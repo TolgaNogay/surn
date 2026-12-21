@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Surn One-Line Installer (https://surn.dev)
+REPO="TolgaNogay/surn"
+INSTALL_BIN="/usr/local/bin/surn"
+DATA_DIR="${SURN_DATA_DIR:-/var/lib/surn}"
+PORT="${SURN_PORT:-8000}"
+
+BOLD='\033[1m'
+CYAN='\033[0;36m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+RED='\033[0;31m'
+RESET='\033[0m'
+
+print_banner() {
+  printf "${CYAN}${BOLD}"
+  cat <<'EOF'
+  ____  _   _ ____  _   _       ____  _______     __
+ / ___|| | | |  _ \| \ | |     |  _ \| ____\ \   / /
+ \___ \| | | | |_) |  \| |     | | | |  _|  \ \ / / 
+  ___) | |_| |  _ <| |\  |  _  | |_| | |___  \ V /  
+ |____/ \___/|_| \_\_| \_| (_) |____/|_____|  \_/   
+EOF
+  printf "${RESET}\n"
+  printf "${BOLD}Surn Self-Hosted Deployment & Infrastructure Panel${RESET}\n"
+  printf "https://surn.dev · https://github.com/%s\n\n" "$REPO"
+}
+
+log()  { printf "${CYAN}==>${RESET} %s\n" "$*"; }
+ok()   { printf "${GREEN} ✓ ${RESET} %s\n" "$*"; }
+warn() { printf "${YELLOW} ! ${RESET} %s\n" "$*"; }
+fail() { printf "${RED} ✗ ${RESET} %s\n" "$*" >&2; exit 1; }
+
+require_root() {
+  if [ "${EUID:-$(id -u)}" -ne 0 ]; then
+    if command -v sudo >/dev/null 2>&1; then
+      SUDO="sudo"
+    else
+      fail "Please run as root or install sudo."
+    fi
+  else
+    SUDO=""
+  fi
+}
+
+detect_platform() {
+  local raw_os raw_arch
+  raw_os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+  raw_arch="$(uname -m)"
+
+  case "$raw_os" in
+    linux)  OS="linux" ;;
+    darwin) OS="darwin" ;;
+    *)      fail "Unsupported OS: $raw_os" ;;
+  esac
+
+  case "$raw_arch" in
+    x86_64|amd64)  ARCH="amd64" ;;
+    aarch64|arm64) ARCH="arm64" ;;
+    *)             fail "Unsupported architecture: $raw_arch" ;;
+  esac
+
+  ASSET="surn-${OS}-${ARCH}"
+  ok "Detected platform: ${OS}/${ARCH}"
+}
+
+detect_ip() {
+  PUBLIC_IP="$(curl -fsSL --max-time 4 https://api.ipify.org 2>/dev/null || true)"
+  if [ -z "$PUBLIC_IP" ]; then
+    PUBLIC_IP="$(curl -fsSL --max-time 4 https://ifconfig.me 2>/dev/null || true)"
+  fi
+  if [ -z "$PUBLIC_IP" ]; then
+    PUBLIC_IP="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+  fi
+  if [ -z "$PUBLIC_IP" ]; then
+    PUBLIC_IP="127.0.0.1"
+  fi
+}
+
+ensure_docker() {
+  if command -v docker >/dev/null 2>&1; then
+    ok "Docker is already installed"
+    return
+  fi
+  if [ "$OS" != "linux" ]; then
+    warn "Docker not found. Please install Docker Desktop before deploying apps."
+    return
+  fi
+  log "Installing Docker..."
+  curl -fsSL https://get.docker.com | $SUDO sh
+  $SUDO systemctl enable --now docker >/dev/null 2>&1 || true
+  ok "Docker installed and running"
+}
+
+download_binary() {
+  local tmp_dir base_url version_tag expected actual
+  tmp_dir="$(mktemp -d)"
+  trap 'rm -rf "$tmp_dir"' EXIT
+
+  version_tag="${SURN_VERSION:-latest}"
+  if [ "$version_tag" = "latest" ]; then
+    base_url="https://github.com/${REPO}/releases/latest/download"
+  else
+    base_url="https://github.com/${REPO}/releases/download/${version_tag}"
+  fi
+
+  log "Downloading ${ASSET} (${version_tag})..."
+  curl -fsSL "${base_url}/${ASSET}" -o "${tmp_dir}/${ASSET}" || fail "Failed to download ${ASSET}"
+  curl -fsSL "${base_url}/checksums.txt" -o "${tmp_dir}/checksums.txt" || fail "Failed to download checksums.txt"
+
+  expected="$(awk -v file="$ASSET" '$2 == file {print $1}' "${tmp_dir}/checksums.txt")"
+  [ -n "$expected" ] || fail "Checksum entry not found for ${ASSET}"
+
+  if command -v sha256sum >/dev/null 2>&1; then
+    actual="$(sha256sum "${tmp_dir}/${ASSET}" | awk '{print $1}')"
+  else
+    actual="$(shasum -a 256 "${tmp_dir}/${ASSET}" | awk '{print $1}')"
+  fi
+  [ "$expected" = "$actual" ] || fail "Checksum mismatch for ${ASSET}"
+  ok "Verified SHA-256 checksum"
+
+  chmod +x "${tmp_dir}/${ASSET}"
+  $SUDO mv "${tmp_dir}/${ASSET}" "$INSTALL_BIN"
+  ok "Installed binary to ${INSTALL_BIN}"
+}
+
+setup_systemd() {
+  $SUDO mkdir -p "$DATA_DIR"
+  if [ "$OS" != "linux" ] || ! command -v systemctl >/dev/null 2>&1; then
+    warn "systemd not available; start manually with: SURN_ADDR=0.0.0.0:${PORT} SURN_DATA_DIR=${DATA_DIR} SURN_URL=http://${PUBLIC_IP}:${PORT} surn serve"
+    return
+  fi
+
+  log "Configuring systemd service (surn.service)..."
+  $SUDO tee /etc/systemd/system/surn.service >/dev/null <<EOF
+[Unit]
+Description=Surn Deployment & Infrastructure Panel
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=SURN_ADDR=0.0.0.0:${PORT}
+Environment=SURN_DATA_DIR=${DATA_DIR}
+Environment=SURN_URL=http://${PUBLIC_IP}:${PORT}
+ExecStart=${INSTALL_BIN} serve
+Restart=always
+RestartSec=3
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+  $SUDO systemctl daemon-reload
+  $SUDO systemctl enable --now surn
+  ok "surn.service is active and running"
+}
+
+main() {
+  print_banner
+  require_root
+  command -v curl >/dev/null 2>&1 || fail "curl is required."
+  detect_platform
+  detect_ip
+  ensure_docker
+  download_binary
+  setup_systemd
+
+  local setup_url
+  setup_url="$($SUDO env SURN_DATA_DIR="$DATA_DIR" SURN_URL="http://${PUBLIC_IP}:${PORT}" "$INSTALL_BIN" setup-link 2>/dev/null | grep -Eo 'https?://[^ ]+' | head -n 1 || true)"
+
+  printf "\n${GREEN}${BOLD}Surn is ready!${RESET}\n"
+  printf "  Panel URL   : ${BOLD}http://%s:%s${RESET}\n" "$PUBLIC_IP" "$PORT"
+  if [ -n "$setup_url" ]; then
+    printf "  Setup Link  : ${CYAN}${BOLD}%s${RESET}\n" "$setup_url"
+  else
+    printf "  Setup Link  : Run ${BOLD}SURN_DATA_DIR=%s surn setup-link${RESET}\n" "$DATA_DIR"
+  fi
+  printf "  Data Dir    : %s\n" "$DATA_DIR"
+  printf "  Logs        : journalctl -u surn -f\n\n"
+}
+
+main "$@"
