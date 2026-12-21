@@ -126,6 +126,10 @@ func (f *Docker) CheckoutWithSSH(ctx context.Context, repo, ref, dest, privateKe
 	return docker.Commit{Hash: "0123456789abcdef", Message: "SSH checkout"}, f.do(ctx, "checkout-ssh %s %s", repo, ref)
 }
 
+func (f *Docker) CheckoutWithToken(ctx context.Context, repo, ref, dest, token string, isCommit bool, log io.Writer) (docker.Commit, error) {
+	return docker.Commit{Hash: "0123456789abcdef", Message: "Token checkout"}, f.do(ctx, "checkout-token %s %s", repo, ref)
+}
+
 func (f *Docker) Build(ctx context.Context, dir string, id int64, opts docker.BuildOpts, log io.Writer) error {
 	fmt.Fprintln(log, "\x1b[32mbuild output\x1b[0m")
 	err := f.do(ctx, "build %d", id)
@@ -135,6 +139,27 @@ func (f *Docker) Build(ctx context.Context, dir string, id int64, opts docker.Bu
 		f.mu.Unlock()
 	}
 	return err
+}
+
+func (f *Docker) PullImage(ctx context.Context, image string, id int64, log io.Writer) error {
+	fmt.Fprintf(log, "pulling %s\n", image)
+	return f.do(ctx, "pull %s %d", image, id)
+}
+
+func (f *Docker) DeployCompose(ctx context.Context, s docker.ComposeSpec, log io.Writer) error {
+	fmt.Fprintf(log, "compose up %s\n", s.PrimaryService)
+	err := f.do(ctx, "compose %d", s.Deployment)
+	if err == nil {
+		f.set(s.Deployment, !f.Crash, true)
+		f.mu.Lock()
+		f.started = docker.Spec{Deployment: s.Deployment, Project: s.Project, App: s.App, Port: s.Port, Alias: s.Alias, Env: s.Env}
+		f.mu.Unlock()
+	}
+	return err
+}
+
+func (f *Docker) RemoveCompose(ctx context.Context, _ string, appID int64) error {
+	return f.do(ctx, "compose-down %d", appID)
 }
 
 func (f *Docker) Start(ctx context.Context, s docker.Spec) error {
@@ -163,6 +188,13 @@ func (f *Docker) Probe(context.Context, string, string, string) (int, error) {
 		return 200, nil
 	}
 	return f.Status, nil
+}
+
+func (f *Docker) ProbeTCP(context.Context, string) error {
+	if f.Status >= 500 {
+		return errors.New("connection refused")
+	}
+	return nil
 }
 
 func (f *Docker) KeepRunning(ctx context.Context, id int64) error { return f.do(ctx, "keep %d", id) }

@@ -72,7 +72,7 @@ export function AccountMenu() {
                 </Fragment>
               ))}
               <Menu.Separator className="my-1.5 h-px bg-border" />
-              <Menu.Item onClick={logout} className={menuRow}>
+              <Menu.Item onClick={logout} className={`${menuRow} text-destructive data-highlighted:bg-destructive/10 data-highlighted:text-destructive`}>
                 <DIconLogout className="size-4" />
                 {t("account.logout")}
               </Menu.Item>

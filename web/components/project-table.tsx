@@ -6,7 +6,7 @@ import { useState } from "react";
 import { ProjectDialog } from "@/components/project-dialog";
 import { Table } from "@/components/table";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { environmentPath, type Project } from "@/lib/api";
+import { environmentPath, projectIconPath, type Project } from "@/lib/api";
 import { useText } from "@/lib/language";
 
 export function ProjectTable({ projects, onChanged }: { projects: Project[]; onChanged: () => void }) {
@@ -23,8 +23,13 @@ export function ProjectTable({ projects, onChanged }: { projects: Project[]; onC
             <tr key={project.id} className="hover:bg-muted/40">
               <td className="px-4 py-3">
                 <Link href={path} className="flex items-center gap-3 rounded-lg font-semibold outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
-                    <DIconGrid className="size-4" />
+                  <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg border bg-background text-muted-foreground">
+                    {project.icon ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={projectIconPath(project)} alt={project.name} className="size-full object-cover" />
+                    ) : (
+                      <DIconGrid className="size-4" />
+                    )}
                   </span>
                   {project.name}
                 </Link>

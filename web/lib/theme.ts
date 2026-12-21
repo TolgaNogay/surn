@@ -1,5 +1,6 @@
 "use client";
 
+import { applyAppearance } from "./appearance-script";
 import { useSyncExternalStore } from "react";
 
 /** null follows the system. */
@@ -29,6 +30,7 @@ function isDark(): boolean {
 
 function apply() {
   document.documentElement.classList.toggle("dark", isDark());
+  applyAppearance();
 }
 
 /** Going back to what the system uses means following it again. */

@@ -70,3 +70,7 @@ func requireRow(res sql.Result, err, none error) error {
 	}
 	return err
 }
+
+func (s *Store) UpdateProfile(ctx context.Context, name, username, email string) error {
+	return s.change(ctx, "UPDATE admin SET full_name=?,username=?,email=? WHERE id=1", name, username, email)
+}

@@ -49,6 +49,7 @@ type server struct {
 	oauthClient    *http.Client
 	smtpTestSender func(context.Context, string, int, string, string, int, string, string, *mail.Address, []string, string, string, string) error
 	backupHooks    backup.Hooks
+	dnsLookup      func(context.Context, string) ([]string, error)
 }
 
 func New(st *store.Store, deploys *deployer.Deployer, dataDir string, panel fs.FS, m *monitor.Monitor) http.Handler {
@@ -69,9 +70,9 @@ func NewWithOptions(st *store.Store, deploys *deployer.Deployer, dataDir string,
 
 func newServer(st *store.Store, deploys *deployer.Deployer, dataDir string, bodyTimeout time.Duration) *server {
 	return &server{monitor: &monitor.Monitor{},
-		store:   st,
-		deploys: deploys,
-		dataDir: dataDir,
+		store:    st,
+		deploys:  deploys,
+		dataDir:  dataDir,
 		logins:   auth.NewLimiter(10, 15*time.Minute, time.Now),
 		codes:    auth.NewLimiter(10, 15*time.Minute, time.Now),
 		webhooks: auth.NewLimiter(30, time.Minute, time.Now),
@@ -92,6 +93,7 @@ func (s *server) handler(panel fs.FS) http.Handler {
 	mux.HandleFunc("GET /auth/{provider}/callback", s.oauthCallback)
 	mux.HandleFunc("POST /api/logout", s.logout)
 	mux.HandleFunc("GET /api/me", s.me)
+	mux.HandleFunc("PUT /api/me", s.updateProfile)
 	mux.HandleFunc("GET /api/avatar", s.avatar)
 	mux.HandleFunc("PUT /api/avatar", s.setAvatar)
 	mux.HandleFunc("DELETE /api/avatar", s.deleteAvatar)
@@ -99,8 +101,10 @@ func (s *server) handler(panel fs.FS) http.Handler {
 	mux.HandleFunc("POST /api/2fa/setup", s.setupTwoFactor)
 	mux.HandleFunc("POST /api/2fa/enable", s.enableTwoFactor)
 	mux.HandleFunc("POST /api/2fa/disable", s.disableTwoFactor)
+	mux.HandleFunc("POST /api/password", s.changePassword)
 	mux.HandleFunc("GET /api/terminal/{target}", s.terminal)
 	mux.HandleFunc("POST /api/webhooks/deploy/{token}", s.triggerWebhook)
+	mux.HandleFunc("POST /api/webhooks/github", s.githubWebhookHandler)
 	mux.HandleFunc("GET /mcp", s.mcpHandler)
 	mux.HandleFunc("POST /mcp", s.mcpHandler)
 	s.projectRoutes(mux)

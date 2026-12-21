@@ -207,6 +207,27 @@ func (s *server) session(w http.ResponseWriter, r *http.Request) (tokenHash []by
 		}
 	}
 	if !ok {
+		if authHeader := strings.TrimSpace(r.Header.Get("Authorization")); strings.HasPrefix(authHeader, "Bearer surn_") {
+			rawToken := strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+			if rawToken != "" {
+				adv, err := s.store.AdvancedSettings(r.Context())
+				if err != nil {
+					internalError(w, r, err)
+					return nil, false
+				}
+				if adv.APIAccess == "enabled" {
+					tokenHash = hashToken(rawToken)
+					if _, valid, err := s.store.LookupAPIKeyByHash(r.Context(), tokenHash, time.Now()); err != nil {
+						internalError(w, r, err)
+						return nil, false
+					} else if valid {
+						ok = true
+					}
+				}
+			}
+		}
+	}
+	if !ok {
 		writeError(w, http.StatusUnauthorized, problem.SessionNeeded)
 	}
 	return tokenHash, ok

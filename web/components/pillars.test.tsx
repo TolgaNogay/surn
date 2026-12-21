@@ -8,6 +8,7 @@ import { BackupSettings } from "./backup-settings";
 import { EmailSettings } from "./email-settings";
 import { GeneralSettings } from "./general-settings";
 import { SecurityPanels } from "./security-panels";
+import { ServerSettings } from "./server-settings";
 import { GlobalVariablesPage, ProjectVariablesPage } from "./shared-variables";
 import { SSHKeysPage } from "./ssh-keys";
 import { ScanningSettings } from "./scanning-settings";
@@ -676,4 +677,80 @@ it("manages database backup schedule, S3 validation, retention, and executions",
 
   await userEvent.click(screen.getByRole("button", { name: "Silinenleri temizle" }));
   expect(await screen.findByText("Henüz yedekleme yürütmesi yok.")).toBeInTheDocument();
+});
+
+it("manages server overview, connection settings, address reveal, and details fetch", async () => {
+  let state = {
+    name: "localhost",
+    description: "This is the server where Surn is running on.",
+    hasAddress: true,
+    sshUser: "root",
+    sshPort: 22,
+    timeoutSec: 10,
+    timezone: "UTC",
+    wildcardDomain: "",
+    reachable: true,
+    lastValidatedAt: 1,
+    updatedAt: 1,
+  };
+  const mock = vi.fn(async (path: string, init?: RequestInit) => {
+    const key = `${init?.method ?? "GET"} ${path}`;
+    if (key === "GET /api/servers") {
+      return new Response(JSON.stringify(state), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    if (key === "GET /api/servers/address") {
+      return new Response(JSON.stringify({ address: "37.155.19.121" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    if (key === "POST /api/servers/details") {
+      return new Response(
+        JSON.stringify({
+          ...state,
+          details: {
+            hostname: "surn-node-1",
+            os: "linux",
+            arch: "amd64",
+            cpus: 4,
+            dockerReady: true,
+            memoryUsedBytes: 2147483648,
+            memoryTotalBytes: 8589934592,
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (key === "PUT /api/servers") {
+      const body = JSON.parse(String(init?.body));
+      state = {
+        ...state,
+        name: body.name,
+        description: body.description,
+        sshUser: body.sshUser,
+        sshPort: body.sshPort,
+        timeoutSec: body.timeoutSec,
+        timezone: body.timezone,
+        wildcardDomain: body.wildcardDomain,
+      };
+      return new Response(JSON.stringify(state), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    throw new TypeError(`Unexpected ${key}`);
+  });
+  vi.stubGlobal("fetch", mock);
+
+  render(<ServerSettings />);
+  expect(await screen.findByText("localhost")).toBeInTheDocument();
+  expect(screen.getByText("Sunucuya erişilebiliyor, doğrulandı ve kaynak barındırmaya hazır.")).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole("button", { name: "Sunucu bilgilerini getir" }));
+  expect(await screen.findByText("linux / amd64")).toBeInTheDocument();
+  expect(screen.getByText("4 vCPU (surn-node-1)")).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole("button", { name: "IP adresi veya domain: göster" }));
+  expect(await screen.findByDisplayValue("37.155.19.121")).toBeInTheDocument();
+
+  const nameInput = screen.getByLabelText("Ad");
+  await userEvent.clear(nameInput);
+  await userEvent.type(nameInput, "prod-eu");
+  await userEvent.click(screen.getByRole("button", { name: "Kaydet" }));
+  await waitFor(() => expect(mock.mock.calls.filter(([u, init]) => u === "/api/servers" && init?.method === "PUT")).toHaveLength(1));
+  expect(await screen.findByRole("status")).toHaveTextContent("Kaydedildi");
 });

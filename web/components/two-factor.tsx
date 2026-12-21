@@ -4,6 +4,7 @@ import { DIconCopy, DIconDownload, DIconShieldCheck } from "@dokedu/icons/react"
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { FormError } from "@/components/auth-shell";
 import { Field } from "@/components/field";
+import { SettingsCard } from "@/components/settings-card";
 import { PasswordInput } from "@/components/password-input";
 import { QrCode } from "@/components/qr-code";
 import { Button } from "@/components/ui/button";
@@ -41,17 +42,17 @@ export function TwoFactor() {
   }
 
   return (
-    <section className="max-w-xl rounded-xl border bg-card p-5 sm:p-6">
-      <div className="flex items-center gap-2">
-        <h2 className="font-semibold">{t("twoFactor.title")}</h2>
+    <SettingsCard className="flex h-full min-w-0 flex-col [&>div:last-child]:flex-1" header={<div className="flex items-center gap-2">
+        <h2 className="text-sm font-medium">{t("twoFactor.title")}</h2>
         {status?.enabled && (
           <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
             <DIconShieldCheck className="size-3.5" />
             {t("twoFactor.badge")}
           </span>
         )}
-      </div>
-      <p className="mt-1 text-sm text-muted-foreground">
+      </div>}>
+      <div>
+      <p className="text-sm text-muted-foreground">
         {t("twoFactor.text")}
       </p>
       <div className="mt-5 space-y-5">
@@ -91,7 +92,8 @@ export function TwoFactor() {
         )}
         <FormError problem={error} />
       </div>
-    </section>
+      </div>
+    </SettingsCard>
   );
 }
 

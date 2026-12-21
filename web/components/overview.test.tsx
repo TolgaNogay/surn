@@ -41,6 +41,16 @@ it("says when Docker is off and nothing was deployed", async () => {
   expect(await screen.findByText("Henüz yayın yok.")).toBeInTheDocument();
 });
 
+it("shows projects with custom icons when uploaded", async () => {
+  stubApi({
+    ...replies,
+    "GET /api/projects": { status: 200, body: [{ ...project, icon: "abc123" }] },
+  });
+  render(<Overview />);
+  const img = await screen.findByRole("img", { name: "Blog" });
+  expect(img).toHaveAttribute("src", "/api/projects/1/icon?v=abc123");
+});
+
 it("starts with an invitation when there is no project", async () => {
   stubApi({ ...replies, "GET /api/projects": { status: 200, body: [] } });
   render(<Overview />);

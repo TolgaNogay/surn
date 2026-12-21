@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ProjectDialog } from "@/components/project-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { environmentPath, type Project } from "@/lib/api";
+import { environmentPath, projectIconPath, type Project } from "@/lib/api";
 import { useText } from "@/lib/language";
 
 export function ProjectCards({ projects, onChanged }: { projects: Project[]; onChanged: () => void }) {
@@ -19,8 +19,13 @@ export function ProjectCards({ projects, onChanged }: { projects: Project[]; onC
           return (
             <li key={project.id} className="relative flex flex-col rounded-xl border border-b-2 bg-card px-4 transition-colors hover:border-foreground/25">
               <div className="flex flex-1 items-center gap-3 py-4">
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg border text-muted-foreground">
-                  <DIconGrid className="size-4" />
+                <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg border text-muted-foreground">
+                  {project.icon ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={projectIconPath(project)} alt={project.name} className="size-full object-cover" />
+                  ) : (
+                    <DIconGrid className="size-4" />
+                  )}
                 </span>
                 <div className="min-w-0">
                   {/* The link covers the whole card, below the two buttons. */}

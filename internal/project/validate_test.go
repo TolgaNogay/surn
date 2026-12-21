@@ -47,17 +47,26 @@ func TestCleanSlug(t *testing.T) {
 
 // These values end up in git and proxy settings later, so nothing may change their meaning there.
 func TestAppClean(t *testing.T) {
-	good := App{Name: "web", Repo: "https://github.com/ada/web", Branch: "main", Domain: "", Port: 3000}
+	good := App{Name: "web", Repo: "https://github.com/ada/web", Branch: "main", Domain: "", Port: 3000, Kind: "application", SourceType: "git", HealthMode: "http"}
 	if got, fields := good.Clean(); len(fields) != 0 || got != good {
 		t.Errorf("got %+v, %v", got, fields)
 	}
 	typed := App{Name: " Web ", Repo: " https://github.com/ada/web.git/ ", Branch: " feature/a_b.1 ", Domain: " HTTPS://Www.Example.COM/ ", Port: 80}
-	want := App{Name: "web", Repo: "https://github.com/ada/web.git", Branch: "feature/a_b.1", Domain: "www.example.com", Port: 80}
+	want := App{Name: "web", Repo: "https://github.com/ada/web.git", Branch: "feature/a_b.1", Domain: "www.example.com", Port: 80, Kind: "application", SourceType: "git", HealthMode: "http"}
 	if got, fields := typed.Clean(); len(fields) != 0 || got != want {
 		t.Errorf("got %+v, %v", got, fields)
 	}
-	if got, _ := (App{Name: "web", Repo: good.Repo}).Clean(); got.Branch != "" || got.Port != 3000 {
+	if got, _ := (App{Name: "web", Repo: good.Repo}).Clean(); got.Branch != "" || got.Port != 3000 || got.SourceType != "git" || got.Kind != "application" {
 		t.Errorf("defaults = %+v", got)
+	}
+	if got, fields := (App{Name: "pg", Kind: "database", SourceType: "image", Image: "postgres:16-alpine", Port: 5432}).Clean(); len(fields) != 0 || got.HealthMode != "tcp" {
+		t.Errorf("database clean = %+v, fields = %v", got, fields)
+	}
+	if _, fields := (App{Name: "badimg", SourceType: "image", Image: "bad image", Port: 80}).Clean(); fields["image"] != "image_invalid" {
+		t.Errorf("bad image fields = %v", fields)
+	}
+	if _, fields := (App{Name: "badcomp", SourceType: "compose", ComposeYAML: " ", Port: 80}).Clean(); fields["composeYaml"] != "compose_invalid" {
+		t.Errorf("bad compose fields = %v", fields)
 	}
 	change := map[string]func(*App, string){
 		"name":        func(a *App, v string) { a.Name = v },

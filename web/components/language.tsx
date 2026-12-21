@@ -1,11 +1,15 @@
 "use client";
 
+import Image from "next/image";
+import { SettingsCard } from "@/components/settings-card";
 import { Menu } from "@base-ui/react/menu";
 import { DIconCheck, DIconGlobe } from "@dokedu/icons/react";
 import { buttonVariants } from "@/components/ui/button";
 import { menuPopup, menuRow } from "@/components/ui/menu";
 import { useLanguage, useText } from "@/lib/language";
 import { languageCodes, languages, type Language } from "@/lib/languages";
+
+const flags: Record<Language,string> = {tr:"tr",en:"gb",de:"de",fr:"fr",ko:"kr"};
 
 /** The settings page. */
 export function LanguageChoice() {
@@ -15,21 +19,22 @@ export function LanguageChoice() {
     <label
       key={title}
       lang={value ?? undefined}
-      className="flex cursor-pointer items-center justify-between gap-3 px-5 py-3.5 text-sm font-medium outline-none has-checked:text-primary has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-focus-visible:ring-inset sm:px-6"
+      className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-4 text-sm font-medium outline-none motion-safe:transition-colors hover:border-primary/40 has-checked:border-primary has-checked:bg-primary/5 has-checked:text-primary has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
     >
       <input type="radio" name="language" className="peer sr-only" checked={choice === value} onChange={() => choose(value)} />
-      {title}
+      <span className="flex items-center gap-3"><span aria-hidden="true" className="grid size-9 place-items-center rounded-lg bg-muted text-xs font-semibold uppercase">{value ? <Image src={`/flags/${flags[value]}.svg`} alt="" width={32} height={24} unoptimized className="h-6 w-8 rounded-sm object-cover shadow-sm"/> : <DIconGlobe className="size-4"/>}</span>{title}</span>
       <DIconCheck className="size-4 opacity-0 peer-checked:opacity-100" />
     </label>
   );
   return (
-    <fieldset className="max-w-xl overflow-hidden rounded-xl border bg-card">
+    <SettingsCard title={t("language.choose")}><fieldset>
+      <p className="mb-5 text-sm text-muted-foreground">{t("preferences.languageText")}</p>
       <legend className="sr-only">{t("language.choose")}</legend>
-      <div className="divide-y">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {option(null, t("language.system"))}
         {languageCodes.map((code) => option(code, languages[code].name))}
       </div>
-    </fieldset>
+    </fieldset></SettingsCard>
   );
 }
 

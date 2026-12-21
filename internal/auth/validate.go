@@ -36,6 +36,17 @@ func (r Registration) Validate() (clean Registration, fields map[string]problem.
 	r.Email = strings.ToLower(strings.TrimSpace(r.Email))
 
 	fields = CheckPassword(r.Password, r.PasswordConfirm)
+	return r.validateProfile(fields)
+}
+
+func (r Registration) ValidateProfile() (Registration, map[string]problem.Code) {
+	r.FullName = strings.TrimSpace(r.FullName)
+	r.Username = strings.ToLower(strings.TrimSpace(r.Username))
+	r.Email = strings.ToLower(strings.TrimSpace(r.Email))
+	return r.validateProfile(map[string]problem.Code{})
+}
+
+func (r Registration) validateProfile(fields map[string]problem.Code) (Registration, map[string]problem.Code) {
 	if n := utf8.RuneCountInString(r.FullName); n == 0 {
 		fields["fullName"] = problem.FullNameMissing
 	} else if n > 100 || strings.ContainsFunc(r.FullName, unicode.IsControl) {

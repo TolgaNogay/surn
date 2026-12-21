@@ -44,6 +44,9 @@ it("adds a resource", async () => {
   nav.search = "env=10&new=1";
   stubApi({ ...replies, "POST /api/environments/10/apps": { status: 422, body: { error: "x", fields: { domain: "domain_taken" } } } });
   render(<EnvironmentPage />);
+  expect(await screen.findByRole("heading", { level: 1, name: "Bir kaynak seçin" })).toBeInTheDocument();
+  const configureButtons = screen.getAllByRole("button", { name: /Yapılandır/ });
+  await userEvent.click(configureButtons[0]);
   await userEvent.type(await screen.findByLabelText("Repo adresi"), "https://github.com/ada/Yeni_Site.git");
   // The name is suggested from the address until it is typed by hand.
   expect(screen.getByLabelText("Ad")).toHaveValue("yeni-site");
@@ -53,10 +56,52 @@ it("adds a resource", async () => {
   const fetchMock = stubApi({ ...replies, "POST /api/environments/10/apps": { status: 201, body: app(3, "yeni-site") } });
   await userEvent.click(screen.getByRole("button", { name: "Ekle" }));
   await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/app/deployments?id=3"));
-  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+  const postCall = fetchMock.mock.calls.find(([url, init]) => url === "/api/environments/10/apps" && init?.method === "POST");
+  expect(JSON.parse(String(postCall?.[1]?.body))).toEqual({
     name: "yeni-site", description: "", repo: "https://github.com/ada/Yeni_Site.git", branch: "", domain: "example.com", port: 3000,
   });
-});
+}, 15000);
+
+it("lists and configures 1-click services and databases", async () => {
+  nav.search = "env=10&new=1";
+  const fetchMock = stubApi({
+    ...replies,
+    "POST /api/environments/10/apps": { status: 201, body: { ...app(4, "wg-easy", "vpn.example.com"), kind: "service", sourceType: "image", templateId: "wg-easy", port: 51821 } },
+  });
+  render(<EnvironmentPage />);
+  expect(await screen.findByText("PostgreSQL")).toBeInTheDocument();
+  expect(screen.getByText("WordPress")).toBeInTheDocument();
+  expect(screen.getByText("Dashy")).toBeInTheDocument();
+  expect(screen.getByText("Umami")).toBeInTheDocument();
+  expect(screen.getByText("Home Assistant")).toBeInTheDocument();
+  expect(screen.getByText("Jellyfin")).toBeInTheDocument();
+  expect(screen.getByText("n8n")).toBeInTheDocument();
+  expect(screen.getByText("Nextcloud")).toBeInTheDocument();
+  expect(screen.getByText("ntfy")).toBeInTheDocument();
+  expect(screen.getByText("Pi-hole")).toBeInTheDocument();
+  expect(screen.getByText("Strapi")).toBeInTheDocument();
+  expect(screen.getByText("Supabase")).toBeInTheDocument();
+  expect(screen.getByText("Uptime Kuma")).toBeInTheDocument();
+  expect(screen.getByText("WireGuard Easy (VPN + Admin UI)")).toBeInTheDocument();
+
+  await userEvent.type(screen.getByRole("searchbox", { name: "Kaynaklarda ara..." }), "wireguard");
+  expect(screen.queryByText("WordPress")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: /Yapılandır/ }));
+  expect(await screen.findByLabelText("Port")).toHaveValue("51821");
+  await userEvent.type(screen.getByLabelText("Domain (isteğe bağlı)"), "vpn.example.com");
+  await userEvent.click(screen.getByRole("button", { name: "Ekle" }));
+  await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/app/deployments?id=4"));
+  const postCall = fetchMock.mock.calls.find(([url, init]) => url === "/api/environments/10/apps" && init?.method === "POST");
+  expect(JSON.parse(String(postCall?.[1]?.body))).toMatchObject({
+    name: "wg-easy",
+    kind: "service",
+    sourceType: "image",
+    templateId: "wg-easy",
+    port: 51821,
+    domain: "vpn.example.com",
+    deployNow: true,
+  });
+}, 15000);
 
 it("switches between projects and environments", async () => {
   stubApi({ ...replies, "POST /api/projects/1/environments": { status: 201, body: { id: 12, name: "test" } } });
@@ -87,10 +132,9 @@ it("goes to a remaining environment after deleting this one", async () => {
   expect(JSON.parse(String(del?.[1]?.body))).toEqual({ password: "secret123" });
 });
 
-it("says when the environment is gone", async () => {
+it("redirects home when the environment is gone", async () => {
   nav.search = "env=99";
   stubApi({ ...replies, "GET /api/environments/99/apps": { status: 404, body: { error: "not_found" } } });
   render(<EnvironmentPage />);
-  expect(await screen.findByText("Bulunamadı. Silinmiş olabilir.")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Projelere dön" })).toHaveAttribute("href", "/projects");
+  await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/"));
 });

@@ -3,8 +3,7 @@
 import { DIconPackage, DIconPackageOpen, DIconPlus, DIconSettings, DIconShieldAlert } from "@dokedu/icons/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
-import { AppDialog } from "@/components/app-dialog";
+import { useCallback, useEffect, useState } from "react";
 import { AppTable } from "@/components/app-table";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { EmptyPage } from "@/components/empty-page";
@@ -13,9 +12,10 @@ import { FormDialog } from "@/components/form-dialog";
 import { LoadError } from "@/components/load-error";
 import { PageHeader } from "@/components/page-header";
 import { PasswordInput } from "@/components/password-input";
+import { ResourceChooser } from "@/components/resource-chooser";
 import { SearchInput } from "@/components/search-input";
-import { Button } from "@/components/ui/button";
-import { api, appPath, environmentPath, type Environment } from "@/lib/api";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { api, appPath, environmentPath, projectSettingsPath, type Environment } from "@/lib/api";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
 import { matches } from "@/lib/search";
@@ -44,6 +44,13 @@ function EnvironmentView({ id, startAdding }: { id: number; startAdding: boolean
   const [query, setQuery] = useState("");
   const project = data?.projects.find((p) => p.environments.some((e) => e.id === id));
   const environment = project?.environments.find((e) => e.id === id);
+  const missing = (error && !data && error.code === "not_found") || (!!data && (!project || !environment));
+
+  useEffect(() => {
+    if (missing) router.replace("/");
+  }, [missing, router]);
+
+  if (missing) return null;
 
   if (error && !data) {
     return (
@@ -72,7 +79,7 @@ function EnvironmentView({ id, startAdding }: { id: number; startAdding: boolean
     else router.push(appPath(appId, "deployments"));
   }
 
-  const shown = data.apps.filter((app) => matches(`${app.name} ${app.domain} ${app.repo}`, query));
+  const shown = data.apps.filter((app) => matches(`${app.name} ${app.domain} ${app.repo} ${app.image ?? ""} ${app.templateId ?? ""}`, query));
   const add = (
     <Button size="lg" className="px-3" onClick={() => setWindow({ name: "add" })}>
       <DIconPlus />
@@ -86,30 +93,41 @@ function EnvironmentView({ id, startAdding }: { id: number; startAdding: boolean
         project={project}
         environment={environment}
         onAddEnvironment={() => setWindow({ name: "new-environment" })}
-      />
-      <PageHeader
-        title={environment.name}
-        beside={
-          <Button variant="ghost" size="icon" aria-label={t("environment.settings")} title={t("environment.settings")} onClick={() => setWindow({ name: "rename" })}>
-            <DIconSettings />
-          </Button>
+        actions={
+          <Link href={projectSettingsPath(project.id)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <DIconSettings className="size-4" />
+            {t("projects.settings")}
+          </Link>
         }
-        below={t("environment.resources", { project: project.name, count: data.apps.length })}
-        actions={add}
       />
-      {data.apps.length === 0 ? (
-        <EmptyPage icon={DIconPackageOpen} title={t("environment.emptyTitle")} text={t("environment.emptyText")} action={add} />
+      {window?.name === "add" ? (
+        <ResourceChooser environmentId={id} onBack={close} onSaved={added} />
       ) : (
-        <div className="space-y-4">
-          <SearchInput label={t("environment.search")} value={query} onChange={setQuery} />
-          {shown.length > 0 ? (
-            <AppTable apps={shown} />
+        <>
+          <PageHeader
+            title={environment.name}
+            beside={
+              <Button variant="ghost" size="icon" aria-label={t("environment.settings")} title={t("environment.settings")} onClick={() => setWindow({ name: "rename" })}>
+                <DIconSettings />
+              </Button>
+            }
+            below={t("environment.resources", { project: project.name, count: data.apps.length })}
+            actions={add}
+          />
+          {data.apps.length === 0 ? (
+            <EmptyPage icon={DIconPackageOpen} title={t("environment.emptyTitle")} text={t("environment.emptyText")} action={add} />
           ) : (
-            <p className="py-8 text-center text-sm text-muted-foreground">{t("environment.noMatch")}</p>
+            <div className="space-y-4">
+              <SearchInput label={t("environment.search")} value={query} onChange={setQuery} />
+              {shown.length > 0 ? (
+                <AppTable apps={shown} />
+              ) : (
+                <p className="py-8 text-center text-sm text-muted-foreground">{t("environment.noMatch")}</p>
+              )}
+            </div>
           )}
-        </div>
+        </>
       )}
-      {window?.name === "add" && <AppDialog environmentId={id} onClose={close} onSaved={added} />}
       {window?.name === "new-environment" && (
         <EnvironmentDialog
           onClose={close}

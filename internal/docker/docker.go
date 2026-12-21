@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -143,6 +144,19 @@ func (d *Docker) Build(ctx context.Context, dir string, deployment int64, opts B
 	return err
 }
 
+// PullImage tags a cached upstream image immediately, pulling it only when missing locally.
+func (d *Docker) PullImage(ctx context.Context, image string, deployment int64, log io.Writer) error {
+	if _, err := d.run(ctx, nil, "image", "inspect", image); err != nil {
+		if _, pullErr := d.run(ctx, log, "pull", image); pullErr != nil {
+			return pullErr
+		}
+	} else if log != nil {
+		fmt.Fprintf(log, "Using cached image %s\n", image)
+	}
+	_, err := d.run(ctx, log, "tag", image, d.image(deployment))
+	return err
+}
+
 func (d *Docker) volume(id int64) string {
 	return fmt.Sprintf("%s-vol-%d", d.Prefix, id)
 }
@@ -162,6 +176,11 @@ type Spec struct {
 	MemoryMB                 int
 	CPUs                     float64
 	PidsLimit                int
+	Command                  []string
+	ExtraCaps                []string
+	Sysctls                  []string
+	ExtraPorts               []string
+	ExtraBinds               []string
 }
 
 // Start runs the image of a deployment. It is not restarted after a crash until
@@ -200,12 +219,28 @@ func (d *Docker) Start(ctx context.Context, s Spec) error {
 		}
 		args = append(args, "--mount", fmt.Sprintf("type=volume,src=%s,dst=%s", vol, m.Target))
 	}
+	for _, b := range s.ExtraBinds {
+		args = append(args, "--volume", b)
+	}
+	for _, p := range s.ExtraPorts {
+		args = append(args, "--publish", p)
+	}
 	// What common images need to prepare their files and then leave root.
 	for _, capability := range []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_BIND_SERVICE", "SETGID", "SETUID"} {
 		args = append(args, "--cap-add", capability)
 	}
+	for _, capability := range s.ExtraCaps {
+		args = append(args, "--cap-add", capability)
+	}
+	for _, sysctl := range s.Sysctls {
+		args = append(args, "--sysctl", sysctl)
+	}
 	lines, env, flags := passEnv(s.Env)
-	_, err := command.RunInput(ctx, lines, nil, append(dockerEnv(), env...), "docker", append(append(args, flags...), d.image(s.Deployment))...)
+	fullArgs := append(append(args, flags...), d.image(s.Deployment))
+	if len(s.Command) > 0 {
+		fullArgs = append(fullArgs, s.Command...)
+	}
+	_, err := command.RunInput(ctx, lines, nil, append(dockerEnv(), env...), "docker", fullArgs...)
 	return err
 }
 
@@ -307,6 +342,18 @@ func (d *Docker) Probe(ctx context.Context, hostPort, domain, healthPath string)
 	}
 	res.Body.Close()
 	return res.StatusCode, nil
+}
+
+// ProbeTCP verifies that a TCP-only service or database accepts connections on 127.0.0.1:hostPort.
+func (d *Docker) ProbeTCP(ctx context.Context, hostPort string) error {
+	var dialer net.Dialer
+	dialCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	conn, err := dialer.DialContext(dialCtx, "tcp", "127.0.0.1:"+hostPort)
+	if err != nil {
+		return err
+	}
+	return conn.Close()
 }
 
 func (d *Docker) KeepRunning(ctx context.Context, deployment int64) error {

@@ -13,6 +13,9 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
+
+	"surn/internal/catalog"
 	"surn/internal/command"
 	"surn/internal/docker"
 	"surn/internal/problem"
@@ -26,10 +29,15 @@ type Engine interface {
 	Checkout(ctx context.Context, repo, branch, dest string, log io.Writer) (docker.Commit, error)
 	CheckoutCommit(ctx context.Context, repo, commit, dest string, log io.Writer) (docker.Commit, error)
 	CheckoutWithSSH(ctx context.Context, repo, ref, dest, privateKeyPEM, knownHosts string, isCommit bool, log io.Writer) (docker.Commit, error)
+	CheckoutWithToken(ctx context.Context, repo, ref, dest, token string, isCommit bool, log io.Writer) (docker.Commit, error)
 	Build(ctx context.Context, dir string, deployment int64, opts docker.BuildOpts, log io.Writer) error
+	PullImage(ctx context.Context, image string, deployment int64, log io.Writer) error
+	DeployCompose(ctx context.Context, s docker.ComposeSpec, log io.Writer) error
+	RemoveCompose(ctx context.Context, stackDir string, appID int64) error
 	Start(ctx context.Context, s docker.Spec) error
 	State(ctx context.Context, deployment int64) (docker.State, error)
 	Probe(ctx context.Context, hostPort, domain, healthPath string) (status int, err error)
+	ProbeTCP(ctx context.Context, hostPort string) error
 	KeepRunning(ctx context.Context, deployment int64) error
 	Logs(ctx context.Context, deployment int64, lines int) (string, error)
 	Stop(ctx context.Context, deployment int64) error
@@ -56,7 +64,7 @@ type Timing struct {
 	Drain      time.Duration // in which the old version finishes its last requests
 }
 
-var Usual = Timing{BuildLimit: 30 * time.Minute, Health: time.Minute, Interval: time.Second, Drain: 10 * time.Second}
+var Usual = Timing{BuildLimit: 30 * time.Minute, Health: time.Minute, Interval: 300 * time.Millisecond, Drain: 2 * time.Second}
 
 const keptDeployments = 30 // per app
 
@@ -78,12 +86,13 @@ func (f *failure) Error() string { return fmt.Sprintf("%s: %v", f.code, f.err) }
 func (f *failure) Unwrap() error { return f.err }
 
 type Deployer struct {
-	store   *store.Store
-	engine  Engine
-	proxy   Proxy
-	dataDir string
-	timing  Timing
-	wake    chan struct{}
+	store        *store.Store
+	engine       Engine
+	proxy        Proxy
+	dataDir      string
+	timing       Timing
+	wake         chan struct{}
+	remoteRunner func(ctx context.Context, srv store.RemoteServer, addr, script string, out io.Writer) error
 
 	// switching is held while routes or containers change, so that they always fit together.
 	switching sync.Mutex
@@ -276,9 +285,6 @@ func (d *Deployer) putOnline(ctx context.Context, dep store.Deployment, work str
 	if err != nil {
 		return 0, err
 	}
-	if err := d.engine.Ready(ctx); err != nil {
-		return 0, &failure{problem.DockerUnavailable, err}
-	}
 	cfg, err := d.store.VariableSettings(ctx, app.ID)
 	if err != nil {
 		return 0, err
@@ -294,6 +300,12 @@ func (d *Deployer) putOnline(ctx context.Context, dep store.Deployment, work str
 		}
 		out.setSecrets(vals)
 	}
+	if app.ServerID > 0 {
+		return d.deployRemote(ctx, dep, app, vars, out)
+	}
+	if err := d.engine.Ready(ctx); err != nil {
+		return 0, &failure{problem.DockerUnavailable, err}
+	}
 	volumes, err := d.store.Volumes(ctx, app.ID)
 	if err != nil {
 		return 0, err
@@ -302,9 +314,24 @@ func (d *Deployer) putOnline(ctx context.Context, dep store.Deployment, work str
 	for i, v := range volumes {
 		mounts[i] = docker.Mount{ID: v.ID, Target: v.MountPath}
 	}
-	commitHash, err := d.build(ctx, dep, app, work, cfg, vars, out)
-	if err != nil {
-		return 0, err
+
+	var commitHash string
+	switch app.SourceType {
+	case "", "git", "dockerfile":
+		commitHash, err = d.build(ctx, dep, app, work, cfg, vars, out)
+		if err != nil {
+			return 0, err
+		}
+	case "image":
+		limited, done := context.WithTimeoutCause(ctx, d.timing.BuildLimit, fmt.Errorf("took longer than %v", d.timing.BuildLimit))
+		out.step("Pulling image %s", app.Image)
+		pullErr := d.engine.PullImage(limited, app.Image, dep.ID, out)
+		done()
+		if pullErr != nil {
+			return 0, &failure{problem.DeployBuild, withoutOutput(pullErr)}
+		}
+	case "compose":
+		// Image pull and container creation happen in DeployCompose below.
 	}
 
 	env := map[string]string{}
@@ -322,20 +349,76 @@ func (d *Deployer) putOnline(ctx context.Context, dep store.Deployment, work str
 	if err := d.store.SetStatus(ctx, dep.ID, store.Starting); err != nil {
 		return 0, err
 	}
-	d.switching.Lock() // or a cleanup could remove the network before the app is in it
-	err = d.engine.Start(ctx, docker.Spec{
-		Deployment: dep.ID,
-		Project:    app.ProjectID,
-		App:        app.ID,
-		Port:       app.Port,
-		Alias:      app.Alias(),
-		Env:        env,
-		Mounts:     mounts,
-		MemoryMB:   app.MemoryMB,
-		CPUs:       app.CPUs,
-		PidsLimit:  app.PidsLimit,
-	})
-	d.switching.Unlock()
+	if app.SourceType == "compose" {
+		limited, done := context.WithTimeoutCause(ctx, d.timing.BuildLimit, fmt.Errorf("took longer than %v", d.timing.BuildLimit))
+		stackDir := filepath.Join(d.dataDir, "stacks", fmt.Sprint(app.ID))
+		d.switching.Lock()
+		err = d.engine.DeployCompose(limited, docker.ComposeSpec{
+			Deployment:     dep.ID,
+			Project:        app.ProjectID,
+			App:            app.ID,
+			Port:           app.Port,
+			Alias:          app.Alias(),
+			PrimaryService: app.PrimaryService,
+			ComposeYAML:    app.ComposeYAML,
+			Env:            env,
+			StackDir:       stackDir,
+		}, out)
+		d.switching.Unlock()
+		done()
+	} else {
+		var cmdArgs []string
+		if app.Command != "" {
+			cmdArgs = strings.Fields(app.Command)
+		}
+		var extraCaps, sysctls, extraPorts, extraBinds []string
+		if tpl, ok := catalog.Find(app.TemplateID); ok {
+			extraCaps = append(extraCaps, tpl.ExtraCaps...)
+			sysctls = append(sysctls, tpl.Sysctls...)
+			extraPorts = append(extraPorts, tpl.ExtraPorts...)
+			extraBinds = append(extraBinds, tpl.ExtraBinds...)
+		}
+		if app.TemplateID == "wg-easy" {
+			if len(extraCaps) == 0 {
+				extraCaps = []string{"NET_ADMIN", "SYS_MODULE", "NET_RAW"}
+			}
+			if len(sysctls) == 0 {
+				sysctls = []string{"net.ipv4.ip_forward=1", "net.ipv4.conf.all.src_valid_mark=1"}
+			}
+			// Auto-upgrade legacy plaintext PASSWORD to PASSWORD_HASH so existing wg-easy v14 apps boot cleanly.
+			if plain := env["PASSWORD"]; plain != "" {
+				if env["PASSWORD_HASH"] == "" {
+					if hashed, hErr := bcrypt.GenerateFromPassword([]byte(plain), 10); hErr == nil {
+						env["PASSWORD_HASH"] = string(hashed)
+					}
+				}
+				delete(env, "PASSWORD")
+			}
+		}
+		// Host-bound UDP/TCP extra ports (e.g. WireGuard 51820/udp) cannot overlap two containers at once.
+		if len(extraPorts) > 0 && app.Live != 0 {
+			_ = d.engine.Stop(ctx, app.Live)
+		}
+		d.switching.Lock() // or a cleanup could remove the network before the app is in it
+		err = d.engine.Start(ctx, docker.Spec{
+			Deployment: dep.ID,
+			Project:    app.ProjectID,
+			App:        app.ID,
+			Port:       app.Port,
+			Alias:      app.Alias(),
+			Env:        env,
+			Mounts:     mounts,
+			MemoryMB:   app.MemoryMB,
+			CPUs:       app.CPUs,
+			PidsLimit:  app.PidsLimit,
+			Command:    cmdArgs,
+			ExtraCaps:  extraCaps,
+			Sysctls:    sysctls,
+			ExtraPorts: extraPorts,
+			ExtraBinds: extraBinds,
+		})
+		d.switching.Unlock()
+	}
 	if err != nil {
 		return 0, &failure{problem.DeployStart, err}
 	}
@@ -360,37 +443,57 @@ func (d *Deployer) build(ctx context.Context, dep store.Deployment, app store.Ap
 	}
 	var commit docker.Commit
 	var err error
-	var sshKeyPEM string
-	if app.SSHKeyID > 0 {
-		sshKeyPEM, err = d.SSHPrivateKey(ctx, app.SSHKeyID)
-		if err != nil {
-			return "", &failure{problem.DeployCheckout, err}
+	if app.SourceType == "dockerfile" && app.Repo == "" {
+		if err := os.MkdirAll(work, 0o700); err != nil {
+			return "", err
 		}
-	}
-	knownHosts := filepath.Join(d.dataDir, "known_hosts")
-	if dep.TargetCommit != "" {
-		out.step("%s", strings.TrimSpace(fmt.Sprintf("Fetching %.7s from %s", dep.TargetCommit, app.Repo)))
-		if sshKeyPEM != "" {
-			commit, err = d.engine.CheckoutWithSSH(limited, app.Repo, dep.TargetCommit, work, sshKeyPEM, knownHosts, true, out)
-		} else {
-			commit, err = d.engine.CheckoutCommit(limited, app.Repo, dep.TargetCommit, work, out)
+		if err := os.WriteFile(filepath.Join(work, "Dockerfile"), []byte(app.ComposeYAML), 0o600); err != nil {
+			return "", err
 		}
+		out.step("Building from inline Dockerfile")
 	} else {
-		out.step("%s", strings.TrimSpace("Fetching "+app.Repo+" "+app.Branch))
-		if sshKeyPEM != "" {
-			commit, err = d.engine.CheckoutWithSSH(limited, app.Repo, app.Branch, work, sshKeyPEM, knownHosts, false, out)
-		} else {
-			commit, err = d.engine.Checkout(limited, app.Repo, app.Branch, work, out)
+		var sshKeyPEM string
+		if app.SSHKeyID > 0 {
+			sshKeyPEM, err = d.SSHPrivateKey(ctx, app.SSHKeyID)
+			if err != nil {
+				return "", &failure{problem.DeployCheckout, err}
+			}
 		}
-	}
-	if errors.Is(err, docker.ErrNoBranch) {
-		return "", &failure{problem.DeployNoBranch, err}
-	}
-	if err != nil {
-		return "", &failure{problem.DeployCheckout, withoutOutput(err)}
-	}
-	if err := d.store.SetCommit(ctx, dep.ID, commit.Hash, commit.Message); err != nil {
-		return "", err
+		knownHosts := filepath.Join(d.dataDir, "known_hosts")
+		var ghToken string
+		if sshKeyPEM == "" {
+			ghToken = d.githubAccessToken(ctx, app.Repo)
+		}
+		if dep.TargetCommit != "" {
+			out.step("%s", strings.TrimSpace(fmt.Sprintf("Fetching %.7s from %s", dep.TargetCommit, app.Repo)))
+			switch {
+			case sshKeyPEM != "":
+				commit, err = d.engine.CheckoutWithSSH(limited, app.Repo, dep.TargetCommit, work, sshKeyPEM, knownHosts, true, out)
+			case ghToken != "":
+				commit, err = d.engine.CheckoutWithToken(limited, app.Repo, dep.TargetCommit, work, ghToken, true, out)
+			default:
+				commit, err = d.engine.CheckoutCommit(limited, app.Repo, dep.TargetCommit, work, out)
+			}
+		} else {
+			out.step("%s", strings.TrimSpace("Fetching "+app.Repo+" "+app.Branch))
+			switch {
+			case sshKeyPEM != "":
+				commit, err = d.engine.CheckoutWithSSH(limited, app.Repo, app.Branch, work, sshKeyPEM, knownHosts, false, out)
+			case ghToken != "":
+				commit, err = d.engine.CheckoutWithToken(limited, app.Repo, app.Branch, work, ghToken, false, out)
+			default:
+				commit, err = d.engine.Checkout(limited, app.Repo, app.Branch, work, out)
+			}
+		}
+		if errors.Is(err, docker.ErrNoBranch) {
+			return "", &failure{problem.DeployNoBranch, err}
+		}
+		if err != nil {
+			return "", &failure{problem.DeployCheckout, withoutOutput(err)}
+		}
+		if err := d.store.SetCommit(ctx, dep.ID, commit.Hash, commit.Message); err != nil {
+			return "", err
+		}
 	}
 	buildEnv := map[string]string{}
 	hasBuildVars := false
@@ -432,8 +535,13 @@ func withoutOutput(err error) error {
 func (d *Deployer) waitHealthy(ctx context.Context, id int64, app store.App, out *logFile) error {
 	out.step("Waiting for an answer")
 	timeout := d.timing.Health
-	if app.HealthTimeout > 0 && d.timing.Health >= Usual.Health {
-		timeout = time.Duration(app.HealthTimeout) * time.Second
+	if d.timing.Health >= Usual.Health {
+		switch {
+		case app.HealthTimeout > 0:
+			timeout = time.Duration(app.HealthTimeout) * time.Second
+		case app.Kind == "service" || app.Kind == "database" || app.SourceType == "compose":
+			timeout = 3 * time.Minute
+		}
 	}
 	last := errors.New("no answer")
 	for deadline := time.Now().Add(timeout); time.Now().Before(deadline); {
@@ -444,13 +552,22 @@ func (d *Deployer) waitHealthy(ctx context.Context, id int64, app store.App, out
 		if !state.Running {
 			return &failure{problem.DeployCrashed, fmt.Errorf("the app stopped with exit code %d", state.ExitCode)}
 		}
-		status, err := d.engine.Probe(ctx, state.HostPort, app.Domain, app.HealthPath)
-		if err == nil && status < 500 {
-			fmt.Fprintf(out, "The app answered with status %d\n", status)
-			return nil
-		}
-		if last = err; err == nil {
-			last = fmt.Errorf("it answered with status %d", status)
+		if app.HealthMode == "tcp" {
+			if err := d.engine.ProbeTCP(ctx, state.HostPort); err == nil {
+				fmt.Fprintf(out, "TCP port %d is reachable\n", app.Port)
+				return nil
+			} else {
+				last = err
+			}
+		} else {
+			status, err := d.engine.Probe(ctx, state.HostPort, app.Domain, app.HealthPath)
+			if err == nil && status < 500 {
+				fmt.Fprintf(out, "The app answered with status %d\n", status)
+				return nil
+			}
+			if last = err; err == nil {
+				last = fmt.Errorf("it answered with status %d", status)
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -582,6 +699,7 @@ func (d *Deployer) Sync(ctx context.Context) error {
 
 // RemoveApp deletes an app with everything that runs for it.
 func (d *Deployer) RemoveApp(ctx context.Context, appID int64) error {
+	app, _ := d.store.App(ctx, appID)
 	volumes, _ := d.store.Volumes(ctx, appID)
 	list, err := d.store.Deployments(ctx, appID)
 	if err != nil {
@@ -600,6 +718,9 @@ func (d *Deployer) RemoveApp(ctx context.Context, appID int64) error {
 		ids[i] = dep.ID
 	}
 	d.removeLogs(ids)
+	if app.SourceType == "compose" {
+		_ = d.engine.RemoveCompose(ctx, filepath.Join(d.dataDir, "stacks", fmt.Sprint(appID)), appID)
+	}
 	// Gone from the panel in any case. Without Docker the rest follows at the next Sync.
 	if err := d.Sync(ctx); err != nil {
 		log.Printf("clean up after deleting an app: %v", err)

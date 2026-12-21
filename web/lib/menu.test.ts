@@ -34,7 +34,7 @@ it("finds every page of a section, and all pages for an empty search", () => {
 
 it.each([
   ["de", "SCHLUSSEL api", "/keys/api"],
-  ["fr", "equipe", "/team/members"],
+  ["fr", "equipe", "/team"],
   ["ko", "보안", "/settings/security"],
   ["en", "INTEGRATIONS", "/integrations/github"],
 ] as const)("searches in %s", (language, query, href) => {

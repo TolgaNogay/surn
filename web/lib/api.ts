@@ -1,4 +1,39 @@
 import type { Config, Delivery } from "./notifications";
+export type Feedback={id:number;kind:"bug"|"idea"|"question";title:string;message:string;page:string;created:number;state:"draft"|"sent"|"failed";sent:number};
+export type GeoLocation = {
+  ip: string;
+  country: string;
+  countryCode: string;
+  city: string;
+  isp: string;
+  lat: number;
+  lon: number;
+  known: boolean;
+};
+
+export type TrafficPeer = {
+  ip: string;
+  scope: "public" | "local";
+  direction: "inbound" | "outbound" | "both";
+  connections: number;
+  ports: number[];
+  country?: string;
+  countryCode?: string;
+  city?: string;
+  isp?: string;
+  lat?: number;
+  lon?: number;
+  geoKnown: boolean;
+};
+
+export type TrafficSnapshot = {
+  timestamp: number;
+  origin: GeoLocation;
+  peers: TrafficPeer[];
+  inboundCount: number;
+  outboundCount: number;
+  localCount: number;
+};
 /** avatar is the address of the profile photo, or empty. */
 export type User = { fullName: string; username: string; email: string; avatar: string };
 
@@ -14,6 +49,7 @@ export type Project = {
   id: number;
   name: string;
   description: string;
+  icon?: string;
   /** Unix seconds */
   createdAt: number;
   /** Never empty, oldest first. */
@@ -29,9 +65,60 @@ export type AppInput = {
   domain: string;
   port: number;
   sshKeyId?: number;
+  serverId?: number;
+  kind?: "application" | "database" | "service";
+  sourceType?: "git" | "dockerfile" | "compose" | "image";
+  templateId?: string;
+  image?: string;
+  composeYaml?: string;
+  command?: string;
+  primaryService?: string;
+  healthMode?: "http" | "tcp";
+  deployNow?: boolean;
+  domainHttp?: boolean;
+  env?: Record<string, string>;
+};
+export type ResourceCatalogItem = {
+  id: string;
+  name: string;
+  kind: "application" | "database" | "service";
+  category: string;
+  sourceType: "git" | "dockerfile" | "compose" | "image";
+  subtitle?: string;
+  description: string;
+  image?: string;
+  command?: string;
+  composeYaml?: string;
+  primaryService?: string;
+  defaultPort: number;
+  healthMode: "http" | "tcp";
+  healthPath: string;
+  volumes?: string[];
+  env?: { name: string; value?: string; literal?: boolean }[];
+  docsUrl?: string;
+  websiteUrl?: string;
+  requiresSsh?: boolean;
+  needsHostIp?: boolean;
+  beta?: boolean;
+};
+export type ResourceCatalogResponse = {
+  items: ResourceCatalogItem[];
+  publicIpv4: string;
 };
 export type DeploymentStatus = "queued" | "building" | "starting" | "live" | "failed" | "cancelled" | "superseded";
 export type DomainRecord = { host: string; http: boolean; path: string; port: number; redirect: boolean; permanent: boolean; noIndex: boolean };
+export type DnsCheckRecord = {
+  type: string;
+  host: string;
+  target: string;
+  resolved: string[];
+  status: "verified" | "rejected" | "unverified";
+};
+export type DnsCheckResult = {
+  host: string;
+  serverIp: string;
+  records: DnsCheckRecord[];
+};
 export type App = AppInput & {
   domains?: DomainRecord[];
   links?: string[];
@@ -72,6 +159,9 @@ export type RecentDeployment = Deployment & { app: string; project: string; envi
 /** A page of an app, see lib/app-menu.ts. */
 export const appPath = (id: number, slug = "") => `/app${slug && `/${slug}`}?id=${id}`;
 export const environmentPath = (id: number) => `/project?env=${id}`;
+export const projectSettingsPath = (projectId: number) => `/project/settings?id=${projectId}`;
+export const projectIconPath = (project: { id: number; icon?: string }) =>
+  project.icon ? `/api/projects/${project.id}/icon?v=${encodeURIComponent(project.icon)}` : "";
 
 export class ApiError extends Error {
   constructor(
@@ -143,6 +233,70 @@ export type AppUsage = {
 export type ContainerFile = { name: string; kind: "dir" | "file" | "link"; size: number };
 export type SharedVarMeta = { name: string; buildtime: boolean; runtime: boolean; literal: boolean };
 export type SSHKey = { id: number; name: string; publicKey: string; fingerprint: string; createdAt: number };
+export type APIKey = {
+  id: number;
+  name: string;
+  prefix: string;
+  scopes: "read" | "write" | "deploy" | "admin";
+  expiresAt: number;
+  lastUsedAt: number;
+  createdAt: number;
+};
+export type APIKeysResponse = { keys: APIKey[]; apiAccess: boolean };
+export type CreateAPIKeyResponse = { key: APIKey; token: string };
+export type GitHubIntegration = {
+  id: number;
+  name: string;
+  account: string;
+  apiUrl: string;
+  appId: string;
+  installationId: string;
+  clientId: string;
+  hasToken: boolean;
+  hasWebhookSecret: boolean;
+  lastCheckedAt: number;
+  lastStatus: string;
+  createdAt: number;
+};
+export type GitHubIntegrationsResponse = { items: GitHubIntegration[]; oauthConfigured: boolean };
+export type GitHubRepo = {
+  id: number;
+  fullName: string;
+  private: boolean;
+  defaultBranch: string;
+  cloneUrl: string;
+  sshUrl: string;
+};
+export type StorageIntegration = {
+  id: number;
+  name: string;
+  provider: "s3" | "r2" | "minio" | "spaces" | "b2" | "other";
+  endpoint: string;
+  region: string;
+  bucket: string;
+  prefix: string;
+  accessKey: string;
+  hasSecret: boolean;
+  forcePathStyle: boolean;
+  validated: boolean;
+  validatedAt: number;
+  createdAt: number;
+};
+export type TagResource = { resourceType: "project" | "app" | "server"; resourceId: number };
+export type TagItem = {
+  id: number;
+  name: string;
+  color: "slate" | "blue" | "emerald" | "amber" | "rose" | "violet";
+  createdAt: number;
+  resources: TagResource[];
+};
+export type TagResourceOption = { id: number; name: string };
+export type TagsOverview = {
+  tags: TagItem[];
+  projects: TagResourceOption[];
+  apps: TagResourceOption[];
+  servers: TagResourceOption[];
+};
 export type SessionInfo = { id: string; createdAt: number; lastSeenAt: number; ip: string; userAgent: string; current: boolean };
 export type AuditEntry = { id: number; createdAt: number; action: string; target: string; ip: string; detail: string };
 export type GeneralSettings = {
@@ -276,6 +430,107 @@ export type BackupS3Settings = {
   validatedAt: number;
 };
 
+export type ServerDetails = {
+  hostname: string;
+  os: string;
+  arch: string;
+  cpus: number;
+  dockerReady: boolean;
+  memoryUsedBytes: number;
+  memoryTotalBytes: number;
+};
+
+export type ServerNode = {
+  id: number;
+  isLocal: boolean;
+  name: string;
+  description: string;
+  provider: string;
+  hasAddress: boolean;
+  sshKeyId: number;
+  sshUser: string;
+  sshPort: number;
+  timeoutSec: number;
+  timezone: string;
+  wildcardDomain: string;
+  imageScanning: boolean;
+  reachable: boolean;
+  dockerReady: boolean;
+  resources: number;
+  lastValidatedAt: number;
+  updatedAt: number;
+};
+
+export type ServerNodeInput = {
+  name: string;
+  description: string;
+  provider: string;
+  address: string;
+  sshKeyId: number;
+  sshUser: string;
+  sshPort: number;
+  timeoutSec: number;
+  timezone: string;
+  wildcardDomain: string;
+  imageScanning: boolean;
+};
+
+export type TeamSettings = {
+  name: string;
+  description: string;
+  avatar: string;
+  mcpEnabled: boolean;
+  buildFallback: "deployment" | "dedicated" | "disabled";
+  twoFactorPolicy: "optional" | "required";
+  scanNewServers: boolean;
+  scanBlockPolicy: string;
+  scanFailPolicy: string;
+  scanCountMedium: string;
+  updatedAt: number;
+};
+
+export type TeamMember = {
+  id: number;
+  name: string;
+  email: string;
+  role: "owner" | "admin" | "member";
+  twoFactor: boolean;
+  isOwner: boolean;
+  createdAt: number;
+};
+
+export type TeamInvite = {
+  id: number;
+  email: string;
+  role: "admin" | "member";
+  scopes: string;
+  token: string;
+  createdAt: number;
+  expiresAt: number;
+};
+
+export type TeamOverview = {
+  team: TeamSettings;
+  members: TeamMember[];
+  invites: TeamInvite[];
+  emailConfigured: boolean;
+};
+
+export type ServerSettingsData = {
+  name: string;
+  description: string;
+  hasAddress: boolean;
+  sshUser: string;
+  sshPort: number;
+  timeoutSec: number;
+  timezone: string;
+  wildcardDomain: string;
+  reachable: boolean;
+  lastValidatedAt: number;
+  updatedAt: number;
+  details?: ServerDetails;
+};
+
 export type BackupExecution = {
   id: number;
   status: string;
@@ -318,6 +573,7 @@ export const api = {
   history: () => request<Delivery[]>("GET", "/api/notifications/history"),
   retryNotification: (id:number) => request<void>("POST", "/api/notifications/history/"+id+"/retry"),
   resources: (span: number) => request<Resources>("GET", "/api/monitoring/resources?span=" + span),
+  monitorTraffic: () => request<TrafficSnapshot>("GET", "/api/monitoring/traffic"),
   monitorLogs: (params: URLSearchParams) => request<{rows: LogEntry[]; apps: RecentDeployment[]; partial: boolean}>("GET", "/api/monitoring/logs?" + params),
   targets: () => request<{ containers: {id: string; name: string}[]; docker: boolean }>("GET", "/api/terminal"),
   setup: () => request<{ needed: boolean }>("GET", "/api/setup"),
@@ -332,23 +588,32 @@ export const api = {
   setupTwoFactor: () => request<TwoFactorSetup>("POST", "/api/2fa/setup"),
   enableTwoFactor: (secret: string, password: string, code: string) =>
     request<{ recoveryCodes: string[] }>("POST", "/api/2fa/enable", { secret, password, code }),
+  feedback: () => request<Feedback[]>("GET","/api/feedback"),
+  createFeedback: (entry:Omit<Feedback,"id"|"created"|"state"|"sent">) => request<{id:number}>("POST","/api/feedback",entry),
+  updateProfile: (profile: Pick<User,"fullName"|"username"|"email">) => request<User>("PUT","/api/me",profile),
+  changePassword: (password:string,newPassword:string,passwordConfirm:string) => request<void>("POST","/api/password",{password,newPassword,passwordConfirm}),
   disableTwoFactor: (password: string, code: string) => request<void>("POST", "/api/2fa/disable", { password, code }),
   projects: () => request<Project[]>("GET", "/api/projects"),
   createProject: (name: string, description: string) => request<Project>("POST", "/api/projects", { name, description }),
   updateProject: (id: number, name: string, description: string) =>
     request<void>("PUT", `/api/projects/${id}`, { name, description }),
   deleteProject: (id: number, password: string) => request<void>("DELETE", `/api/projects/${id}`, { password }),
+  setProjectIcon: (id: number, photo: Blob) => request<{ icon: string }>("PUT", `/api/projects/${id}/icon`, photo),
+  deleteProjectIcon: (id: number) => request<void>("DELETE", `/api/projects/${id}/icon`),
   createEnvironment: (projectId: number, name: string) =>
     request<Environment>("POST", `/api/projects/${projectId}/environments`, { name }),
   renameEnvironment: (id: number, name: string) => request<void>("PUT", `/api/environments/${id}`, { name }),
   deleteEnvironment: (id: number, password: string) => request<void>("DELETE", `/api/environments/${id}`, { password }),
   apps: (environmentId: number) => request<App[]>("GET", `/api/environments/${environmentId}/apps`),
+  resourceCatalog: () => request<ResourceCatalogResponse>("GET", "/api/resources/catalog"),
   createApp: (environmentId: number, app: AppInput) => request<App>("POST", `/api/environments/${environmentId}/apps`, app),
   updateApp: (id: number, app: AppInput) => request<void>("PUT", `/api/apps/${id}`, app),
   deleteApp: (id: number, password: string) => request<void>("DELETE", `/api/apps/${id}`, { password }),
   app: (id: number) => request<App>("GET", `/api/apps/${id}`),
   setDomains: (id: number, domains: DomainRecord[]) => request<void>("PUT", `/api/apps/${id}/domains`, { domains }),
   dns: (id: number) => request<Record<string, string[] | null>>("GET", `/api/apps/${id}/dns`),
+  checkDomainDns: (id: number, host: string) =>
+    request<DnsCheckResult>("GET", `/api/apps/${id}/dns/check?host=${encodeURIComponent(host)}`),
   appLog: (id: number) => request<{ log: string }>("GET", `/api/apps/${id}/logs`),
   stopApp: (id: number) => request<void>("POST", `/api/apps/${id}/stop`),
   startApp: (id: number) => request<void>("POST", `/api/apps/${id}/start`),
@@ -388,8 +653,8 @@ export const api = {
   addVolume: (appId: number, name: string, mountPath: string) =>
     request<AppVolume>("POST", `/api/apps/${appId}/volumes`, { name, mountPath }),
   deleteVolume: (appId: number, volumeId: number) => request<void>("DELETE", `/api/apps/${appId}/volumes/${volumeId}`),
-  updateHealth: (appId: number, healthPath: string, healthTimeout: number) =>
-    request<void>("PUT", `/api/apps/${appId}/health`, { healthPath, healthTimeout }),
+  updateHealth: (appId: number, healthPath: string, healthTimeout: number, healthMode?: "http" | "tcp") =>
+    request<void>("PUT", `/api/apps/${appId}/health`, healthMode ? { healthPath, healthTimeout, healthMode } : { healthPath, healthTimeout }),
   updateLimits: (appId: number, input: { memoryMb: number; cpus: number; pidsLimit: number }) =>
     request<void>("PUT", `/api/apps/${appId}/limits`, input),
   appTerminal: (appId: number) => request<{ id: string; name: string }>("GET", `/api/apps/${appId}/terminal`),
@@ -418,6 +683,81 @@ export const api = {
   sshKeys: () => request<SSHKey[]>("GET", "/api/ssh-keys"),
   createSSHKey: (name: string, privateKey = "") => request<SSHKey>("POST", "/api/ssh-keys", { name, privateKey }),
   deleteSSHKey: (id: number) => request<void>("DELETE", `/api/ssh-keys/${id}`),
+  apiKeys: () => request<APIKeysResponse>("GET", "/api/api-keys"),
+  createAPIKey: (name: string, scopes: string, expiresInDays: number) =>
+    request<CreateAPIKeyResponse>("POST", "/api/api-keys", { name, scopes, expiresInDays }),
+  deleteAPIKey: (id: number) => request<void>("DELETE", `/api/api-keys/${id}`),
+  githubIntegrations: () => request<GitHubIntegrationsResponse>("GET", "/api/integrations/github"),
+  prepareGitHubManifest: (name: string, organization = "") =>
+    request<{ actionUrl: string; manifest: string }>("POST", "/api/integrations/github/manifest/prepare", {
+      name,
+      organization,
+    }),
+  createGitHubIntegration: (input: {
+    name: string;
+    account?: string;
+    apiUrl?: string;
+    appId?: string;
+    installationId?: string;
+    clientId?: string;
+    token: string;
+    webhookSecret?: string;
+  }) => request<GitHubIntegration>("POST", "/api/integrations/github", input),
+  updateGitHubIntegration: (
+    id: number,
+    input: {
+      name: string;
+      account?: string;
+      apiUrl?: string;
+      appId?: string;
+      installationId?: string;
+      clientId?: string;
+      token?: string;
+      webhookSecret?: string;
+    },
+  ) => request<GitHubIntegration>("PUT", `/api/integrations/github/${id}`, input),
+  deleteGitHubIntegration: (id: number) => request<void>("DELETE", `/api/integrations/github/${id}`),
+  testGitHubIntegration: (id: number) =>
+    request<{ ok: boolean; account?: string; status?: string; message?: string }>(
+      "POST",
+      `/api/integrations/github/${id}/test`,
+    ),
+  githubIntegrationRepos: (id: number) => request<GitHubRepo[]>("GET", `/api/integrations/github/${id}/repos`),
+  storageIntegrations: () => request<StorageIntegration[]>("GET", "/api/integrations/storage"),
+  createStorageIntegration: (input: {
+    name: string;
+    provider: string;
+    endpoint: string;
+    region: string;
+    bucket: string;
+    prefix?: string;
+    accessKey: string;
+    secretKey: string;
+    forcePathStyle: boolean;
+  }) => request<StorageIntegration>("POST", "/api/integrations/storage", input),
+  updateStorageIntegration: (
+    id: number,
+    input: {
+      name: string;
+      provider: string;
+      endpoint: string;
+      region: string;
+      bucket: string;
+      prefix?: string;
+      accessKey: string;
+      secretKey?: string;
+      forcePathStyle: boolean;
+    },
+  ) => request<StorageIntegration>("PUT", `/api/integrations/storage/${id}`, input),
+  validateStorageIntegration: (id: number) =>
+    request<StorageIntegration>("POST", `/api/integrations/storage/${id}/validate`),
+  deleteStorageIntegration: (id: number) => request<void>("DELETE", `/api/integrations/storage/${id}`),
+  tagsOverview: () => request<TagsOverview>("GET", "/api/tags"),
+  createTag: (name: string, color: string) => request<TagItem>("POST", "/api/tags", { name, color }),
+  updateTag: (id: number, name: string, color: string) => request<void>("PUT", `/api/tags/${id}`, { name, color }),
+  setTagResources: (id: number, resources: TagResource[]) =>
+    request<void>("PUT", `/api/tags/${id}/resources`, { resources }),
+  deleteTag: (id: number) => request<void>("DELETE", `/api/tags/${id}`),
   sessions: () => request<SessionInfo[]>("GET", "/api/sessions"),
   revokeSession: (sid: string) => request<void>("DELETE", `/api/sessions/${encodeURIComponent(sid)}`),
   revokeOtherSessions: (password: string) => request<void>("POST", "/api/sessions/revoke-others", { password }),
@@ -520,6 +860,8 @@ export const api = {
     forcePathStyle: boolean;
   }) => request<BackupSettingsData>("PUT", "/api/settings/backup/s3", input),
   validateBackupS3: () => request<BackupSettingsData>("POST", "/api/settings/backup/s3/validate"),
+  applyStorageToBackup: (id: number) =>
+    request<BackupSettingsData>("POST", `/api/settings/backup/s3/from-integration/${id}`),
   backupS3Secret: () => request<{ secret: string }>("GET", "/api/settings/backup/s3/secret"),
   deleteBackupExecution: (id: number, limit = 10, offset = 0) =>
     request<BackupSettingsData>("DELETE", `/api/settings/backup/executions/${id}?limit=${limit}&offset=${offset}`),
@@ -527,6 +869,35 @@ export const api = {
     request<BackupSettingsData>("POST", `/api/settings/backup/executions/clean-failed?limit=${limit}&offset=${offset}`),
   cleanDeletedBackups: (limit = 10, offset = 0) =>
     request<BackupSettingsData>("POST", `/api/settings/backup/executions/clean-deleted?limit=${limit}&offset=${offset}`),
+  serverSettings: () => request<ServerSettingsData>("GET", "/api/servers"),
+  saveServerSettings: (input: {
+    name: string;
+    description: string;
+    address: string;
+    sshUser: string;
+    sshPort: number;
+    timeoutSec: number;
+    timezone: string;
+    wildcardDomain: string;
+  }) => request<ServerSettingsData>("PUT", "/api/servers", input),
+  serverAddress: () => request<{ address: string }>("GET", "/api/servers/address"),
+  validateServer: () => request<ServerSettingsData>("POST", "/api/servers/validate"),
+  fetchServerDetails: () => request<ServerSettingsData>("POST", "/api/servers/details"),
+  serverNodes: () => request<ServerNode[]>("GET", "/api/servers/nodes"),
+  createServerNode: (input: ServerNodeInput) => request<ServerNode>("POST", "/api/servers/nodes", input),
+  updateServerNode: (id: number, input: ServerNodeInput) => request<ServerNode>("PUT", `/api/servers/nodes/${id}`, input),
+  deleteServerNode: (id: number) => request<void>("DELETE", `/api/servers/nodes/${id}`),
+  serverNodeAddress: (id: number) => request<{ address: string }>("GET", `/api/servers/nodes/${id}/address`),
+  validateServerNode: (id: number) => request<ServerNode>("POST", `/api/servers/nodes/${id}/validate`),
+  team: () => request<TeamOverview>("GET", "/api/team"),
+  saveTeam: (input: Partial<TeamSettings>) => request<TeamSettings>("PUT", "/api/team", input),
+  setTeamAvatar: (photo: Blob) => request<{ avatar: string }>("PUT", "/api/team/avatar", photo),
+  deleteTeamAvatar: () => request<void>("DELETE", "/api/team/avatar"),
+  createTeamInvite: (input: { email: string; role: "admin" | "member"; scopes: string }) =>
+    request<TeamInvite>("POST", "/api/team/invites", input),
+  deleteTeamInvite: (id: number) => request<void>("DELETE", `/api/team/invites/${id}`),
+  updateTeamMember: (id: number, role: "admin" | "member") => request<void>("PUT", `/api/team/members/${id}`, { role }),
+  deleteTeamMember: (id: number) => request<void>("DELETE", `/api/team/members/${id}`),
 };
 
 export const toApiError = (e: unknown) => (e instanceof ApiError ? e : new ApiError(0, "unexpected"));

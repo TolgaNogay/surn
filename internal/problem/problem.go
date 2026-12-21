@@ -48,6 +48,8 @@ const (
 	NameTaken       Code = "name_taken"
 	SlugInvalid     Code = "slug_invalid"
 	RepoInvalid     Code = "repo_invalid"
+	ImageInvalid    Code = "image_invalid"
+	ComposeInvalid  Code = "compose_invalid"
 	BranchInvalid   Code = "branch_invalid"
 	DomainInvalid   Code = "domain_invalid"
 	DomainTaken     Code = "domain_taken"

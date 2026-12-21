@@ -315,10 +315,10 @@ it("returns to the environment after deleting the app", async () => {
   expect(body(mock, "DELETE", "/api/apps/1")).toEqual({ password: "secret123" });
 });
 
-it("says when the app is gone, and when a page is not ready", async () => {
+it("redirects home when the app is gone, and says when a page is not ready", async () => {
   stub({}, [], { "GET /api/apps/1": { status: 404, body: { error: "not_found" } } });
   open("");
-  expect(await screen.findByText("Bulunamadı. Silinmiş olabilir.")).toBeInTheDocument();
+  await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/"));
   stub({}, []);
   open("backups");
   const page = (await screen.findByRole("heading", { level: 1, name: "Yedekler" })).closest("body")!;
@@ -501,4 +501,38 @@ it("shows running app resource usage and directory files", async () => {
   );
   await userEvent.click(screen.getByRole("button", { name: "data/" }));
   expect(await screen.findByText("db.sqlite")).toBeInTheDocument();
+});
+
+it("shows A and www DNS record guidance with live verification inside DomainDialog", async () => {
+  const mock = stub(
+    {
+      domains: [{ host: "wicorns.com", port: 8000, http: false, redirect: false, noIndex: false, path: "", permanent: false }],
+    },
+    [],
+    {
+      "GET /api/apps/1/dns/check?host=wicorns.com": {
+        status: 200,
+        body: {
+          host: "wicorns.com",
+          serverIp: "212.64.201.55",
+          records: [
+            { type: "A", host: "wicorns.com", target: "212.64.201.55", resolved: ["212.64.201.55"], status: "verified" },
+            { type: "A", host: "www.wicorns.com", target: "212.64.201.55", resolved: ["1.2.3.4"], status: "rejected" },
+          ],
+        },
+      },
+    },
+  );
+  open("domain");
+  await userEvent.click(await screen.findByRole("button", { name: "Domaini düzenle wicorns.com" }));
+  expect(await screen.findByText("DNS Kayıtları (A ve www)")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Kontrol et" }));
+
+  const dialog = screen.getByRole("dialog");
+  expect(await within(dialog).findByText("www.wicorns.com")).toBeInTheDocument();
+  expect(within(dialog).getAllByText("212.64.201.55")).toHaveLength(2);
+  expect(within(dialog).getByText("Onaylandı")).toBeInTheDocument();
+  expect(within(dialog).getByText("Reddedildi")).toBeInTheDocument();
+  expect(screen.getAllByText("Onaylandı").length).toBeGreaterThanOrEqual(2);
+  expect(calls(mock, "GET", "/api/apps/1/dns/check?host=wicorns.com").length).toBeGreaterThanOrEqual(1);
 });

@@ -55,9 +55,17 @@ export function AppSection({ slug }: { slug: string }) {
   return <EmptyPage icon={icon} title={t("soon.title")} text={t(soon!)} />;
 }
 
+const SOURCE_LABELS: Record<string, string> = {
+  git: "Dockerfile / Auto",
+  image: "Docker Image",
+  compose: "Docker Compose",
+  dockerfile: "Dockerfile",
+};
+
 function General() {
   const t = useText();
   const { app } = useApp();
+  const methodValue = SOURCE_LABELS[app.sourceType ?? "git"] ?? SOURCE_LABELS.git;
   return (
     <>
       <SettingsCard title={t("general.details")}>
@@ -90,7 +98,7 @@ function General() {
       </SettingsCard>
       <SettingsCard title={t("general.run")}>
         <div>
-          <Field name="method" label={t("general.method")} readOnly value="Dockerfile / Auto" />
+          <Field name="method" label={t("general.method")} readOnly value={methodValue} />
         </div>
         <div>
           <AppForm
@@ -109,6 +117,50 @@ function Source() {
   const currentSSH = app.sshKeyId ?? 0;
   const [pickedSSH, setPickedSSH] = useState<number>();
   const sshKeyId = pickedSSH ?? currentSSH;
+
+  if (app.sourceType === "image") {
+    return (
+      <SettingsCard title={t("section.source")}>
+        <div>
+          <AppForm
+            fields={[
+              { name: "image", label: t("resource.image"), placeholder: t("resource.imagePlaceholder"), required: true },
+              { name: "command", label: t("resource.commandOptional"), placeholder: t("resource.commandPlaceholder"), hint: t("general.nextDeployment") },
+            ]}
+          />
+        </div>
+      </SettingsCard>
+    );
+  }
+
+  if (app.sourceType === "compose") {
+    return (
+      <SettingsCard title={t("section.source")}>
+        <div>
+          <AppForm
+            fields={[
+              { name: "primaryService", label: t("resource.primaryService"), placeholder: t("resource.primaryServicePlaceholder") },
+              { name: "composeYaml", label: t("resource.composeYaml"), multiline: 10, required: true, className: "font-mono text-xs", hint: t("general.nextDeployment") },
+            ]}
+          />
+        </div>
+      </SettingsCard>
+    );
+  }
+
+  if (app.sourceType === "dockerfile") {
+    return (
+      <SettingsCard title={t("section.source")}>
+        <div>
+          <AppForm
+            fields={[
+              { name: "composeYaml", label: t("resource.dockerfile"), multiline: 10, required: true, className: "font-mono text-xs", hint: t("general.nextDeployment") },
+            ]}
+          />
+        </div>
+      </SettingsCard>
+    );
+  }
 
   const options: [string, string][] = [["0", t("ssh.none")]];
   for (const k of keys ?? []) {

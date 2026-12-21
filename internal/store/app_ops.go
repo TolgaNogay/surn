@@ -47,6 +47,10 @@ func (s *Store) UpdateAppHealth(ctx context.Context, appID int64, path string, t
 	return s.change(ctx, "UPDATE app SET health_path = ?, health_timeout = ? WHERE id = ?", path, timeoutSeconds, appID)
 }
 
+func (s *Store) UpdateAppHealthWithMode(ctx context.Context, appID int64, path string, timeoutSeconds int, mode string) error {
+	return s.change(ctx, "UPDATE app SET health_path = ?, health_timeout = ?, health_mode = ? WHERE id = ?", path, timeoutSeconds, mode, appID)
+}
+
 func (s *Store) UpdateAppLimits(ctx context.Context, appID int64, memoryMB int, cpus float64, pidsLimit int) error {
 	return s.change(ctx, "UPDATE app SET memory_mb = ?, cpus = ?, pids_limit = ? WHERE id = ?", memoryMB, cpus, pidsLimit, appID)
 }

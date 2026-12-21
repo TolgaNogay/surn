@@ -14,6 +14,7 @@ type Props = {
   wide?: boolean;
   footerAction?: ReactNode;
   icon: Icon;
+  headerIcon?: ReactNode;
   title: string;
   /** One line about what the form is for. Backticks mark code. */
   text: string;
@@ -29,7 +30,7 @@ type Props = {
 };
 
 /** A form in a window. Show it by rendering it, and stop rendering it in onClose. */
-export function FormDialog({ wide, footerAction, icon: TitleIcon, title, text, submitLabel, submitVariant = "default", submitDisabled = false, onSubmit, onClose, deletion, children }: Props) {
+export function FormDialog({ wide, footerAction, icon: TitleIcon, headerIcon, title, text, submitLabel, submitVariant = "default", submitDisabled = false, onSubmit, onClose, deletion, children }: Props) {
   const t = useText();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -55,9 +56,11 @@ export function FormDialog({ wide, footerAction, icon: TitleIcon, title, text, s
         <Dialog.Viewport className="fixed inset-0 grid place-items-center p-4">
           <Dialog.Popup style={wide ? { maxWidth: "42rem" } : undefined} className="relative flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl outline-none duration-200 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95">
             <header className="flex items-start gap-3.5 pt-5 pr-14 pl-5 sm:pt-6 sm:pl-6">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-                <TitleIcon className="size-5" />
-              </span>
+              {headerIcon ?? (
+                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                  <TitleIcon className="size-5" />
+                </span>
+              )}
               <div className="min-w-0 flex-1">
                 <Dialog.Title className="text-lg leading-6 font-semibold tracking-tight">{title}</Dialog.Title>
                 <Dialog.Description className="mt-0.5 text-sm break-words text-muted-foreground">

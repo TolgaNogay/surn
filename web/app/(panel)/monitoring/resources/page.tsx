@@ -8,6 +8,7 @@ import { Refresh } from "@/components/monitor-controls";
 import { PageHeader } from "@/components/page-header";
 import { SearchInput } from "@/components/search-input";
 import { Table } from "@/components/table";
+import { TrafficMap } from "@/components/traffic-map";
 import { api, type Sample } from "@/lib/api";
 import { useLanguage, useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
@@ -117,6 +118,7 @@ export default function ResourcesPage() {
         <Chart title={t("monitor.disk")} points={data.history} span={span} series={[["Read",t("monitor.read")],["Write",t("monitor.write")]]} />
       </div>
       <p className="text-xs text-muted-foreground">{t("monitor.history")}</p>
+      <TrafficMap paused={paused} intervalMs={seconds * 1000} />
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">{t("terminal.containers")}</h2>

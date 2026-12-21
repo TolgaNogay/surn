@@ -1,13 +1,17 @@
 "use client";
 
-import { DIconArrowLeft, DIconArrowRight, DIconChevronUp, DIconFolderGit } from "@dokedu/icons/react";
+import { DIconArrowLeft, DIconArrowRight, DIconChevronUp } from "@dokedu/icons/react";
 import Link from "next/link";
 import { useState } from "react";
+import { ServiceIcon } from "@/components/service-icon";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { appPath, type App } from "@/lib/api";
+import { defaultResourceCatalog } from "@/lib/catalog";
 import { useLanguage, useText } from "@/lib/language";
 import { appStatus } from "@/lib/status";
+
+const catalogNames = Object.fromEntries(defaultResourceCatalog.map((item) => [item.id, item.name]));
 
 const PAGE = 50;
 const sortable = { name: "resource.column", domain: "resource.domain" } as const;
@@ -58,13 +62,19 @@ export function AppTable({ apps }: { apps: App[] }) {
                     href={appPath(app.id)}
                     className="flex items-center gap-3 rounded-lg font-semibold outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
                   >
-                    <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
-                      <DIconFolderGit className="size-4" />
-                    </span>
+                    <ServiceIcon id={app.templateId || app.sourceType || "git"} category={app.kind} />
                     {app.name}
                   </Link>
                 </td>
-                <td className="px-4 py-3 text-muted-foreground">{t("resource.app")}</td>
+                <td className="px-4 py-3 text-muted-foreground">
+                  {app.templateId && catalogNames[app.templateId]
+                    ? catalogNames[app.templateId]
+                    : app.kind === "database"
+                      ? t("resource.database")
+                      : app.kind === "service"
+                        ? t("resource.service")
+                        : t("resource.app")}
+                </td>
                 <td className="px-4 py-3">
                   <StatusBadge {...appStatus(app)} />
                 </td>

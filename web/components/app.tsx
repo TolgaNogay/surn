@@ -3,7 +3,7 @@
 import { DIconExternalLink, DIconPlay, DIconRocket, DIconSquareStop } from "@dokedu/icons/react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { createContext, use, useCallback, useState, type ReactNode } from "react";
+import { createContext, use, useCallback, useEffect, useState, type ReactNode } from "react";
 import { FormError } from "@/components/auth-shell";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { LoadError } from "@/components/load-error";
@@ -54,6 +54,16 @@ function Frame({ id, children }: { id: number; children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
 
+  const project = data?.projects.find((p) => p.environments.some((e) => e.id === data.app.environmentId));
+  const environment = project?.environments.find((e) => e.id === data?.app.environmentId);
+  const missing = (error && !data && error.code === "not_found") || (!!data && (!project || !environment));
+
+  useEffect(() => {
+    if (missing) router.replace("/");
+  }, [missing, router]);
+
+  if (missing) return null;
+
   if (error && !data) {
     return (
       <>
@@ -64,8 +74,6 @@ function Frame({ id, children }: { id: number; children: ReactNode }) {
       </>
     );
   }
-  const project = data?.projects.find((p) => p.environments.some((e) => e.id === data.app.environmentId));
-  const environment = project?.environments.find((e) => e.id === data?.app.environmentId);
   if (!data || !project || !environment) return null;
   const { app } = data;
 

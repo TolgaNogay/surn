@@ -40,6 +40,14 @@ func (s *server) resources(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"current": current, "history": history, "docker": ready, "containers": containers, "labels": labels})
 }
 
+func (s *server) monitorTraffic(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+	defer cancel()
+	general, _ := s.store.GeneralSettings(ctx)
+	snap := monitor.LiveTraffic(ctx, general.PublicIPv4, nil)
+	writeJSON(w, 200, snap)
+}
+
 func (s *server) monitorLogs(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 	defer cancel()

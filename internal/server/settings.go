@@ -356,7 +356,7 @@ func validTargetHost(host string) bool {
 	return true
 }
 
-const currentPanelVersion = "0.1.0"
+const currentPanelVersion = "0.2.0"
 
 type updateSettingsView struct {
 	store.UpdateSettings

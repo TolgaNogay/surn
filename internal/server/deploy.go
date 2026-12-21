@@ -81,7 +81,7 @@ func (s *server) updateApp(w http.ResponseWriter, r *http.Request) {
 		s.reply(w, r, 0, nil, err)
 		return
 	}
-	in, ok := s.readAppWithSSH(w, r, before.SSHKeyID)
+	in, _, _, ok := s.readAppPayload(w, r, &before)
 	if !ok {
 		return
 	}

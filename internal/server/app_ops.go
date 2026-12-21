@@ -62,17 +62,26 @@ func (s *server) updateHealth(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		HealthPath    string `json:"healthPath"`
 		HealthTimeout int    `json:"healthTimeout"`
+		HealthMode    string `json:"healthMode"`
 	}
 	if !s.readJSON(w, r, &in) {
 		return
 	}
 	p, timeout, fields := project.CleanHealth(in.HealthPath, in.HealthTimeout)
+	if in.HealthMode != "" && in.HealthMode != "http" && in.HealthMode != "tcp" {
+		fields["healthMode"] = problem.FormInvalid
+	}
 	if len(fields) > 0 {
 		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid, Fields: fields})
 		return
 	}
 	appID := pathID(r)
-	err := s.store.UpdateAppHealth(r.Context(), appID, p, timeout)
+	var err error
+	if in.HealthMode != "" {
+		err = s.store.UpdateAppHealthWithMode(r.Context(), appID, p, timeout, in.HealthMode)
+	} else {
+		err = s.store.UpdateAppHealth(r.Context(), appID, p, timeout)
+	}
 	if err == nil {
 		s.audit(r, "health.update", strconv.FormatInt(appID, 10), p)
 	}

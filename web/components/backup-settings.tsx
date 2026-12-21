@@ -13,7 +13,7 @@ import {
   DIconPlus,
   DIconTrash,
 } from "@dokedu/icons/react";
-import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { FormError } from "@/components/auth-shell";
 import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
@@ -887,6 +887,35 @@ function S3StorageDialog({
   const [shown, setShown] = useState(false);
   const [revealed, setRevealed] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [storageTargets, setStorageTargets] = useState<{ id: number; name: string; bucket: string }[]>([]);
+  const [selectedStorageId, setSelectedStorageId] = useState("");
+  const [applyingStorage, setApplyingStorage] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .storageIntegrations()
+      .then((list) => {
+        if (active && Array.isArray(list)) {
+          setStorageTargets(list.map((s) => ({ id: s.id, name: s.name, bucket: s.bucket })));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function applyStorageTarget() {
+    if (!selectedStorageId) return;
+    setApplyingStorage(true);
+    try {
+      await api.applyStorageToBackup(Number(selectedStorageId));
+      await onSaved();
+    } finally {
+      setApplyingStorage(false);
+    }
+  }
 
   const displayedSecret = secretKey !== "" ? secretKey : shown ? (revealed ?? "") : initial.hasSecretKey ? secretMask : "";
 
@@ -946,6 +975,32 @@ function S3StorageDialog({
     >
       {(errors) => (
         <div className="space-y-4">
+          {storageTargets.length > 0 && (
+            <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+              <p className="text-xs font-medium text-muted-foreground">{t("backupSettings.fromStorage")}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <ChoiceMenu
+                  label={t("backupSettings.fromStorage")}
+                  value={selectedStorageId}
+                  onChange={setSelectedStorageId}
+                  options={[
+                    ["", t("backupSettings.chooseStorage")],
+                    ...storageTargets.map((s) => [String(s.id), `${s.name} (${s.bucket})`] as [string, string]),
+                  ]}
+                  className="min-w-0 flex-1"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  disabled={!selectedStorageId || applyingStorage}
+                  onClick={() => void applyStorageTarget()}
+                >
+                  {t("backupSettings.applyStorage")}
+                </Button>
+              </div>
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
               name="endpoint"

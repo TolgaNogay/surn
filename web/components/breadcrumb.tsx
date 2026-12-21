@@ -15,7 +15,8 @@ import { cn } from "@/lib/utils";
 type Props = {
   projects: Project[];
   project: Project;
-  environment: Environment;
+  environment?: Environment;
+  settingsPage?: boolean;
   onAddEnvironment?: () => void;
   /** The open app, if it is the page of one, and those next to it. */
   app?: App;
@@ -27,7 +28,7 @@ type Props = {
 };
 
 /** Where a page is, with menus to go elsewhere. */
-export function Breadcrumb({ projects, project, environment, onAddEnvironment, app, apps = [], slug, actions }: Props) {
+export function Breadcrumb({ projects, project, environment, settingsPage, onAddEnvironment, app, apps = [], slug, actions }: Props) {
   const t = useText();
   const slash = <span className="text-muted-foreground">{"/"}</span>;
   return (
@@ -39,10 +40,19 @@ export function Breadcrumb({ projects, project, environment, onAddEnvironment, a
       <Switcher
         label={t("environment.project", { name: project.name })}
         current={project.name}
-        items={projects.map((p) => ({ key: p.id, title: p.name, href: environmentPath(p.environments[0].id), current: p === project }))}
+        items={projects.map((p) => ({
+          key: p.id,
+          title: p.name,
+          href: settingsPage ? `/project/settings?id=${p.id}` : environmentPath(p.environments[0].id),
+          current: p === project,
+        }))}
       />
-      {slash}
-      {app ? (
+      {settingsPage ? (
+        <>
+          {slash}
+          <span className="px-3 py-1.5 font-medium text-foreground">{t("projects.settings")}</span>
+        </>
+      ) : app && environment ? (
         <>
           <Link href={environmentPath(environment.id)} className={cn(buttonVariants({ variant: "ghost" }), "max-w-60 min-w-0 shrink")}>
             <span className="truncate">{environment.name}</span>
@@ -57,14 +67,14 @@ export function Breadcrumb({ projects, project, environment, onAddEnvironment, a
             <StatusBadge {...appStatus(app)} />
           </span>
         </>
-      ) : (
+      ) : environment ? (
         <Switcher
           label={t("environment.current", { name: environment.name })}
           current={environment.name}
           items={project.environments.map((e) => ({ key: e.id, title: e.name, href: environmentPath(e.id), current: e === environment }))}
           onAdd={onAddEnvironment}
         />
-      )}
+      ) : null}
       {actions && <div className="flex flex-wrap items-center gap-2 max-md:w-full max-md:px-2 max-md:pt-1 md:ml-auto">{actions}</div>}
     </nav>
   );

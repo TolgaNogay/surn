@@ -10,6 +10,7 @@ import { FormDialog } from "@/components/form-dialog";
 import { LoadError } from "@/components/load-error";
 import { SettingsCard } from "@/components/settings-card";
 import { Button } from "@/components/ui/button";
+import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { api, toApiError, type ApiError } from "@/lib/api";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
@@ -157,15 +158,18 @@ export function Health() {
   const { app, reload } = useApp();
   const initialPath = app.healthPath ?? "/";
   const initialTimeout = String(app.healthTimeout ?? 60);
+  const initialMode = app.healthMode ?? "http";
   const [path, setPath] = useState<string | null>(null);
   const [timeout, setTimeoutVal] = useState<string | null>(null);
+  const [mode, setMode] = useState<"http" | "tcp" | null>(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
 
   const currentPath = path ?? initialPath;
   const currentTimeout = timeout ?? initialTimeout;
-  const dirty = currentPath !== initialPath || currentTimeout !== initialTimeout;
+  const currentMode = mode ?? initialMode;
+  const dirty = currentPath !== initialPath || currentTimeout !== initialTimeout || currentMode !== initialMode;
   const fields = fieldTexts(t, failure?.fields);
 
   async function submit(e: FormEvent) {
@@ -175,10 +179,11 @@ export function Health() {
     setBusy(true);
     const num = /^\d{1,5}$/.test(currentTimeout.trim()) ? Number(currentTimeout) : -1;
     try {
-      await api.updateHealth(app.id, currentPath, num);
+      await api.updateHealth(app.id, currentPath, num, currentMode !== initialMode ? currentMode : undefined);
       await reload();
       setPath(null);
       setTimeoutVal(null);
+      setMode(null);
       setSaved(true);
     } catch (err) {
       setFailure(toApiError(err));
@@ -190,21 +195,39 @@ export function Health() {
   return (
     <SettingsCard title={t("section.health")}>
       <form onSubmit={submit} className="space-y-5">
-        <Field
-          name="healthPath"
-          label={t("health.path")}
-          hint={t("health.pathHint")}
-          placeholder={healthPlaceholder}
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          error={fields.healthPath}
-          value={currentPath}
-          onChange={(e) => {
-            setPath(e.target.value);
-            setSaved(false);
-          }}
-        />
+        <div className="space-y-1.5 text-sm">
+          <span className="font-medium">{t("resource.healthMode")}</span>
+          <ChoiceMenu
+            label={t("resource.healthMode")}
+            className="flex h-10 w-full"
+            value={currentMode}
+            options={[
+              ["http", t("resource.healthHttp")],
+              ["tcp", t("resource.healthTcp")],
+            ]}
+            onChange={(v) => {
+              setMode(v === "tcp" ? "tcp" : "http");
+              setSaved(false);
+            }}
+          />
+        </div>
+        {currentMode !== "tcp" && (
+          <Field
+            name="healthPath"
+            label={t("health.path")}
+            hint={t("health.pathHint")}
+            placeholder={healthPlaceholder}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            error={fields.healthPath}
+            value={currentPath}
+            onChange={(e) => {
+              setPath(e.target.value);
+              setSaved(false);
+            }}
+          />
+        )}
         <Field
           name="healthTimeout"
           label={t("health.timeout")}

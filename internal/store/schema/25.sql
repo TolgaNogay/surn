@@ -1,0 +1,9 @@
+-- Support applications (git, dockerfile, compose, image), databases, and 1-click services.
+ALTER TABLE app ADD COLUMN kind TEXT NOT NULL DEFAULT 'application';
+ALTER TABLE app ADD COLUMN source_type TEXT NOT NULL DEFAULT 'git';
+ALTER TABLE app ADD COLUMN template_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE app ADD COLUMN image TEXT NOT NULL DEFAULT '';
+ALTER TABLE app ADD COLUMN compose_yaml TEXT NOT NULL DEFAULT '';
+ALTER TABLE app ADD COLUMN command TEXT NOT NULL DEFAULT '';
+ALTER TABLE app ADD COLUMN primary_service TEXT NOT NULL DEFAULT '';
+ALTER TABLE app ADD COLUMN health_mode TEXT NOT NULL DEFAULT 'http';

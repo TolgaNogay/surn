@@ -10,8 +10,8 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"time"
 	"surn/internal/store"
+	"time"
 )
 
 var titles = map[string]string{

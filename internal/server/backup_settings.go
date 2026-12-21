@@ -386,6 +386,49 @@ func (s *server) validateBackupS3Handler(w http.ResponseWriter, r *http.Request)
 	s.reply(w, r, http.StatusOK, view, err)
 }
 
+func (s *server) applyStorageToBackupHandler(w http.ResponseWriter, r *http.Request) {
+	id := pathID(r)
+	st, err := s.store.StorageIntegration(r.Context(), id)
+	if err != nil {
+		s.done(w, r, err)
+		return
+	}
+	cur, err := s.store.BackupSettings(r.Context())
+	if err != nil {
+		s.reply(w, r, http.StatusOK, nil, err)
+		return
+	}
+	plainSecret, err := auth.Unseal(s.dataDir, "storage:secret", st.SealedSecret)
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	sealedBackupSecret, err := auth.Seal(s.dataDir, "backup:s3", plainSecret)
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+
+	cur.S3Endpoint = st.Endpoint
+	cur.S3Region = st.Region
+	cur.S3Bucket = st.Bucket
+	cur.S3Prefix = st.Prefix
+	cur.S3AccessKey = st.AccessKey
+	cur.SealedS3Secret = sealedBackupSecret
+	cur.S3ForcePathStyle = st.ForcePathStyle
+	cur.S3Validated = st.Validated
+	cur.S3ValidatedAt = st.ValidatedAt
+	cur.S3Enabled = st.Validated
+
+	if _, err := s.store.SaveBackupSettings(r.Context(), cur, time.Now()); err != nil {
+		internalError(w, r, err)
+		return
+	}
+	s.audit(r, "settings.backup.s3.from_integration", strconv.FormatInt(id, 10), st.Bucket)
+	view, err := s.buildBackupView(r, 10, 0)
+	s.reply(w, r, http.StatusOK, view, err)
+}
+
 func (s *server) backupS3SecretHandler(w http.ResponseWriter, r *http.Request) {
 	cfg, err := s.store.BackupSettings(r.Context())
 	if err != nil || len(cfg.SealedS3Secret) == 0 {

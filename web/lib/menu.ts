@@ -90,13 +90,13 @@ export const menu: MenuGroup[] = [
   {
     title: "menu.infrastructure",
     items: [
-      { title: "menu.servers", icon: DIconServer, href: "/servers", soon: "soon.servers" },
+      { title: "menu.servers", icon: DIconServer, href: "/servers" },
       {
         title: "menu.integrations",
         icon: DIconPlug,
         pages: [
-          { title: "menu.github", href: "/integrations/github", soon: "soon.github" },
-          { title: "menu.storage", href: "/integrations/storage", soon: "soon.storage" },
+          { title: "menu.github", href: "/integrations/github" },
+          { title: "menu.storage", href: "/integrations/storage" },
         ],
       },
       {
@@ -116,8 +116,12 @@ export const menu: MenuGroup[] = [
         title: "menu.team",
         icon: DIconUsers,
         pages: [
-          { title: "menu.members", href: "/team/members", soon: "soon.members" },
-          { title: "menu.invites", href: "/team/invites", soon: "soon.invites" },
+          { title: "section.general", href: "/team" },
+          { title: "menu.members", href: "/team/members" },
+          { title: "menu.invites", href: "/team/invites" },
+          { title: "security.audit", href: "/team/audit-log" },
+          { title: "menu.settingsImageScanning", href: "/team/image-scanning" },
+          { title: "team.adminView", href: "/team/admin" },
         ],
       },
       {
@@ -130,10 +134,10 @@ export const menu: MenuGroup[] = [
         icon: DIconKey,
         pages: [
           { title: "menu.sshKeys", href: "/keys/ssh" },
-          { title: "menu.apiKeys", href: "/keys/api", soon: "soon.apiKeys" },
+          { title: "menu.apiKeys", href: "/keys/api" },
         ],
       },
-      { title: "menu.tags", icon: DIconTag, href: "/tags", soon: "soon.tags" },
+      { title: "menu.tags", icon: DIconTag, href: "/tags" },
       {
         title: "menu.settings",
         icon: DIconSettings,
@@ -155,7 +159,7 @@ const accountPages: Page[] = [
 const aboutPages: Page[] = [
   { title: "menu.news", icon: DIconSparkles, href: "/news" },
   { title: "menu.docs", icon: DIconBook, href: "/docs" },
-  { title: "menu.feedback", icon: DIconMessageCircle, href: "/feedback", soon: "soon.feedback" },
+  { title: "menu.feedback", icon: DIconMessageCircle, href: "/feedback" },
   { title: "menu.sponsor", icon: DIconHeart, href: "/sponsor", soon: "soon.sponsor" },
 ];
 

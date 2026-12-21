@@ -11,15 +11,24 @@ import (
 	"surn/internal/problem"
 )
 
-// App is an application as its owner describes it: where the code is and how it is reached.
+// App is an application, database, or 1-click service as its owner describes it.
 type App struct {
-	Name        string `json:"name"`
-	Repo        string `json:"repo"`
-	Description string `json:"description"`
-	Branch      string `json:"branch"` // empty for the default one of the repository
-	Domain      string `json:"domain"` // empty without one
-	Port        int    `json:"port"`   // the port the app listens on inside its container
-	SSHKeyID    int64  `json:"sshKeyId,omitempty"`
+	Name           string `json:"name"`
+	Repo           string `json:"repo"`
+	Description    string `json:"description"`
+	Branch         string `json:"branch"` // empty for the default one of the repository
+	Domain         string `json:"domain"` // empty without one
+	Port           int    `json:"port"`   // the port the app listens on inside its container
+	SSHKeyID       int64  `json:"sshKeyId,omitempty"`
+	ServerID       int64  `json:"serverId,omitempty"`
+	Kind           string `json:"kind"`                     // application, database, service
+	SourceType     string `json:"sourceType"`               // git, dockerfile, compose, image
+	TemplateID     string `json:"templateId,omitempty"`     // e.g. wordpress, postgresql, uptime-kuma
+	Image          string `json:"image,omitempty"`          // prebuilt docker image ref
+	ComposeYAML    string `json:"composeYaml,omitempty"`    // docker-compose.yml or inline Dockerfile
+	Command        string `json:"command,omitempty"`        // optional container command override
+	PrimaryService string `json:"primaryService,omitempty"` // compose service exposed via proxy
+	HealthMode     string `json:"healthMode"`               // http or tcp
 }
 
 var (
@@ -81,9 +90,63 @@ func (a App) Clean() (App, map[string]problem.Code) {
 	if a.Description, wrong = CleanDescription(a.Description); wrong != "" {
 		fields["description"] = wrong
 	}
+	a.Kind = strings.ToLower(strings.TrimSpace(a.Kind))
+	if a.Kind == "" {
+		a.Kind = "application"
+	}
+	if a.Kind != "application" && a.Kind != "database" && a.Kind != "service" {
+		fields["kind"] = problem.FormInvalid
+	}
+	a.SourceType = strings.ToLower(strings.TrimSpace(a.SourceType))
+	if a.SourceType == "" {
+		a.SourceType = "git"
+	}
+	if a.SourceType != "git" && a.SourceType != "dockerfile" && a.SourceType != "compose" && a.SourceType != "image" {
+		fields["sourceType"] = problem.FormInvalid
+	}
+	a.TemplateID = strings.ToLower(strings.TrimSpace(a.TemplateID))
+	a.Image = strings.TrimSpace(a.Image)
+	a.ComposeYAML = strings.ReplaceAll(a.ComposeYAML, "\r\n", "\n")
+	a.Command = strings.TrimSpace(a.Command)
+	a.PrimaryService = strings.TrimSpace(a.PrimaryService)
+	a.HealthMode = strings.ToLower(strings.TrimSpace(a.HealthMode))
+	if a.HealthMode == "" {
+		if a.Kind == "database" {
+			a.HealthMode = "tcp"
+		} else {
+			a.HealthMode = "http"
+		}
+	}
+	if a.HealthMode != "http" && a.HealthMode != "tcp" {
+		fields["healthMode"] = problem.FormInvalid
+	}
+
 	a.Repo = strings.TrimRight(strings.TrimSpace(a.Repo), "/")
-	if a.SSHKeyID < 0 || !validRepoWithSSH(a.Repo, a.SSHKeyID > 0) {
-		fields["repo"] = problem.RepoInvalid
+	switch a.SourceType {
+	case "git":
+		if a.SSHKeyID < 0 || !validRepoWithSSH(a.Repo, a.SSHKeyID > 0) {
+			fields["repo"] = problem.RepoInvalid
+		}
+	case "image":
+		if !validImageRef(a.Image) {
+			fields["image"] = problem.ImageInvalid
+		}
+	case "compose":
+		if strings.TrimSpace(a.ComposeYAML) == "" || len(a.ComposeYAML) > 256<<10 || !utf8.ValidString(a.ComposeYAML) || strings.ContainsRune(a.ComposeYAML, 0) {
+			fields["composeYaml"] = problem.ComposeInvalid
+		}
+	case "dockerfile":
+		hasRepo := a.Repo != ""
+		hasInline := strings.TrimSpace(a.ComposeYAML) != ""
+		if !hasRepo && !hasInline {
+			fields["composeYaml"] = problem.ComposeInvalid
+		}
+		if hasRepo && (a.SSHKeyID < 0 || !validRepoWithSSH(a.Repo, a.SSHKeyID > 0)) {
+			fields["repo"] = problem.RepoInvalid
+		}
+		if hasInline && (len(a.ComposeYAML) > 256<<10 || !utf8.ValidString(a.ComposeYAML) || strings.ContainsRune(a.ComposeYAML, 0)) {
+			fields["composeYaml"] = problem.ComposeInvalid
+		}
 	}
 	if a.Branch = strings.TrimSpace(a.Branch); a.Branch != "" && !ValidBranch(a.Branch) {
 		fields["branch"] = problem.BranchInvalid
@@ -103,6 +166,19 @@ func (a App) Clean() (App, map[string]problem.Code) {
 		fields["port"] = problem.PortInvalid
 	}
 	return a, fields
+}
+
+func validImageRef(ref string) bool {
+	if ref == "" || len(ref) > 300 {
+		return false
+	}
+	if strings.ContainsFunc(ref, func(r rune) bool { return unicode.IsSpace(r) || r < 0x20 || r == 0x7f }) {
+		return false
+	}
+	if strings.HasPrefix(ref, "-") || strings.Contains(ref, "..") {
+		return false
+	}
+	return true
 }
 
 // Variable is an environment variable of an app.

@@ -17,6 +17,7 @@ type Project struct {
 	ID           int64         `json:"id"`
 	Name         string        `json:"name"`
 	Description  string        `json:"description"`
+	Icon         string        `json:"icon"`
 	CreatedAt    int64         `json:"createdAt"` // Unix seconds
 	Environments []Environment `json:"environments"`
 	Resources    int           `json:"resources"`
@@ -43,14 +44,16 @@ type App struct {
 }
 
 const selectApp = `
-	SELECT a.id, a.environment_id, e.name, e.project_id, a.name, a.description, a.repo, a.branch, a.domain, a.port, a.ssh_key_id,
+	SELECT a.id, a.environment_id, e.name, e.project_id, a.name, a.description, a.repo, a.branch, a.domain, a.port, a.ssh_key_id, a.server_id,
+		a.kind, a.source_type, a.template_id, a.image, a.compose_yaml, a.command, a.primary_service, a.health_mode,
 		a.health_path, a.health_timeout, a.memory_mb, a.cpus, a.pids_limit,
 		coalesce((SELECT id FROM deployment WHERE app_id = a.id AND status = 'live'), 0),
 		coalesce((SELECT status FROM deployment WHERE app_id = a.id ORDER BY id DESC LIMIT 1), '')
 	FROM app a JOIN environment e ON e.id = a.environment_id `
 
 func scanApp(row interface{ Scan(...any) error }) (a App, err error) {
-	err = row.Scan(&a.ID, &a.EnvironmentID, &a.Environment, &a.ProjectID, &a.Name, &a.Description, &a.Repo, &a.Branch, &a.Domain, &a.Port, &a.SSHKeyID,
+	err = row.Scan(&a.ID, &a.EnvironmentID, &a.Environment, &a.ProjectID, &a.Name, &a.Description, &a.Repo, &a.Branch, &a.Domain, &a.Port, &a.SSHKeyID, &a.ServerID,
+		&a.Kind, &a.SourceType, &a.TemplateID, &a.Image, &a.ComposeYAML, &a.Command, &a.PrimaryService, &a.HealthMode,
 		&a.HealthPath, &a.HealthTimeout, &a.MemoryMB, &a.CPUs, &a.PidsLimit, &a.Live, &a.Latest)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
@@ -73,7 +76,7 @@ func (s *Store) Projects(ctx context.Context) ([]Project, error) {
 		var p Project
 		var e Environment
 		var apps int
-		if err := rows.Scan(&p.ID, &p.Name, &p.Description, &p.CreatedAt, &e.ID, &e.Name, &apps); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Description, &p.Icon, &p.CreatedAt, &e.ID, &e.Name, &apps); err != nil {
 			return err
 		}
 		if len(list) == 0 || list[len(list)-1].ID != p.ID {
@@ -84,11 +87,26 @@ func (s *Store) Projects(ctx context.Context) ([]Project, error) {
 		last.Resources += apps
 		return nil
 	}, `
-		SELECT p.id, p.name, p.description, p.created_at, e.id, e.name,
+		SELECT p.id, p.name, p.description, p.icon_id, p.created_at, e.id, e.name,
 			(SELECT count(*) FROM app WHERE environment_id = e.id)
 		FROM project p JOIN environment e ON e.project_id = p.id
 		ORDER BY p.id, e.id`)
 	return list, err
+}
+
+// ProjectIcon returns the saved icon bytes for one project, or ErrNotFound if unset.
+func (s *Store) ProjectIcon(ctx context.Context, id int64) ([]byte, error) {
+	var icon []byte
+	err := s.db.QueryRowContext(ctx, `SELECT icon FROM project WHERE id = ?`, id).Scan(&icon)
+	if errors.Is(err, sql.ErrNoRows) || len(icon) == 0 {
+		return nil, ErrNotFound
+	}
+	return icon, err
+}
+
+// SetProjectIcon updates or clears a project's icon bytes and cache-busting icon ID.
+func (s *Store) SetProjectIcon(ctx context.Context, id int64, iconID string, data []byte) error {
+	return s.change(ctx, `UPDATE project SET icon_id = ?, icon = ? WHERE id = ?`, iconID, data, id)
 }
 
 // CreateProject also creates its first environment, as a project always has one.
@@ -166,8 +184,12 @@ func (s *Store) Apps(ctx context.Context, environmentID int64) ([]App, error) {
 }
 
 func (s *Store) CreateApp(ctx context.Context, environmentID int64, a project.App) (App, error) {
-	id, err := insert(ctx, s.db, "INSERT INTO app (environment_id, name, description, repo, branch, domain, port, ssh_key_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-		environmentID, a.Name, a.Description, a.Repo, a.Branch, a.Domain, a.Port, a.SSHKeyID)
+	id, err := insert(ctx, s.db,
+		`INSERT INTO app (environment_id, name, description, repo, branch, domain, port, ssh_key_id, server_id,
+			kind, source_type, template_id, image, compose_yaml, command, primary_service, health_mode)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		environmentID, a.Name, a.Description, a.Repo, a.Branch, a.Domain, a.Port, a.SSHKeyID, a.ServerID,
+		a.Kind, a.SourceType, a.TemplateID, a.Image, a.ComposeYAML, a.Command, a.PrimaryService, a.HealthMode)
 	if err != nil {
 		return App{}, err
 	}
@@ -175,8 +197,12 @@ func (s *Store) CreateApp(ctx context.Context, environmentID int64, a project.Ap
 }
 
 func (s *Store) UpdateApp(ctx context.Context, id int64, a project.App) error {
-	return s.change(ctx, "UPDATE app SET name = ?, description = ?, repo = ?, branch = ?, domain = ?, port = ?, ssh_key_id = ? WHERE id = ?",
-		a.Name, a.Description, a.Repo, a.Branch, a.Domain, a.Port, a.SSHKeyID, id)
+	return s.change(ctx,
+		`UPDATE app SET name = ?, description = ?, repo = ?, branch = ?, domain = ?, port = ?, ssh_key_id = ?, server_id = ?,
+			kind = ?, source_type = ?, template_id = ?, image = ?, compose_yaml = ?, command = ?, primary_service = ?, health_mode = ?
+		WHERE id = ?`,
+		a.Name, a.Description, a.Repo, a.Branch, a.Domain, a.Port, a.SSHKeyID, a.ServerID,
+		a.Kind, a.SourceType, a.TemplateID, a.Image, a.ComposeYAML, a.Command, a.PrimaryService, a.HealthMode, id)
 }
 
 func (s *Store) DeleteApp(ctx context.Context, id int64) error {

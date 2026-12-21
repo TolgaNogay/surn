@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { AuthShell, FormError } from "@/components/auth-shell";
+import { LoginShell } from "@/components/login-shell";
+import { FormError } from "@/components/auth-shell";
 import { Field } from "@/components/field";
 import { PasswordInput } from "@/components/password-input";
 import { ProviderIcon } from "@/components/provider-icon";
@@ -75,7 +76,7 @@ function LoginForm() {
 
   if (step === "code") {
     return (
-      <AuthShell
+      <LoginShell
         title={t("login.code.title")}
         intro={t(recovery ? "login.recovery.intro" : "login.code.intro")}
       >
@@ -94,7 +95,7 @@ function LoginForm() {
             onChange={(e) => setCode(e.target.value)}
           />
           <FormError problem={error} />
-          <Button type="submit" disabled={busy} className="h-10 w-full">
+          <Button type="submit" disabled={busy} className="h-11 w-full rounded-xl">
             {t(busy ? "login.code.busy" : "login.code.submit")}
           </Button>
         </form>
@@ -119,12 +120,12 @@ function LoginForm() {
             <RichText text={t("login.recovery.none")} />
           </p>
         )}
-      </AuthShell>
+      </LoginShell>
     );
   }
 
   return (
-    <AuthShell title={t("login.title")} intro={t("login.intro")}>
+    <LoginShell title={t("login.title")} intro={t("login.intro")}>
       <form onSubmit={submit} className="space-y-5">
         <Field
           name="login"
@@ -148,7 +149,7 @@ function LoginForm() {
           onChange={(e) => setPassword(e.target.value)}
         />
         <FormError problem={error} />
-        <Button type="submit" disabled={busy} className="h-10 w-full">
+        <Button type="submit" disabled={busy} className="h-11 w-full rounded-xl">
           {t(busy ? "login.busy" : "login.submit")}
         </Button>
       </form>
@@ -177,9 +178,9 @@ function LoginForm() {
           </div>
         </div>
       )}
-      <p className="mt-6 text-sm leading-relaxed text-muted-foreground">
+      <p className="mt-6 rounded-xl border border-dashed bg-muted/20 p-3 text-xs leading-relaxed text-muted-foreground">
         <RichText text={t("login.forgot")} />
       </p>
-    </AuthShell>
+    </LoginShell>
   );
 }

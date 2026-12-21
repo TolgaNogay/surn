@@ -1,10 +1,14 @@
 import { SecurityPanels } from "@/components/security-panels";
+import { ChangePassword } from "@/components/change-password";
 import { TwoFactor } from "@/components/two-factor";
 
 export default function SecurityPage() {
   return (
     <div className="space-y-6">
-      <TwoFactor />
+      <div className="grid items-stretch gap-6 xl:grid-cols-2">
+        <ChangePassword />
+        <TwoFactor />
+      </div>
       <SecurityPanels />
     </div>
   );

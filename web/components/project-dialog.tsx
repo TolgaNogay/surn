@@ -1,12 +1,13 @@
 "use client";
 
 import { DIconGrid, DIconShieldAlert } from "@dokedu/icons/react";
+import Link from "next/link";
 import { useState } from "react";
 import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
 import { PasswordInput } from "@/components/password-input";
-import { Button } from "@/components/ui/button";
-import { api, type Project } from "@/lib/api";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { api, projectSettingsPath, type Project } from "@/lib/api";
 import { useText } from "@/lib/language";
 
 type Props = { project?: Project; onClose: () => void; onCreated?: (project: Project) => void; onChanged?: () => void };
@@ -99,9 +100,14 @@ export function ProjectDialog({ project, onClose, onCreated, onChanged }: Props)
       onClose={onClose}
       footerAction={
         project && (
-          <Button type="button" variant="destructive" size="lg" className="mr-auto px-3" onClick={() => setConfirmingDelete(true)}>
-            {t("projects.delete")}
-          </Button>
+          <div className="mr-auto flex items-center gap-2">
+            <Button type="button" variant="destructive" size="lg" className="px-3" onClick={() => setConfirmingDelete(true)}>
+              {t("projects.delete")}
+            </Button>
+            <Link href={projectSettingsPath(project.id)} onClick={onClose} className={buttonVariants({ variant: "outline", size: "lg" })}>
+              {t("projects.openSettings")}
+            </Link>
+          </div>
         )
       }
     >

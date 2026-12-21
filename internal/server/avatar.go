@@ -41,9 +41,17 @@ func (s *server) setAvatar(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.session(w, r); !ok {
 		return
 	}
+	id, body, ok := s.readCleanedPhoto(w, r)
+	if !ok {
+		return
+	}
+	s.saveAvatar(w, r, id, body)
+}
+
+func (s *server) readCleanedPhoto(w http.ResponseWriter, r *http.Request) (string, []byte, bool) {
 	if r.Header.Get("Content-Type") != "image/jpeg" {
 		writeError(w, http.StatusUnsupportedMediaType, problem.PhotoNotJPEG)
-		return
+		return "", nil, false
 	}
 	conn := http.NewResponseController(w)
 	conn.SetReadDeadline(time.Now().Add(s.bodyTimeout))
@@ -54,10 +62,10 @@ func (s *server) setAvatar(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, problem.PhotoUnreadable)
-		return
+		return "", nil, false
 	}
 	sum := sha256.Sum256(body)
-	s.saveAvatar(w, r, hex.EncodeToString(sum[:8]), body)
+	return hex.EncodeToString(sum[:8]), body, true
 }
 
 func (s *server) deleteAvatar(w http.ResponseWriter, r *http.Request) {
