@@ -1,0 +1,60 @@
+name: Publish Public Release Binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build embedded web panel
+        run: make web
+
+      - name: Cross-compile production binaries
+        run: |
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            echo "Building surn-${os}-${arch}..."
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
+              go build -trimpath -ldflags="-s -w" -o "dist/surn-${os}-${arch}" ./cmd/surn
+          done
+          (cd dist && sha256sum surn-* > checksums.txt)
+
+      - name: Publish binaries to public surn-releases repo
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: TolgaNogay/surn-releases
+          token: ${{ secrets.RELEASE_REPO_TOKEN }}
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          generate_release_notes: false
+          body: |
+            Public release binaries and SHA-256 checksums for Surn `${{ github.ref_name }}`.
+
+            Install on Linux:
+            ```bash
+            curl -fsSL https://surn.dev/install.sh | bash
+            ```
+          files: |
+            dist/surn-*
+            dist/checksums.txt
