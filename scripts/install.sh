@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Surn One-Line Installer (https://surn.dev)
-REPO="TolgaNogay/surn"
+RELEASE_REPO="TolgaNogay/surn-releases"
 INSTALL_BIN="/usr/local/bin/surn"
 DATA_DIR="${SURN_DATA_DIR:-/var/lib/surn}"
 PORT="${SURN_PORT:-8000}"
@@ -25,7 +25,7 @@ print_banner() {
 EOF
   printf "${RESET}\n"
   printf "${BOLD}Surn Self-Hosted Deployment & Infrastructure Panel${RESET}\n"
-  printf "https://surn.dev · https://github.com/%s\n\n" "$REPO"
+  printf "https://surn.dev\n\n"
 }
 
 log()  { printf "${CYAN}==>${RESET} %s\n" "$*"; }
@@ -81,7 +81,7 @@ detect_ip() {
 
 ensure_docker() {
   if command -v docker >/dev/null 2>&1; then
-    ok "Docker is already installed"
+    ok "Docker is already installed (existing setup preserved)"
     return
   fi
   if [ "$OS" != "linux" ]; then
@@ -101,24 +101,32 @@ download_binary() {
 
   version_tag="${SURN_VERSION:-latest}"
   if [ "$version_tag" = "latest" ]; then
-    base_url="https://github.com/${REPO}/releases/latest/download"
+    base_url="https://github.com/${RELEASE_REPO}/releases/latest/download"
   else
-    base_url="https://github.com/${REPO}/releases/download/${version_tag}"
+    case "$version_tag" in
+      v*) ;;
+      *)  version_tag="v${version_tag}" ;;
+    esac
+    base_url="https://github.com/${RELEASE_REPO}/releases/download/${version_tag}"
   fi
 
   log "Downloading ${ASSET} (${version_tag})..."
-  curl -fsSL "${base_url}/${ASSET}" -o "${tmp_dir}/${ASSET}" || fail "Failed to download ${ASSET}"
-  curl -fsSL "${base_url}/checksums.txt" -o "${tmp_dir}/checksums.txt" || fail "Failed to download checksums.txt"
+  if ! curl -fsSL "${base_url}/${ASSET}" -o "${tmp_dir}/${ASSET}"; then
+    fail "Could not download ${ASSET} (${version_tag}). Verify the release exists at https://surn.dev or check SURN_VERSION."
+  fi
+  if ! curl -fsSL "${base_url}/checksums.txt" -o "${tmp_dir}/checksums.txt"; then
+    fail "Could not download checksums.txt for ${version_tag}."
+  fi
 
   expected="$(awk -v file="$ASSET" '$2 == file {print $1}' "${tmp_dir}/checksums.txt")"
-  [ -n "$expected" ] || fail "Checksum entry not found for ${ASSET}"
+  [ -n "$expected" ] || fail "SHA-256 checksum entry not found for ${ASSET} in checksums.txt."
 
   if command -v sha256sum >/dev/null 2>&1; then
     actual="$(sha256sum "${tmp_dir}/${ASSET}" | awk '{print $1}')"
   else
     actual="$(shasum -a 256 "${tmp_dir}/${ASSET}" | awk '{print $1}')"
   fi
-  [ "$expected" = "$actual" ] || fail "Checksum mismatch for ${ASSET}"
+  [ "$expected" = "$actual" ] || fail "SHA-256 checksum mismatch for ${ASSET} (expected ${expected}, got ${actual})."
   ok "Verified SHA-256 checksum"
 
   chmod +x "${tmp_dir}/${ASSET}"
