@@ -95,9 +95,10 @@ ensure_docker() {
 }
 
 download_binary() {
-  local tmp_dir base_url version_tag expected actual
-  tmp_dir="$(mktemp -d)"
-  trap 'rm -rf "$tmp_dir"' EXIT
+  local base_url version_tag expected actual
+  TMP_DIR="$(mktemp -d)"
+  trap 'rm -rf "${TMP_DIR:-}"' EXIT
+  local tmp_dir="$TMP_DIR"
 
   version_tag="${SURN_VERSION:-latest}"
   if [ "$version_tag" = "latest" ]; then
