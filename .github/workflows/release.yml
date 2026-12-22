@@ -9,7 +9,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
     steps:
       - name: Checkout private source
         uses: actions/checkout@v4
@@ -53,6 +53,17 @@ jobs:
               go build -trimpath -ldflags="-s -w" -o "dist/surn-${os}-${arch}" ./cmd/surn
           done
           (cd dist && sha256sum surn-* > checksums.txt)
+
+      - name: Publish source repository release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          generate_release_notes: false
+          body_path: docs/releases/${{ github.ref_name }}.md
+          files: |
+            dist/surn-*
+            dist/checksums.txt
 
       - name: Publish binaries to public surn-releases repo
         uses: softprops/action-gh-release@v2
