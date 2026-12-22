@@ -33,10 +33,10 @@ it("changes the language on the settings page, and goes back to the browser's", 
 
 it("changes the language from the menu beside the forms", async () => {
   render(<LanguageMenu />);
-  await userEvent.click(screen.getByRole("button", { name: "Dil" }));
+  await userEvent.click(screen.getByRole("button", { name: /^Dil:/ }));
   expect(await screen.findByRole("menuitemradio", { name: "Türkçe" })).toBeChecked();
   await userEvent.click(screen.getByRole("menuitemradio", { name: "Français" }));
-  expect(await screen.findByRole("button", { name: "Langue" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /^Langue:/ })).toBeInTheDocument();
 });
 
 it("works without storage, and ignores a language it does not have", async () => {

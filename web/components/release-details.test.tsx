@@ -27,7 +27,7 @@ it("shows demo notes without calling the release API in development", async () =
   window.history.replaceState(null, "", `/settings/update/${DEMO_RELEASE_ID}`);
   const fetch = stubApi({});
   render(<ReleaseDetails />);
-  expect(await screen.findByRole("heading", { level: 1, name: "Surn 0.3.0" })).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: "Surn 0.4.0" })).toBeVisible();
   expect(screen.getByText("Demo")).toBeVisible();
   expect(fetch).not.toHaveBeenCalled();
 });

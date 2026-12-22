@@ -136,7 +136,7 @@ function LoginForm() {
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}
-              placeholder="XXXX-XXXX-XXXX-XXXX"
+              placeholder={t("login.recovery.placeholder")}
               maxLength={19}
               className="h-14 text-center font-mono text-xl tracking-[0.16em] placeholder:text-sm placeholder:tracking-[0.12em] sm:h-16"
               autoFocus
@@ -150,7 +150,7 @@ function LoginForm() {
               <div className="flex items-center justify-start gap-1.5 sm:gap-2" role="group" aria-labelledby="code-label">
                 {Array.from({ length: 6 }, (_, index) => (
                   <span key={index} className="contents">
-                    {index === 3 && <span aria-hidden="true" className="px-0.5 text-lg text-muted-foreground/60 sm:px-1">–</span>}
+                    {index === 3 && <span aria-hidden="true" className="px-0.5 text-lg text-muted-foreground/60 sm:px-1">{"–"}</span>}
                     <input
                       ref={(element) => { codeInputs.current[index] = element; }}
                       aria-label={`${t("login.code.label")} ${index + 1}`}
@@ -206,7 +206,7 @@ function LoginForm() {
         <Field
           name="login"
           label={t("login.name")}
-          placeholder="dot@example.com"
+          placeholder={t("login.namePlaceholder")}
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
@@ -218,7 +218,7 @@ function LoginForm() {
         <PasswordInput
           name="password"
           label={t("login.password")}
-          placeholder="••••••••"
+          placeholder={t("login.passwordPlaceholder")}
           autoComplete="current-password"
           required
           hint={capsLock ? t("login.capsLock") : undefined}

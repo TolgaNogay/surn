@@ -39,7 +39,8 @@ it("asks for the second step, then signs in with the same password", async () =>
   await userEvent.type(await screen.findByLabelText("Kullanıcı adı veya e-posta"), "ada");
   await userEvent.type(screen.getByLabelText("Şifre"), "gizli");
   await userEvent.click(screen.getByRole("button", { name: "Giriş yap" }));
-  const code = await screen.findByLabelText("6 haneli kod");
+  const group = screen.getByRole("group", { name: "6 haneli kod" });
+  const code = group.querySelector("input")!;
   expect(code).toHaveFocus();
   expect(code).toHaveAttribute("autocomplete", "one-time-code");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -55,7 +56,7 @@ it("asks for the second step, then signs in with the same password", async () =>
   await userEvent.type(screen.getByLabelText("Yedek kod"), "ABCD-EFGH");
   await userEvent.click(screen.getByRole("button", { name: "Doğrula" }));
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
-  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ login: "ada", password: "gizli", code: "ABCD-EFGH" });
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ login: "ada", password: "gizli", code: "ABCDEFGH" });
 });
 
 it("goes back from the second step with an empty password", async () => {

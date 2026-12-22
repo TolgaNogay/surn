@@ -313,7 +313,7 @@ function ComposeImport({ environmentId, onBack, onSaved }: { environmentId: numb
     }
   }
 
-  function useSource(source: MigrationSource) {
+  function selectSource(source: MigrationSource) {
     setName(source.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "").slice(0, 40));
     setDomain(source.domain ?? "");
     setSelectedSource(source);
@@ -371,7 +371,7 @@ function ComposeImport({ environmentId, onBack, onSaved }: { environmentId: numb
         ...(selectedSource?.image ? { image: selectedSource.image } : {}),
       });
       onSaved(app.id);
-    } catch (cause) {
+    } catch {
       setError(t("migration.importFailed"));
     } finally {
       setSaving(false);
@@ -392,7 +392,7 @@ function ComposeImport({ environmentId, onBack, onSaved }: { environmentId: numb
             <Label>{t("migration.provider")}</Label>
             <ChoiceMenu label={t("migration.provider")} className="h-10 w-full" value={provider} options={[["coolify", "Coolify"], ["dokploy", "Dokploy"]]} onChange={(value) => setProvider(value as "coolify" | "dokploy")} />
           </div>
-          <Field name="migration-provider-url" label={t("migration.apiAddress")} value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://panel.example.com" />
+          <Field name="migration-provider-url" label={t("migration.apiAddress")} value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder={t("migration.apiAddressPlaceholder")} />
           <Field name="migration-provider-token" label={t("migration.apiToken")} type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -404,7 +404,7 @@ function ComposeImport({ environmentId, onBack, onSaved }: { environmentId: numb
           <div className="max-h-64 divide-y overflow-y-auto rounded-lg border bg-background">
             {sources.map((source) => <div key={`${source.kind}:${source.id}`} className="flex items-center justify-between gap-3 p-3 text-sm">
               <div className="min-w-0"><p className="truncate font-medium">{source.name}</p><p className="truncate text-xs text-muted-foreground">{source.kind}{source.domain ? ` · ${source.domain}` : ""}{source.repository ? ` · ${source.repository}` : ""}</p></div>
-              <Button type="button" size="sm" variant="outline" disabled={!source.composeYaml && !source.repository && !source.image} onClick={() => useSource(source)}>{source.composeYaml || source.repository || source.image ? t("migration.useSource") : t("migration.composeUnavailable")}</Button>
+              <Button type="button" size="sm" variant="outline" disabled={!source.composeYaml && !source.repository && !source.image} onClick={() => selectSource(source)}>{source.composeYaml || source.repository || source.image ? t("migration.useSource") : t("migration.composeUnavailable")}</Button>
             </div>)}
           </div>
         </div>}
@@ -416,7 +416,7 @@ function ComposeImport({ environmentId, onBack, onSaved }: { environmentId: numb
         <Field name="migration-compose" label={t("migration.composeLabel")} className="font-mono text-xs" multiline={14} value={yaml} onChange={(event) => updateYaml(event.target.value)} placeholder={'services:\n  web:\n    image: nginx:alpine'} />
         <p className="text-xs text-muted-foreground">{t("migration.demoNote")}</p>
       </div>}
-      {services.length > 0 && <p className="text-sm text-muted-foreground">{t("migration.servicesFound", { count: services.length })}: {services.join(", ")}</p>}
+      {services.length > 0 && <p className="text-sm text-muted-foreground">{t("migration.servicesFound", { count: services.length })}{": "}{services.join(", ")}</p>}
       <div className={`grid gap-4 sm:grid-cols-2 ${services.length > 0 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
         <Field name="migration-name" label={t("resource.name")} value={name} onChange={(event) => setName(event.target.value)} />
         <Field name="migration-domain" label={t("resource.domainOptional")} value={domain} onChange={(event) => setDomain(event.target.value)} />
