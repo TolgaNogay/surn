@@ -46,16 +46,19 @@ type server struct {
 	trustedProxies []netip.Prefix
 	trustedOrigin  string
 
-	terminals      chan struct{}
-	bodyTimeout    time.Duration
-	ipDetector     func(context.Context) (string, string)
-	versionChecker func(context.Context, string) (string, error)
-	updateMu       sync.Mutex
-	updateAttempt  time.Time
-	oauthClient    *http.Client
-	smtpTestSender func(context.Context, string, int, string, string, int, string, string, *mail.Address, []string, string, string, string) error
-	backupHooks    backup.Hooks
-	dnsLookup      func(context.Context, string) ([]string, error)
+	terminals       chan struct{}
+	bodyTimeout     time.Duration
+	ipDetector      func(context.Context) (string, string)
+	versionChecker  func(context.Context, string) (string, error)
+	updateMu        sync.Mutex
+	updateAttempt   time.Time
+	oauthClient     *http.Client
+	smtpTestSender  func(context.Context, string, int, string, string, int, string, string, *mail.Address, []string, string, string, string) error
+	backupHooks     backup.Hooks
+	dnsLookup       func(context.Context, string) ([]string, error)
+	passkeyMu       sync.Mutex
+	passkeySessions map[string]passkeyCeremony
+	passkeyStarts   *auth.Limiter
 }
 
 func New(st *store.Store, deploys *deployer.Deployer, dataDir string, panel fs.FS, m *monitor.Monitor) http.Handler {
@@ -77,13 +80,14 @@ func NewWithOptions(st *store.Store, deploys *deployer.Deployer, dataDir string,
 
 func newServer(st *store.Store, deploys *deployer.Deployer, dataDir string, bodyTimeout time.Duration) *server {
 	return &server{monitor: &monitor.Monitor{},
-		store:    st,
-		deploys:  deploys,
-		dataDir:  dataDir,
-		logins:   auth.NewLimiter(10, 15*time.Minute, time.Now),
-		codes:    auth.NewLimiter(10, 15*time.Minute, time.Now),
-		webhooks: auth.NewLimiter(30, time.Minute, time.Now),
-		hashing:  make(chan struct{}, 4),
+		store:         st,
+		deploys:       deploys,
+		dataDir:       dataDir,
+		logins:        auth.NewLimiter(10, 15*time.Minute, time.Now),
+		codes:         auth.NewLimiter(10, 15*time.Minute, time.Now),
+		webhooks:      auth.NewLimiter(30, time.Minute, time.Now),
+		passkeyStarts: auth.NewLimiter(30, 15*time.Minute, time.Now),
+		hashing:       make(chan struct{}, 4),
 
 		terminals:      make(chan struct{}, 4),
 		bodyTimeout:    bodyTimeout,
@@ -96,6 +100,13 @@ func (s *server) handler(panel fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/setup", s.setup)
 	mux.HandleFunc("POST /api/register", s.register)
 	mux.HandleFunc("POST /api/login", s.login)
+	mux.HandleFunc("GET /api/passkeys/status", s.passkeyStatus)
+	mux.HandleFunc("GET /api/passkeys", s.passkeys)
+	mux.HandleFunc("POST /api/passkeys/register/begin", s.beginPasskeyRegistration)
+	mux.HandleFunc("POST /api/passkeys/register/finish", s.finishPasskeyRegistration)
+	mux.HandleFunc("DELETE /api/passkeys/{keyId}", s.deletePasskey)
+	mux.HandleFunc("POST /api/passkeys/login/begin", s.beginPasskeyLogin)
+	mux.HandleFunc("POST /api/passkeys/login/finish", s.finishPasskeyLogin)
 	mux.HandleFunc("GET /api/auth/providers", s.publicAuthProviders)
 	mux.HandleFunc("GET /auth/{provider}", s.oauthStart)
 	mux.HandleFunc("GET /auth/{provider}/callback", s.oauthCallback)

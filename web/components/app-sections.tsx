@@ -1,12 +1,16 @@
 "use client";
 
-import { DIconArrowRight, DIconGlobe, DIconRocket, DIconShieldAlert } from "@dokedu/icons/react";
+import { DIconArrowRight, DIconCheck, DIconCopy, DIconGlobe, DIconRocket, DIconShieldAlert } from "@dokedu/icons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { useApp } from "@/components/app";
 import { AppForm } from "@/components/app-form";
 import { AppFiles, AppTerminal, AppUsage } from "@/components/app-inspect";
+import { AppBackups } from "@/components/app-backups";
+import { AppReadiness } from "@/components/app-readiness";
+import { AppTasks } from "@/components/app-tasks";
+import { AppTags } from "@/components/app-tags";
 import { Health, Limits, Storage } from "@/components/app-ops";
 import { Deployments } from "@/components/deployments";
 import { Domain } from "@/components/domain";
@@ -43,6 +47,9 @@ const built: Record<string, () => React.ReactNode> = {
   files: AppFiles,
   webhooks: Webhooks,
   rollback: Rollback,
+  backups: AppBackups,
+  schedule: AppTasks,
+  tags: AppTags,
   danger: Danger,
 };
 
@@ -203,8 +210,7 @@ function NotDeployed() {
 
 function AppDeployments() {
   const { deployments, run } = useApp();
-  if (deployments.length === 0) return <NotDeployed />;
-  return <Deployments deployments={deployments} onCancel={(d) => void run(() => api.cancelDeployment(d.id))} />;
+  return <div className="space-y-5"><AppReadiness />{deployments.length === 0 ? <NotDeployed /> : <Deployments deployments={deployments} onCancel={(d) => void run(() => api.cancelDeployment(d.id))} />}</div>;
 }
 
 /** What the running version prints. */
@@ -227,6 +233,19 @@ function Danger() {
   const [confirming, setConfirming] = useState(false);
   const [confirmName, setConfirmName] = useState("");
   const [password, setPassword] = useState("");
+  const [nameCopied, setNameCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
+
+  async function copyAppName() {
+    try {
+      await navigator.clipboard.writeText(app.name);
+      setNameCopied(true);
+      setCopyError(false);
+    } catch {
+      setNameCopied(false);
+      setCopyError(true);
+    }
+  }
 
   async function remove() {
     await api.deleteApp(app.id, password);
@@ -266,6 +285,7 @@ function Danger() {
               <Field
                 name="confirmName"
                 label={t("danger.typeName", { app: app.name })}
+                labelAction={<Button type="button" size="icon-sm" variant="ghost" title={t(nameCopied ? "danger.nameCopied" : "danger.copyName")} aria-label={t(nameCopied ? "danger.nameCopied" : "danger.copyName")} onClick={() => void copyAppName()}>{nameCopied ? <DIconCheck /> : <DIconCopy />}</Button>}
                 placeholder={app.name}
                 autoComplete="off"
                 autoCapitalize="none"
@@ -274,6 +294,7 @@ function Danger() {
                 value={confirmName}
                 onChange={(e) => setConfirmName(e.target.value)}
               />
+              {copyError && <p role="status" className="text-xs text-muted-foreground">{t("danger.copyFailed")}</p>}
               <PasswordInput
                 name="password"
                 label={t("login.password")}

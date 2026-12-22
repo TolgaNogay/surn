@@ -102,3 +102,26 @@ func (s *Store) SetTagResources(ctx context.Context, tagID int64, resources []Ta
 func (s *Store) DeleteTag(ctx context.Context, id int64) error {
 	return s.remove(ctx, s.db, "DELETE FROM tag WHERE id = ?", id)
 }
+
+// SetAppTags only changes this app's assignments, preserving all other resources.
+func (s *Store) SetAppTags(ctx context.Context, appID int64, tagIDs []int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		var exists int
+		if err := tx.QueryRowContext(ctx, "SELECT 1 FROM app WHERE id=?", appID).Scan(&exists); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM resource_tag WHERE resource_type='app' AND resource_id=?", appID); err != nil {
+			return err
+		}
+		for _, id := range tagIDs {
+			result, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO resource_tag(tag_id,resource_type,resource_id) SELECT id,'app',? FROM tag WHERE id=?", appID, id)
+			if err := requireRow(result, err, ErrNotFound); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

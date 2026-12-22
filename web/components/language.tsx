@@ -44,8 +44,9 @@ export function LanguageMenu() {
   const { language, choose } = useLanguage();
   return (
     <Menu.Root>
-      <Menu.Trigger aria-label={t("language.choose")} title={t("language.choose")} className={buttonVariants({ variant: "ghost", size: "icon-lg" })}>
-        <DIconGlobe />
+      <Menu.Trigger aria-label={`${t("language.choose")}: ${languages[language].name}`} title={t("language.choose")} className={buttonVariants({ variant: "secondary", size: "sm", className: "min-w-20 gap-2 border border-border bg-muted font-normal text-foreground hover:bg-muted/75 aria-expanded:bg-muted aria-expanded:text-foreground" })}>
+        <Image src={`/flags/${flags[language]}.svg`} alt="" width={20} height={15} unoptimized aria-hidden="true" className="h-3.5 w-5 rounded-[2px] object-cover" />
+        {languages[language].name}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={6} className="z-10 outline-none">

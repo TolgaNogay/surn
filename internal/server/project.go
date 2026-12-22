@@ -22,6 +22,7 @@ func (s *server) projectRoutes(mux *http.ServeMux) {
 	for pattern, handler := range map[string]http.HandlerFunc{
 		"GET /api/feedback":                                  s.feedbackList,
 		"POST /api/feedback":                                 s.createFeedback,
+		"POST /api/migrations/scan":                          s.scanMigrationSource,
 		"GET /api/monitoring/resources":                      s.resources,
 		"GET /api/monitoring/traffic":                        s.monitorTraffic,
 		"GET /api/monitoring/logs":                           s.monitorLogs,
@@ -34,9 +35,9 @@ func (s *server) projectRoutes(mux *http.ServeMux) {
 		"GET /api/settings/updates":                          s.updateSettings,
 		"GET /api/updates":                                   s.updateNotice,
 		"GET /api/updates/{release}":                         s.releaseDetails,
-		"GET /api/update-job":                               s.updateJobStatus,
-		"POST /api/update-job":                              s.startUpdateJob,
-		"DELETE /api/update-job":                            s.cancelUpdateJob,
+		"GET /api/update-job":                                s.updateJobStatus,
+		"POST /api/update-job":                               s.startUpdateJob,
+		"DELETE /api/update-job":                             s.cancelUpdateJob,
 		"PUT /api/settings/updates":                          s.saveUpdateSettings,
 		"POST /api/settings/updates/check":                   s.checkUpdates,
 		"GET /api/settings/scanning":                         s.scanningSettings,
@@ -146,6 +147,19 @@ func (s *server) projectRoutes(mux *http.ServeMux) {
 		"GET /api/apps/{id}/dns":                             s.dns,
 		"GET /api/apps/{id}/dns/check":                       s.checkDomainDNS,
 		"GET /api/apps/{id}/volumes":                         s.volumes,
+		"GET /api/apps/{id}/backups":                         s.appBackups,
+		"GET /api/apps/{id}/tasks":                           s.appTasks,
+		"GET /api/apps/{id}/tags":                            s.appTags,
+		"PUT /api/apps/{id}/tags":                            s.setAppTags,
+		"POST /api/apps/{id}/tasks":                          s.saveAppTask,
+		"PUT /api/apps/{id}/tasks/{taskId}":                  s.saveAppTask,
+		"DELETE /api/apps/{id}/tasks/{taskId}":               s.deleteAppTask,
+		"POST /api/apps/{id}/tasks/{taskId}/run":             s.runAppTask,
+		"POST /api/apps/{id}/backups":                        s.createAppBackup,
+		"POST /api/apps/{id}/backups/{backupId}/verify":      s.verifyAppBackup,
+		"GET /api/apps/{id}/backups/{backupId}/download":     s.downloadAppBackup,
+		"POST /api/apps/{id}/backups/{backupId}/restore":     s.restoreAppBackup,
+		"DELETE /api/apps/{id}/backups/{backupId}":           s.deleteAppBackup,
 		"POST /api/apps/{id}/volumes":                        s.addVolume,
 		"DELETE /api/apps/{id}/volumes/{volId}":              s.deleteVolume,
 		"PUT /api/apps/{id}/health":                          s.updateHealth,
@@ -158,6 +172,7 @@ func (s *server) projectRoutes(mux *http.ServeMux) {
 		"POST /api/apps/{id}/stop":                           s.stopApp,
 		"POST /api/apps/{id}/start":                          s.startApp,
 		"GET /api/apps/{id}/deployments":                     s.deployments,
+		"GET /api/apps/{id}/readiness":                       s.appReadiness,
 		"POST /api/apps/{id}/deployments":                    s.deploy,
 		"POST /api/apps/{id}/rollback":                       s.rollback,
 		"GET /api/apps/{id}/webhook":                         s.webhook,
@@ -314,19 +329,19 @@ func (s *server) deleteEnvironment(w http.ResponseWriter, r *http.Request) {
 }
 
 type appPayload struct {
-	Name           string `json:"name"`
-	Repo           string `json:"repo"`
-	Description    string `json:"description"`
-	Branch         string `json:"branch"`
-	Domain         string `json:"domain"`
-	Port           int    `json:"port"`
-	SSHKeyID       *int64 `json:"sshKeyId"`
-	Kind           string `json:"kind"`
-	SourceType     string `json:"sourceType"`
-	TemplateID     string `json:"templateId"`
-	Image          string `json:"image"`
-	ComposeYAML    string `json:"composeYaml"`
-	Command        string `json:"command"`
+	Name           string            `json:"name"`
+	Repo           string            `json:"repo"`
+	Description    string            `json:"description"`
+	Branch         string            `json:"branch"`
+	Domain         string            `json:"domain"`
+	Port           int               `json:"port"`
+	SSHKeyID       *int64            `json:"sshKeyId"`
+	Kind           string            `json:"kind"`
+	SourceType     string            `json:"sourceType"`
+	TemplateID     string            `json:"templateId"`
+	Image          string            `json:"image"`
+	ComposeYAML    string            `json:"composeYaml"`
+	Command        string            `json:"command"`
 	PrimaryService string            `json:"primaryService"`
 	HealthMode     string            `json:"healthMode"`
 	DeployNow      bool              `json:"deployNow"`
@@ -586,13 +601,19 @@ func (s *server) reply(w http.ResponseWriter, r *http.Request, status int, v any
 		fieldError(w, "mountPath", problem.MountPathTaken)
 	case errors.Is(err, store.ErrSSHKeyInUse):
 		writeError(w, http.StatusConflict, problem.SSHKeyInUse)
+	case errors.Is(err, store.ErrTaskBusy):
+		writeError(w, http.StatusConflict, "task_busy")
 	default:
 		code, known := deployer.ProblemOf(err)
 		switch {
 		case !known:
 			internalError(w, r, err)
-		case code == problem.NotDeployed || code == problem.DeploymentNotActive || code == problem.CannotRollback:
+		case code == problem.NotDeployed || code == problem.DeploymentNotActive || code == problem.CannotRollback || code == "app_backup_stop_required" || code == "app_backup_busy" || code == "app_backup_unsupported":
 			writeError(w, http.StatusConflict, code)
+		case code == "app_backup_invalid":
+			writeError(w, http.StatusUnprocessableEntity, code)
+		case code == "app_backup_too_large":
+			writeError(w, http.StatusRequestEntityTooLarge, code)
 		default:
 			log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
 			writeError(w, http.StatusServiceUnavailable, code)

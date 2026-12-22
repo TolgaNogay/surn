@@ -239,13 +239,17 @@ func RunOnce(ctx context.Context, st *store.Store, dataDir string, hooks Hooks) 
 		errMsg = err.Error()
 		_ = os.Remove(destPath)
 	} else {
-		_ = os.Chmod(destPath, 0o600)
-		if info, statErr := os.Stat(destPath); statErr == nil {
+		if chmodErr := os.Chmod(destPath, 0o600); chmodErr != nil {
+			status = "failed"
+			errMsg = chmodErr.Error()
+			_ = os.Remove(destPath)
+		} else if info, statErr := os.Stat(destPath); statErr == nil {
 			sizeBytes = info.Size()
 			localAvail = true
 		} else {
 			status = "failed"
 			errMsg = statErr.Error()
+			_ = os.Remove(destPath)
 		}
 	}
 
@@ -294,7 +298,9 @@ func RunOnce(ctx context.Context, st *store.Store, dataDir string, hooks Hooks) 
 	}
 
 	if status == "success" {
-		_ = EnforceRetention(ctx, st, dataDir, cfg, finished, hooks)
+		if err := EnforceRetention(ctx, st, dataDir, cfg, finished, hooks); err != nil {
+			log.Printf("backup retention failed: %v", err)
+		}
 	}
 
 	return st.BackupExecution(ctx, execID)
@@ -334,6 +340,7 @@ func EnforceRetention(ctx context.Context, st *store.Store, dataDir string, cfg 
 	var localBytes int64
 	s3Count := 0
 	var s3Bytes int64
+	var pruneErrors []error
 	localMaxBytes := int64(cfg.LocalMaxStorageGB) << 30
 	s3MaxBytes := int64(cfg.S3MaxStorageGB) << 30
 
@@ -347,10 +354,19 @@ func EnforceRetention(ctx context.Context, st *store.Store, dataDir string, cfg 
 			overCount := cfg.LocalBackupsToKeep > 0 && localCount > cfg.LocalBackupsToKeep
 			overBytes := localMaxBytes > 0 && localBytes+item.SizeBytes > localMaxBytes && localCount > 1
 			if expired || overCount || overBytes {
-				if p, err := SafeLocalPath(dataDir, item.LocalPath); err == nil {
-					_ = os.Remove(p)
+				p, removeErr := SafeLocalPath(dataDir, item.LocalPath)
+				if removeErr == nil {
+					removeErr = os.Remove(p)
+					if errors.Is(removeErr, os.ErrNotExist) {
+						removeErr = nil
+					}
 				}
-				localAvail = false
+				if removeErr != nil {
+					pruneErrors = append(pruneErrors, fmt.Errorf("remove local backup %d: %w", item.ID, removeErr))
+					localBytes += item.SizeBytes
+				} else {
+					localAvail = false
+				}
 			} else {
 				localBytes += item.SizeBytes
 			}
@@ -362,26 +378,38 @@ func EnforceRetention(ctx context.Context, st *store.Store, dataDir string, cfg 
 			overCount := cfg.S3BackupsToKeep > 0 && s3Count > cfg.S3BackupsToKeep
 			overBytes := s3MaxBytes > 0 && s3Bytes+item.SizeBytes > s3MaxBytes && s3Count > 1
 			if expired || overCount || overBytes {
-				if item.S3Key != "" && (hasS3 || hooks.S3Deleter != nil) {
+				var deleteErr error
+				if item.S3Key == "" {
+					deleteErr = errors.New("S3 backup has no object key")
+				} else if !hasS3 && hooks.S3Deleter == nil {
+					deleteErr = errors.New("S3 credentials are unavailable for retention")
+				} else {
 					delFn := hooks.S3Deleter
 					if delFn == nil {
 						delFn = func(c context.Context, s3c S3Config, k string) error {
 							return DeleteS3(c, hooks.Client, s3c, k)
 						}
 					}
-					_ = delFn(ctx, s3Cfg, item.S3Key)
+					deleteErr = delFn(ctx, s3Cfg, item.S3Key)
 				}
-				s3Avail = false
+				if deleteErr != nil {
+					pruneErrors = append(pruneErrors, fmt.Errorf("remove S3 backup %d: %w", item.ID, deleteErr))
+					s3Bytes += item.SizeBytes
+				} else {
+					s3Avail = false
+				}
 			} else {
 				s3Bytes += item.SizeBytes
 			}
 		}
 
 		if localAvail != item.LocalAvailable || s3Avail != item.S3Available {
-			_ = st.UpdateExecutionAvailability(ctx, item.ID, localAvail, s3Avail)
+			if err := st.UpdateExecutionAvailability(ctx, item.ID, localAvail, s3Avail); err != nil {
+				pruneErrors = append(pruneErrors, fmt.Errorf("update backup %d retention state: %w", item.ID, err))
+			}
 		}
 	}
-	return nil
+	return errors.Join(pruneErrors...)
 }
 
 // SafeLocalPath resolves an archive filename inside <dataDir>/backups and rejects traversal attempts.

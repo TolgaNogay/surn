@@ -160,7 +160,7 @@ const aboutPages: Page[] = [
   { title: "menu.news", icon: DIconSparkles, href: "/news" },
   { title: "menu.docs", icon: DIconBook, href: "/docs" },
   { title: "menu.feedback", icon: DIconMessageCircle, href: "/feedback" },
-  { title: "menu.sponsor", icon: DIconHeart, href: "/sponsor", soon: "soon.sponsor" },
+  { title: "menu.sponsor", icon: DIconHeart, href: "/sponsor", ownTitle: true },
 ];
 
 /** The menu behind the account button, in groups. */

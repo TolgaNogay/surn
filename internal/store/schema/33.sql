@@ -1,0 +1,10 @@
+CREATE TABLE passkey_user (id INTEGER PRIMARY KEY CHECK(id = 1), handle BLOB NOT NULL);
+INSERT INTO passkey_user VALUES (1,randomblob(32));
+CREATE TABLE passkey (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ credential_id BLOB NOT NULL UNIQUE,
+ name TEXT NOT NULL,
+ data BLOB NOT NULL,
+ created_at INTEGER NOT NULL,
+ last_used_at INTEGER NOT NULL DEFAULT 0
+);

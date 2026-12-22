@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ClipboardEvent, type KeyboardEvent } from "react";
 import { LoginShell } from "@/components/login-shell";
 import { FormError } from "@/components/auth-shell";
 import { Field } from "@/components/field";
 import { PasswordInput } from "@/components/password-input";
+import { PasskeyLogin } from "@/components/passkeys";
 import { ProviderIcon } from "@/components/provider-icon";
 import { RichText } from "@/components/rich-text";
 import { SessionGate } from "@/components/session-gate";
@@ -36,6 +37,7 @@ function LoginForm() {
   const [code, setCode] = useState("");
   const [recovery, setRecovery] = useState(false);
   const [providers, setProviders] = useState<PublicAuthProvider[]>([]);
+  const codeInputs = useRef<Array<HTMLInputElement | null>>([]);
 
   useEffect(() => {
     let active = true;
@@ -74,26 +76,100 @@ function LoginForm() {
     setError(null);
   }
 
+  function formatLoginCode(value: string, useRecovery: boolean) {
+    const normalized = useRecovery
+      ? value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16)
+      : value.replace(/\D/g, "").slice(0, 6);
+    return useRecovery
+      ? normalized.match(/.{1,4}/g)?.join("-") ?? ""
+      : normalized.length > 3 ? `${normalized.slice(0, 3)}-${normalized.slice(3)}` : normalized;
+  }
+
+  function changeOtpDigit(index: number, value: string) {
+    const digits = value.replace(/\D/g, "");
+    if (!digits) {
+      const next = code.slice(0, index) + code.slice(index + 1);
+      setCode(next);
+      return;
+    }
+    if (digits.length > 1) {
+      const pasted = (code.slice(0, index) + digits + code.slice(index + 1)).slice(0, 6);
+      setCode(pasted);
+      codeInputs.current[Math.min(index + digits.length, 5)]?.focus();
+      return;
+    }
+    const next = (code.slice(0, index) + digits + code.slice(index + 1)).slice(0, 6);
+    setCode(next);
+    if (index < 5) codeInputs.current[index + 1]?.focus();
+  }
+
+  function handleOtpKeyDown(index: number, event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Backspace" && !code[index] && index > 0) {
+      codeInputs.current[index - 1]?.focus();
+    }
+    if (event.key === "ArrowLeft" && index > 0) codeInputs.current[index - 1]?.focus();
+    if (event.key === "ArrowRight" && index < 5) codeInputs.current[index + 1]?.focus();
+  }
+
+  function handleOtpPaste(event: ClipboardEvent<HTMLInputElement>, index: number) {
+    const digits = event.clipboardData.getData("text").replace(/\D/g, "");
+    if (!digits) return;
+    event.preventDefault();
+    const pasted = (code.slice(0, index) + digits + code.slice(index + 1)).slice(0, 6);
+    setCode(pasted);
+    codeInputs.current[Math.min(index + digits.length, 5)]?.focus();
+  }
+
   if (step === "code") {
     return (
       <LoginShell
         title={t("login.code.title")}
         intro={t(recovery ? "login.recovery.intro" : "login.code.intro")}
       >
-        <form onSubmit={submit} className="space-y-5">
-          <Field
-            key={recovery ? "recovery" : "app"}
-            name="code"
-            label={t(recovery ? "login.recovery.label" : "login.code.label")}
-            inputMode={recovery ? "text" : "numeric"}
-            autoComplete={recovery ? "off" : "one-time-code"}
-            autoCapitalize="none"
-            spellCheck={false}
-            autoFocus
-            required
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-          />
+        <form onSubmit={submit} className="space-y-6">
+          {recovery ? (
+            <Field
+              name="code"
+              label={t("login.recovery.label")}
+              type="text"
+              inputMode="text"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              placeholder="XXXX-XXXX-XXXX-XXXX"
+              maxLength={19}
+              className="h-14 text-center font-mono text-xl tracking-[0.16em] placeholder:text-sm placeholder:tracking-[0.12em] sm:h-16"
+              autoFocus
+              required
+              value={formatLoginCode(code, true)}
+              onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16))}
+            />
+          ) : (
+            <div className="space-y-3">
+              <label id="code-label" className="text-sm leading-none font-medium">{t("login.code.label")}</label>
+              <div className="flex items-center justify-start gap-1.5 sm:gap-2" role="group" aria-labelledby="code-label">
+                {Array.from({ length: 6 }, (_, index) => (
+                  <span key={index} className="contents">
+                    {index === 3 && <span aria-hidden="true" className="px-0.5 text-lg text-muted-foreground/60 sm:px-1">–</span>}
+                    <input
+                      ref={(element) => { codeInputs.current[index] = element; }}
+                      aria-label={`${t("login.code.label")} ${index + 1}`}
+                      autoComplete={index === 0 ? "one-time-code" : "off"}
+                      autoFocus={index === 0}
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      required
+                      value={code[index] ?? ""}
+                      onChange={(event) => changeOtpDigit(index, event.target.value)}
+                      onKeyDown={(event) => handleOtpKeyDown(index, event)}
+                      onPaste={(event) => handleOtpPaste(event, index)}
+                      className="h-12 w-10 rounded-lg border border-border bg-muted/30 text-center font-mono text-xl font-medium text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:bg-background focus:ring-2 focus:ring-primary/20 sm:h-14 sm:w-12"
+                    />
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
           <FormError problem={error} />
           <Button type="submit" disabled={busy} className="h-11 w-full rounded-xl">
             {t(busy ? "login.code.busy" : "login.code.submit")}
@@ -130,6 +206,7 @@ function LoginForm() {
         <Field
           name="login"
           label={t("login.name")}
+          placeholder="dot@example.com"
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
@@ -141,6 +218,7 @@ function LoginForm() {
         <PasswordInput
           name="password"
           label={t("login.password")}
+          placeholder="••••••••"
           autoComplete="current-password"
           required
           hint={capsLock ? t("login.capsLock") : undefined}
@@ -178,6 +256,7 @@ function LoginForm() {
           </div>
         </div>
       )}
+      <PasskeyLogin disabled={busy} onBusy={setBusy} onSuccess={() => router.replace("/")} />
       <p className="mt-6 rounded-xl border border-dashed bg-muted/20 p-3 text-xs leading-relaxed text-muted-foreground">
         <RichText text={t("login.forgot")} />
       </p>

@@ -59,6 +59,42 @@ func RunInput(ctx context.Context, input string, log io.Writer, env []string, na
 	return strings.TrimSpace(stdout.String()), nil
 }
 
+// Stream transfers archives without buffering them in the panel process.
+func Stream(ctx context.Context, in io.Reader, out io.Writer, env []string, name string, args ...string) error {
+	return stream(ctx, in, out, false, env, name, args...)
+}
+
+// StreamCombined also captures stderr, for commands whose result is a log.
+func StreamCombined(ctx context.Context, in io.Reader, out io.Writer, env []string, name string, args ...string) error {
+	return stream(ctx, in, out, true, env, name, args...)
+}
+
+func stream(ctx context.Context, in io.Reader, out io.Writer, combined bool, env []string, name string, args ...string) error {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Env, cmd.Stdin, cmd.Stdout = env, in, out
+	stderr := &tail{max: 4 << 10}
+	cmd.Stderr = stderr
+	if combined {
+		output := &shared{w: out}
+		cmd.Stdout = output
+		cmd.Stderr = io.MultiWriter(stderr, output)
+	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+	cmd.WaitDelay = 5 * time.Second
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		if cmd.Process != nil {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		}
+		return context.Cause(ctx)
+	}
+	if err != nil {
+		return &Error{Name: name, Stderr: strings.TrimSpace(stderr.String()), Err: err}
+	}
+	return nil
+}
+
 // tail keeps the last max bytes.
 type tail struct {
 	bytes.Buffer

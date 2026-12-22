@@ -1,0 +1,1 @@
+ALTER TABLE app_task_run ADD COLUMN deployment_id INTEGER NOT NULL DEFAULT 0;

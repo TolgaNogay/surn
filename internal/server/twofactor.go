@@ -95,6 +95,15 @@ func (s *server) disableTwoFactor(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.session(w, r); !ok {
 		return
 	}
+	team, err := s.store.TeamSettings(r.Context())
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	if team.TwoFactorPolicy == "required" {
+		writeError(w, http.StatusConflict, problem.TwoFactorPolicyActive)
+		return
+	}
 	var in struct{ Password, Code string }
 	if !s.readJSON(w, r, &in) || !s.confirmPassword(w, r, in.Password) {
 		return

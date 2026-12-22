@@ -1,6 +1,7 @@
 import { SecurityPanels } from "@/components/security-panels";
 import { ChangePassword } from "@/components/change-password";
 import { TwoFactor } from "@/components/two-factor";
+import { Passkeys } from "@/components/passkeys";
 
 export default function SecurityPage() {
   return (
@@ -10,6 +11,7 @@ export default function SecurityPage() {
         <TwoFactor />
       </div>
       <SecurityPanels />
+      <Passkeys />
     </div>
   );
 }

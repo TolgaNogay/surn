@@ -29,7 +29,7 @@ export function UpdateActions({ release }: { release: ReleaseDetails }) {
   const t = useText();
   const { language } = useLanguage();
   const demo = process.env.NODE_ENV === "development" && release.id === DEMO_RELEASE_ID;
-  const { data, error, reload } = useLoaded(useCallback(() => demo ? Promise.resolve({ supported: true, currentVersion: process.env.NEXT_PUBLIC_VERSION ?? "0.3.0", job: null }) : api.updateJob(), [demo]), poll);
+  const { data, error, reload } = useLoaded(useCallback(() => demo ? Promise.resolve({ supported: true, currentVersion: process.env.NEXT_PUBLIC_VERSION ?? "0.4.0", job: null }) : api.updateJob(), [demo]), poll);
   const [stored, setStored] = useStored("update-demo-job");
   const demoJob = useMemo<UpdateJob | null>(() => {
     try {

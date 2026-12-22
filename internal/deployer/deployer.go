@@ -48,6 +48,11 @@ type Engine interface {
 	RemoveVolume(ctx context.Context, volumeID int64) error
 	ListFiles(ctx context.Context, deployment int64, dirPath string) ([]docker.ContainerFile, error)
 	ReadFile(ctx context.Context, deployment int64, filePath string, maxBytes int64) ([]byte, error)
+	BackupVolume(ctx context.Context, volumeID int64, out io.Writer) error
+	RestoreVolume(ctx context.Context, volumeID int64, in io.Reader) error
+	VerifyVolumeRestore(ctx context.Context, volumeID int64, in io.Reader) error
+	ExecTask(ctx context.Context, deployment, runID int64, command string, out io.Writer) error
+	StopTask(ctx context.Context, deployment, runID int64) error
 }
 
 // Proxy brings visitors to the apps. docker.Caddy is the real one.
@@ -96,19 +101,38 @@ type Deployer struct {
 
 	// switching is held while routes or containers change, so that they always fit together.
 	switching sync.Mutex
+	// Each app's backups exclude its deployments and container/volume mutations.
+	maintenance sync.Map // app ID -> *sync.RWMutex
 
-	mu     sync.Mutex
-	active store.Deployment // the one being deployed, or zero
-	cancel context.CancelCauseFunc
-	keep   map[int64]bool // not live, but not to be removed yet
+	mu               sync.Mutex
+	active           store.Deployment // the one being deployed, or zero
+	cancel           context.CancelCauseFunc
+	keep             map[int64]bool // not live, but not to be removed yet
+	taskSlots        chan struct{}
+	interruptedTasks []store.AppTaskRun
 }
 
 func New(st *store.Store, engine Engine, proxy Proxy, dataDir string, timing Timing) *Deployer {
-	return &Deployer{store: st, engine: engine, proxy: proxy, dataDir: dataDir, timing: timing, wake: make(chan struct{}, 1), keep: map[int64]bool{}}
+	// Snapshot interrupted runs before the HTTP handler can accept new work.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var interrupted []store.AppTaskRun
+	if st != nil {
+		var err error
+		interrupted, err = st.RunningAppTasks(ctx)
+		if err != nil {
+			log.Printf("read interrupted tasks: %v", err)
+		}
+	}
+	return &Deployer{store: st, engine: engine, proxy: proxy, dataDir: dataDir, timing: timing, wake: make(chan struct{}, 1), keep: map[int64]bool{}, taskSlots: make(chan struct{}, 4), interruptedTasks: interrupted}
 }
 
 // Run works through the queue until ctx ends.
 func (d *Deployer) Run(ctx context.Context) {
+	taskCtx, stopTasks := context.WithCancel(ctx)
+	tasksDone := make(chan struct{})
+	go func() { d.runTasks(taskCtx); close(tasksDone) }()
+	defer func() { stopTasks(); <-tasksDone }()
 	if err := d.store.FailInterrupted(ctx, problem.DeployInterrupted); err != nil && ctx.Err() == nil {
 		log.Printf("deployments: %v", err)
 	}
@@ -203,6 +227,9 @@ func (d *Deployer) Cancel(ctx context.Context, id int64) error {
 }
 
 func (d *Deployer) deploy(ctx context.Context, dep store.Deployment) {
+	guard := d.appMaintenance(dep.AppID)
+	guard.RLock()
+	defer guard.RUnlock()
 	defer d.release(dep.ID)
 	out, err := d.createLog(dep.ID)
 	if err != nil {
@@ -699,6 +726,15 @@ func (d *Deployer) Sync(ctx context.Context) error {
 
 // RemoveApp deletes an app with everything that runs for it.
 func (d *Deployer) RemoveApp(ctx context.Context, appID int64) error {
+	// Cancel a build before waiting for its maintenance read lock.
+	d.mu.Lock()
+	if d.active.AppID == appID {
+		d.cancel(errCancelled)
+	}
+	d.mu.Unlock()
+	guard := d.appMaintenance(appID)
+	guard.Lock()
+	defer guard.Unlock()
 	app, _ := d.store.App(ctx, appID)
 	volumes, _ := d.store.Volumes(ctx, appID)
 	list, err := d.store.Deployments(ctx, appID)
@@ -718,6 +754,7 @@ func (d *Deployer) RemoveApp(ctx context.Context, appID int64) error {
 		ids[i] = dep.ID
 	}
 	d.removeLogs(ids)
+	_ = os.RemoveAll(filepath.Join(d.dataDir, "app-backups", fmt.Sprint(appID)))
 	if app.SourceType == "compose" {
 		_ = d.engine.RemoveCompose(ctx, filepath.Join(d.dataDir, "stacks", fmt.Sprint(appID)), appID)
 	}
@@ -733,6 +770,9 @@ func (d *Deployer) RemoveApp(ctx context.Context, appID int64) error {
 
 // DeleteVolume removes a persistent volume mapping and cleans up its Docker volume if available.
 func (d *Deployer) DeleteVolume(ctx context.Context, appID, volumeID int64) error {
+	guard := d.appMaintenance(appID)
+	guard.Lock()
+	defer guard.Unlock()
 	if err := d.store.DeleteVolume(ctx, appID, volumeID); err != nil {
 		return err
 	}
@@ -788,6 +828,9 @@ func (d *Deployer) Resume(ctx context.Context, appID int64) error {
 }
 
 func (d *Deployer) withLive(ctx context.Context, appID int64, action func(context.Context, int64) error) error {
+	guard := d.appMaintenance(appID)
+	guard.RLock()
+	defer guard.RUnlock()
 	d.switching.Lock()
 	defer d.switching.Unlock()
 	id, err := d.live(ctx, appID)

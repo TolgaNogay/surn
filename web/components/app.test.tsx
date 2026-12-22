@@ -315,14 +315,10 @@ it("returns to the environment after deleting the app", async () => {
   expect(body(mock, "DELETE", "/api/apps/1")).toEqual({ password: "secret123" });
 });
 
-it("redirects home when the app is gone, and says when a page is not ready", async () => {
+it("redirects home when the app is gone", async () => {
   stub({}, [], { "GET /api/apps/1": { status: 404, body: { error: "not_found" } } });
   open("");
   await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith("/"));
-  stub({}, []);
-  open("backups");
-  const page = (await screen.findByRole("heading", { level: 1, name: "Yedekler" })).closest("body")!;
-  expect(within(page).getByText("Bu bölüm henüz hazır değil.")).toBeInTheDocument();
 });
 
 it("manages webhook settings and secret rotation", async () => {

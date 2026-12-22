@@ -1,0 +1,23 @@
+CREATE TABLE app_task (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ app_id INTEGER NOT NULL REFERENCES app(id) ON DELETE CASCADE,
+ name TEXT NOT NULL,
+ command TEXT NOT NULL,
+ cron TEXT NOT NULL,
+ timezone TEXT NOT NULL,
+ timeout_sec INTEGER NOT NULL,
+ enabled INTEGER NOT NULL,
+ last_slot INTEGER NOT NULL DEFAULT 0,
+ revision INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX app_task_app ON app_task(app_id);
+CREATE TABLE app_task_run (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ task_id INTEGER NOT NULL REFERENCES app_task(id) ON DELETE CASCADE,
+ status TEXT NOT NULL,
+ output TEXT NOT NULL DEFAULT '',
+ problem TEXT NOT NULL DEFAULT '',
+ started_at INTEGER NOT NULL,
+ finished_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX app_task_running ON app_task_run(task_id) WHERE status = 'running';

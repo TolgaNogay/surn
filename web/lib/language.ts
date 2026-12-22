@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { FALLBACK, languageCodes, type Language } from "@/lib/languages";
 import { readStored, store, subscribeStored } from "@/lib/stored";
 import { translator } from "@/lib/text";
@@ -22,16 +22,20 @@ function subscribe(notify: () => void) {
     document.documentElement.lang = read();
     notify();
   };
-  update();
   return subscribeStored(update);
 }
 
 const choose = (next: Language | null) => store(KEY, next);
 
 export function useLanguage() {
+  const language = useSyncExternalStore(subscribe, read, () => FALLBACK);
+  const choice = useSyncExternalStore(subscribe, readChoice, () => null);
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
   return {
-    language: useSyncExternalStore(subscribe, read, () => FALLBACK),
-    choice: useSyncExternalStore(subscribe, readChoice, () => null),
+    language,
+    choice,
     choose,
   };
 }

@@ -15,14 +15,18 @@ export type FieldProps = Omit<ComponentProps<"input">, "id" | "name"> & {
   multiline?: boolean | number;
   /** Drawn over the right edge of the input. */
   action?: ReactNode;
+  labelAction?: ReactNode;
 };
 
-export function Field({ name, label, error, hint, ok, multiline, action, className = "", ...input }: FieldProps) {
+export function Field({ name, label, error, hint, ok, multiline, action, labelAction, className = "", ...input }: FieldProps) {
   const noteId = `${name}-note`;
   const note = error || hint;
   return (
     <div className="space-y-2">
-      <Label htmlFor={name}>{label}</Label>
+      <div className="flex min-h-6 items-center justify-between gap-2">
+        <Label htmlFor={name}>{label}</Label>
+        {labelAction}
+      </div>
       <div className="relative">
         <Input
           id={name}

@@ -60,14 +60,36 @@ func (s *server) monitorLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	selected, _ := strconv.ParseInt(q.Get("app"), 10, 64)
 	source := q.Get("source")
-	instance, err := s.store.InstanceID(ctx)
+	if !validMonitorLogSource(source) {
+		http.Error(w, "invalid source", 400)
+		return
+	}
+	data, err := s.monitorLogData(ctx, source, from, until, selected, q.Get("project"))
 	if err != nil {
 		internalError(w, r, err)
 		return
 	}
+	writeJSON(w, 200, data)
+}
+
+func validMonitorLogSource(source string) bool {
+	switch source {
+	case "system", "server", "proxy", "app", "build":
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *server) monitorLogData(ctx context.Context, source string, from, until, selected int64, project string) (map[string]any, error) {
+	instance, err := s.store.InstanceID(ctx)
+	if err != nil {
+		return nil, err
+	}
 	rows := []monitor.Entry{}
 	apps := []store.RecentDeployment{}
 	partial := false
+	truncated := false
 	switch source {
 	case "system":
 		rows = monitor.System.Since(from)
@@ -89,15 +111,14 @@ func (s *server) monitorLogs(w http.ResponseWriter, r *http.Request) {
 			apps, err = s.store.LiveApps(ctx)
 		}
 		if err != nil {
-			internalError(w, r, err)
-			return
+			return nil, err
 		}
 		var mu sync.Mutex
 		var wg sync.WaitGroup
 		slots := make(chan struct{}, 4)
 		count := 0
 		for _, a := range apps {
-			if selected != 0 && a.AppID != selected || q.Get("project") != "" && a.Project != q.Get("project") {
+			if selected != 0 && a.AppID != selected || project != "" && a.Project != project {
 				continue
 			}
 			if source == "build" && (a.CreatedAt*1000 < from || a.CreatedAt*1000 > until) {
@@ -106,6 +127,7 @@ func (s *server) monitorLogs(w http.ResponseWriter, r *http.Request) {
 			if count >= 24 {
 				mu.Lock()
 				partial = true
+				truncated = true
 				mu.Unlock()
 				break
 			}
@@ -137,9 +159,6 @@ func (s *server) monitorLogs(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 		wg.Wait()
-	default:
-		http.Error(w, "invalid source", 400)
-		return
 	}
 	rows = slices.DeleteFunc(rows, func(e monitor.Entry) bool { return e.At > until })
 	slices.SortStableFunc(rows, func(a, b monitor.Entry) int {
@@ -150,7 +169,11 @@ func (s *server) monitorLogs(w http.ResponseWriter, r *http.Request) {
 	})
 	if len(rows) > 1500 {
 		rows = rows[len(rows)-1500:]
-		partial = true
+		truncated = true
 	}
-	writeJSON(w, 200, map[string]any{"rows": rows, "apps": apps, "partial": partial})
+	first, last := int64(0), int64(0)
+	if len(rows) > 0 {
+		first, last = rows[0].At, rows[len(rows)-1].At
+	}
+	return map[string]any{"rows": rows, "apps": apps, "partial": partial, "truncated": truncated, "first_timestamp": first, "last_timestamp": last}, nil
 }

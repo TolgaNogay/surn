@@ -53,7 +53,9 @@ export function Docs(){
  <div className="flex flex-wrap items-center justify-between gap-6">
  <div className="max-w-xl"><span className="mb-3 inline-flex items-center gap-2 text-xs font-medium text-primary"><DIconRocket className="size-4"/>{t("docsGuide.badge")}</span>
  <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{t("docsGuide.title")}</h2>
- <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t("docsGuide.intro")}</p></div>
+ <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t("docsGuide.intro")}</p>
+ <Link href="https://surn.dev/docs" target="_blank" rel="noreferrer" className={cn(buttonVariants({variant:"outline",size:"sm"}),"mt-4")}>{t("docsGuide.fullDocs")}<DIconArrowRight className="size-3.5"/></Link>
+ <p className="mt-2 text-xs text-muted-foreground">{t("docsGuide.fullDocsText")}</p></div>
  <SearchInput label={t("docsGuide.search")} value={query} onChange={setQuery}/>
  </div>
  </section>

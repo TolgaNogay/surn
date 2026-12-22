@@ -153,3 +153,55 @@ func (s *server) deleteTagHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	s.done(w, r, err)
 }
+
+func (s *server) appTags(w http.ResponseWriter, r *http.Request) {
+	appID := pathID(r)
+	if _, err := s.store.App(r.Context(), appID); err != nil {
+		s.done(w, r, err)
+		return
+	}
+	tags, err := s.store.Tags(r.Context())
+	if err != nil {
+		s.done(w, r, err)
+		return
+	}
+	selected := []int64{}
+	for _, tag := range tags {
+		for _, res := range tag.Resources {
+			if res.ResourceType == "app" && res.ResourceID == appID {
+				selected = append(selected, tag.ID)
+				break
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tags": tags, "selected": selected})
+}
+func (s *server) setAppTags(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		TagIDs []int64 `json:"tagIds"`
+	}
+	if !s.readJSON(w, r, &in) {
+		return
+	}
+	if len(in.TagIDs) > 100 {
+		fieldError(w, "tagIds", problem.FormInvalid)
+		return
+	}
+	seen := map[int64]bool{}
+	ids := []int64{}
+	for _, id := range in.TagIDs {
+		if id <= 0 {
+			fieldError(w, "tagIds", problem.FormInvalid)
+			return
+		}
+		if !seen[id] {
+			ids = append(ids, id)
+			seen[id] = true
+		}
+	}
+	err := s.store.SetAppTags(r.Context(), pathID(r), ids)
+	if err == nil {
+		s.audit(r, "app.tags.update", strconv.FormatInt(pathID(r), 10), strconv.Itoa(len(ids)))
+	}
+	s.done(w, r, err)
+}

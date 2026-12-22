@@ -10,6 +10,76 @@ import (
 	"surn/internal/store"
 )
 
+type readinessCheck struct {
+	Code   string `json:"code"`
+	Status string `json:"status"`
+}
+
+func (s *server) appReadiness(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	a, err := s.store.App(ctx, pathID(r))
+	if err != nil {
+		s.reply(w, r, 0, nil, err)
+		return
+	}
+	checks := []readinessCheck{}
+	clean, fields := a.App.Clean()
+	status := "ready"
+	for field := range fields {
+		if field != "port" && field != "domain" {
+			status = "error"
+			break
+		}
+	}
+	checks = append(checks, readinessCheck{Code: "source", Status: status})
+	if _, invalid := fields["port"]; !invalid && clean.Port > 0 && clean.Port <= 65535 {
+		status = "ready"
+	} else {
+		status = "error"
+	}
+	checks = append(checks, readinessCheck{Code: "port", Status: status})
+	status = "ready"
+	if _, invalid := fields["domain"]; invalid {
+		status = "error"
+	} else if a.Domain == "" {
+		status = "warning"
+	}
+	checks = append(checks, readinessCheck{Code: "domain", Status: status})
+	if a.ServerID == 0 {
+		status = "error"
+		if s.deploys.Ready(ctx) {
+			status = "ready"
+		}
+	} else {
+		status = "error"
+		if remote, remoteErr := s.store.RemoteServer(ctx, a.ServerID); remoteErr == nil && remote.Reachable {
+			status = "ready"
+		}
+	}
+	checks = append(checks, readinessCheck{Code: "runtime", Status: status})
+	volumes, err := s.store.Volumes(ctx, a.ID)
+	if err != nil {
+		s.reply(w, r, 0, nil, err)
+		return
+	}
+	status = "info"
+	if len(volumes) > 0 {
+		status = "ready"
+	}
+	checks = append(checks, readinessCheck{Code: "storage", Status: status})
+	vars, err := s.store.AppVariables(ctx, a.ID)
+	if err != nil {
+		s.reply(w, r, 0, nil, err)
+		return
+	}
+	status = "info"
+	if len(vars) > 0 {
+		status = "ready"
+	}
+	checks = append(checks, readinessCheck{Code: "variables", Status: status})
+	s.reply(w, r, http.StatusOK, map[string]any{"checks": checks}, nil)
+}
+
 // appView is an app as the panel shows it.
 type appView struct {
 	store.App

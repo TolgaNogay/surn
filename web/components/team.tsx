@@ -239,6 +239,7 @@ export function TeamGeneralPage() {
               ]}
               onChange={(v) => setTwoFactor(v as typeof curTwoFactor)}
             />
+            <p className="text-xs text-muted-foreground">{t("team.twoFactorPolicyHint")}</p>
           </div>
 
           <FormError problem={Object.keys(fields).length === 0 ? failure : null} />

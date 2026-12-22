@@ -7,8 +7,8 @@ export const releasePath = (id: string) => `/settings/update/${id}`;
 export function demoRelease(t: Translate): ReleaseDetails {
   return {
     id: DEMO_RELEASE_ID,
-    version: "0.3.0-demo",
-    title: "Surn 0.3.0",
+    version: "0.4.0-demo",
+    title: "Surn 0.4.0",
     body: t("updates.demoNotes"),
     publishedAt: "",
     url: "",

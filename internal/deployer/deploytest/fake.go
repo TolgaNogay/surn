@@ -2,6 +2,8 @@
 package deploytest
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +14,52 @@ import (
 
 	"surn/internal/docker"
 )
+
+func (f *Docker) ExecTask(ctx context.Context, id, runID int64, script string, out io.Writer) error {
+	if err := f.do(ctx, "exec-task %d %s", id, script); err != nil {
+		return err
+	}
+	_, err := io.WriteString(out, "task output\n")
+	return err
+}
+
+func (f *Docker) StopTask(ctx context.Context, id, runID int64) error {
+	return f.do(ctx, "stop-task %d %d", id, runID)
+}
+
+func (f *Docker) BackupVolume(ctx context.Context, id int64, out io.Writer) error {
+	if err := f.do(ctx, "backup-volume %d", id); err != nil {
+		return err
+	}
+	gz := gzip.NewWriter(out)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Name: "data.txt", Mode: 0600, Size: 5}); err != nil {
+		return err
+	}
+	if _, err := io.WriteString(tw, "hello"); err != nil {
+		return err
+	}
+	if err := tw.Close(); err != nil {
+		return err
+	}
+	return gz.Close()
+}
+
+func (f *Docker) RestoreVolume(ctx context.Context, id int64, in io.Reader) error {
+	if err := f.do(ctx, "restore-volume %d", id); err != nil {
+		return err
+	}
+	_, err := io.Copy(io.Discard, in)
+	return err
+}
+
+func (f *Docker) VerifyVolumeRestore(ctx context.Context, id int64, in io.Reader) error {
+	if err := f.do(ctx, "verify-volume-restore %d", id); err != nil {
+		return err
+	}
+	_, err := io.Copy(io.Discard, in)
+	return err
+}
 
 // Docker remembers what it was asked to do. Set the fields before using it.
 type Docker struct {

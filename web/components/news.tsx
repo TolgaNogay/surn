@@ -13,6 +13,7 @@ import type { Key } from "@/lib/text";
 
 type Category="interface"|"security"|"deploy";
 const detail:Record<number,{category:Category;href:string}>={
+ 11:{category:"deploy",href:"/settings/updates"},
  1:{category:"interface",href:"/settings/appearance"},
  2:{category:"interface",href:"/"},
  3:{category:"security",href:"/settings/security"},

@@ -105,7 +105,20 @@ func (s *server) saveTeamHandler(w http.ResponseWriter, r *http.Request) {
 		if in.TwoFactorPolicy != "optional" && in.TwoFactorPolicy != "required" {
 			fields["twoFactorPolicy"] = problem.FormInvalid
 		} else {
-			cur.TwoFactorPolicy = in.TwoFactorPolicy
+			if in.TwoFactorPolicy == "required" {
+				tf, err := s.store.TwoFactor(r.Context())
+				if err != nil {
+					internalError(w, r, err)
+					return
+				}
+				if tf.Secret == nil {
+					fields["twoFactorPolicy"] = problem.TwoFactorRequired
+				} else {
+					cur.TwoFactorPolicy = in.TwoFactorPolicy
+				}
+			} else {
+				cur.TwoFactorPolicy = in.TwoFactorPolicy
+			}
 		}
 	}
 	if in.ScanNewServers != nil {

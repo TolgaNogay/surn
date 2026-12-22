@@ -51,9 +51,18 @@ type oauthStatePayload struct {
 }
 
 func (s *server) publicAuthProviders(w http.ResponseWriter, r *http.Request) {
+	team, err := s.store.TeamSettings(r.Context())
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
 	global, err := s.store.AuthSettings(r.Context())
 	if err != nil {
 		internalError(w, r, err)
+		return
+	}
+	if team.TwoFactorPolicy == "required" {
+		writeJSON(w, http.StatusOK, map[string]any{"disablePasswordOnOAuth": global.DisablePasswordOnOAuth, "providers": []any{}})
 		return
 	}
 	rows, err := s.store.OAuthProviders(r.Context())
@@ -235,6 +244,15 @@ func (s *server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	admin, err := s.store.Admin(r.Context())
 	if err != nil || !strings.EqualFold(admin.Email, email) {
 		fail(problem.LoginWrong)
+		return
+	}
+	team, err := s.store.TeamSettings(r.Context())
+	if err != nil {
+		fail(problem.Internal)
+		return
+	}
+	if team.TwoFactorPolicy == "required" {
+		fail(problem.TwoFactorRequired)
 		return
 	}
 

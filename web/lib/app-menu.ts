@@ -33,13 +33,13 @@ export const appMenu: AppSection[][] = [
   ],
   [
     { title: "section.webhooks", slug: "webhooks", icon: DIconWebhook },
-    { title: "section.schedule", slug: "schedule", icon: DIconCalendar, soon: "sectionSoon.schedule" },
-    { title: "section.backups", slug: "backups", icon: DIconDatabase, soon: "sectionSoon.backups" },
+    { title: "section.schedule", slug: "schedule", icon: DIconCalendar },
+    { title: "section.backups", slug: "backups", icon: DIconDatabase },
   ],
   [
     { title: "section.limits", slug: "limits", icon: DIconCpu },
     { title: "section.rollback", slug: "rollback", icon: DIconUndo },
-    { title: "menu.tags", slug: "tags", icon: DIconTag, soon: "sectionSoon.tags" },
+    { title: "menu.tags", slug: "tags", icon: DIconTag },
   ],
   [{ title: "section.danger", slug: "danger", icon: DIconShieldAlert, danger: true }],
 ];

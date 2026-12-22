@@ -138,6 +138,15 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, err)
 		return
 	}
+	team, err := s.store.TeamSettings(r.Context())
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	if team.TwoFactorPolicy == "required" && tf.Secret == nil {
+		writeError(w, http.StatusForbidden, problem.TwoFactorRequired)
+		return
+	}
 	if tf.Secret != nil {
 		if withoutSpaces(in.Code) == "" {
 			writeJSON(w, http.StatusUnauthorized, errorBody{Error: problem.CodeNeeded, CodeNeeded: true})

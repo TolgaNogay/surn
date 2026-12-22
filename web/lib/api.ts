@@ -1,4 +1,10 @@
 import type { Config, Delivery } from "./notifications";
+import type { CreationOptionsJSON, RequestOptionsJSON } from "./passkeys";
+export type Passkey = { id: number; name: string; createdAt: number; lastUsedAt: number };
+export type AppBackup = { id: number; appId: number; volumeId: number; volumeName: string; mountPath: string; size: number; createdAt: number };
+export type ReadinessCheck = { code: "source" | "port" | "domain" | "runtime" | "storage" | "variables"; status: "ready" | "warning" | "error" | "info" };
+export type AppTask = { id: number; appId: number; name: string; command: string; cron: string; timezone: string; timeoutSec: number; enabled: boolean };
+export type AppTaskRun = { id: number; taskId: number; status: "running" | "succeeded" | "failed"; output: string; problem: string; startedAt: number; finishedAt: number };
 export type Feedback={id:number;kind:"bug"|"idea"|"question";title:string;message:string;page:string;created:number;state:"draft"|"sent"|"failed";sent:number};
 export type GeoLocation = {
   ip: string;
@@ -104,6 +110,16 @@ export type ResourceCatalogItem = {
 export type ResourceCatalogResponse = {
   items: ResourceCatalogItem[];
   publicIpv4: string;
+};
+export type MigrationSource = {
+  id: string;
+  name: string;
+  kind: "application" | "database" | "service";
+  domain?: string;
+  repository?: string;
+  branch?: string;
+  composeYaml?: string;
+  image?: string;
 };
 export type DeploymentStatus = "queued" | "building" | "starting" | "live" | "failed" | "cancelled" | "superseded";
 export type DomainRecord = { host: string; http: boolean; path: string; port: number; redirect: boolean; permanent: boolean; noIndex: boolean };
@@ -588,6 +604,13 @@ export type BackupSettingsData = {
 };
 
 export const api = {
+  passkeyStatus: () => request<{ available: boolean }>("GET", "/api/passkeys/status"),
+  passkeys: () => request<{ available: boolean; keys: Passkey[] }>("GET", "/api/passkeys"),
+  beginPasskeyRegistration: (name: string, password: string) => request<{ publicKey: CreationOptionsJSON }>("POST", "/api/passkeys/register/begin", { name, password }),
+  finishPasskeyRegistration: (credential: unknown) => request<Passkey>("POST", "/api/passkeys/register/finish", credential),
+  deletePasskey: (id: number, password: string) => request<void>("DELETE", `/api/passkeys/${id}`, { password }),
+  beginPasskeyLogin: () => request<{ publicKey: RequestOptionsJSON }>("POST", "/api/passkeys/login/begin"),
+  finishPasskeyLogin: (credential: unknown) => request<User>("POST", "/api/passkeys/login/finish", credential),
   notification: (channel:string) => request<Config>("GET", "/api/notifications/"+channel),
   saveNotification: (channel:string, config:Config) => request<void>("PUT", "/api/notifications/"+channel, config),
   testNotification: (channel:string) => request<{id:number}>("POST", "/api/notifications/"+channel+"/test"),
@@ -628,6 +651,8 @@ export const api = {
   deleteEnvironment: (id: number, password: string) => request<void>("DELETE", `/api/environments/${id}`, { password }),
   apps: (environmentId: number) => request<App[]>("GET", `/api/environments/${environmentId}/apps`),
   resourceCatalog: () => request<ResourceCatalogResponse>("GET", "/api/resources/catalog"),
+  scanMigrationSource: (provider: "coolify" | "dokploy", baseUrl: string, token: string) =>
+    request<{ provider: string; items: MigrationSource[] }>("POST", "/api/migrations/scan", { provider, baseUrl, token }),
   createApp: (environmentId: number, app: AppInput) => request<App>("POST", `/api/environments/${environmentId}/apps`, app),
   updateApp: (id: number, app: AppInput) => request<void>("PUT", `/api/apps/${id}`, app),
   deleteApp: (id: number, password: string) => request<void>("DELETE", `/api/apps/${id}`, { password }),
@@ -672,6 +697,19 @@ export const api = {
   deleteVariable: (appId: number, name: string) => request<void>("DELETE", `/api/apps/${appId}/variables/${name}`),
   cancelDeployment: (id: number) => request<void>("POST", `/api/deployments/${id}/cancel`),
   volumes: (appId: number) => request<AppVolume[]>("GET", `/api/apps/${appId}/volumes`),
+  appBackups: (appId: number) => request<AppBackup[]>("GET", `/api/apps/${appId}/backups`),
+  appReadiness: (appId: number) => request<{ checks: ReadinessCheck[] }>("GET", `/api/apps/${appId}/readiness`),
+  appTasks: (appId: number) => request<{ tasks: AppTask[]; runs: AppTaskRun[] }>("GET", `/api/apps/${appId}/tasks`),
+  appTags: (appId: number) => request<{ tags: TagItem[]; selected: number[] }>("GET", `/api/apps/${appId}/tags`),
+  setAppTags: (appId: number, tagIds: number[]) => request<void>("PUT", `/api/apps/${appId}/tags`, { tagIds }),
+  saveAppTask: (appId: number, task: Omit<AppTask, "appId">) => request<AppTask>(task.id ? "PUT" : "POST", `/api/apps/${appId}/tasks${task.id ? `/${task.id}` : ""}`, task),
+  deleteAppTask: (appId: number, id: number) => request<void>("DELETE", `/api/apps/${appId}/tasks/${id}`),
+  runAppTask: (appId: number, id: number) => request<AppTaskRun>("POST", `/api/apps/${appId}/tasks/${id}/run`),
+  createAppBackup: (appId: number, volumeId: number) => request<AppBackup>("POST", `/api/apps/${appId}/backups`, { volumeId }),
+  restoreAppBackup: (appId: number, id: number, password: string) => request<AppBackup>("POST", `/api/apps/${appId}/backups/${id}/restore`, { password }),
+  verifyAppBackup: (appId: number, id: number) => request<{ backupId: number; verified: boolean; verifiedAt: number }>("POST", `/api/apps/${appId}/backups/${id}/verify`),
+  deleteAppBackup: (appId: number, id: number) => request<void>("DELETE", `/api/apps/${appId}/backups/${id}`),
+  appBackupDownloadUrl: (appId: number, id: number) => `/api/apps/${appId}/backups/${id}/download`,
   addVolume: (appId: number, name: string, mountPath: string) =>
     request<AppVolume>("POST", `/api/apps/${appId}/volumes`, { name, mountPath }),
   deleteVolume: (appId: number, volumeId: number) => request<void>("DELETE", `/api/apps/${appId}/volumes/${volumeId}`),
