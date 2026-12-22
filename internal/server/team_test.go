@@ -9,6 +9,7 @@ func TestTeamSettingsAndInvites(t *testing.T) {
 	t.Parallel()
 	c := newClient(t)
 	c.register()
+	c.enable()
 
 	res := c.do("GET", "/api/team", "", nil)
 	c.wantStatus(res, 200)
