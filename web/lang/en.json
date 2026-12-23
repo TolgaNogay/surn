@@ -1,4 +1,6 @@
 {
+  "news.12.title": "v0.4.1: Team accounts and service reliability",
+  "news.12.text": "Team invitations now include member accounts with username and password sign-in. Improved service startup reliability with health checks for bundled databases and dependencies.",
   "news.11.title": "v0.4.0: App operations, backups and security",
   "news.11.text": "Added app tasks, tags and volume backups. Teams can require two-factor authentication, with improved passkey and backup-code flows. MCP logs can be filtered by time range and app backups can be listed. The overview and login screens have also been refreshed.",
   "news.10.title": "v0.3.0: Update center and security improvements",
@@ -105,8 +107,8 @@
   "docsGuide.empty": "No matching sections found.",
   "docsGuide.clear": "Clear search",
   "docsGuide.open": "Open related page",
-  "newsPage.releaseTitle": "What’s new in v0.4.0",
-  "newsPage.releaseSummary": "App tasks, tags and volume backups; required two-factor authentication for teams; improved passkey and backup-code flows; MCP log filters and backup listings; and refreshed overview and login screens.",
+  "newsPage.releaseTitle": "What’s new in v0.4.1",
+  "newsPage.releaseSummary": "Team member accounts with username and password sign-in; team invitations; and improved service startup reliability with health checks for bundled databases and dependencies.",
   "newsPage.details": "Show details",
   "newsPage.interface": "Interface",
   "newsPage.security": "Security",
@@ -1482,5 +1484,15 @@
   "migration.sourcesFound": "Found {count} resources",
   "migration.useSource": "Select source",
   "migration.composeUnavailable": "Not importable",
-  "migration.composeSelected": "Compose configuration selected"
+  "migration.composeSelected": "Compose configuration selected",
+  "register.invite.title": "Join team",
+  "register.invite.loading": "Verifying invite link...",
+  "register.invite.invalidTitle": "Invite link invalid",
+  "register.invite.intro": "Enter your name to join {team} as {email}.",
+  "register.invite.submit": "Accept invite",
+  "register.invite.busy": "Joining...",
+  "register.invite.goLogin": "Go to login",
+  "team.invitePending": "Pending",
+  "team.inviteAccepted": "Accepted",
+  "register.invite.next": "Continue"
 }

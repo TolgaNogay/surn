@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"time"
 )
 
@@ -29,27 +30,40 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash []byte, expires tim
 }
 
 func (s *Store) CreateSessionWithMeta(ctx context.Context, tokenHash []byte, expires time.Time, ip, userAgent string) error {
+	return s.CreateMemberSessionWithMeta(ctx, 0, tokenHash, expires, ip, userAgent)
+}
+
+func (s *Store) CreateMemberSessionWithMeta(ctx context.Context, memberID int64, tokenHash []byte, expires time.Time, ip, userAgent string) error {
 	now := time.Now().Unix()
 	if len(userAgent) > 200 {
 		userAgent = userAgent[:200]
 	}
 	_, err := s.db.ExecContext(ctx,
-		"INSERT INTO session (token_hash, expires_at, session_id, created_at, last_seen_at, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		tokenHash, expires.Unix(), newSessionID(), now, now, ip, userAgent)
+		"INSERT INTO session (token_hash, expires_at, session_id, created_at, last_seen_at, ip, user_agent, member_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		tokenHash, expires.Unix(), newSessionID(), now, now, ip, userAgent, memberID)
 	return err
 }
 
 func (s *Store) SessionValid(ctx context.Context, tokenHash []byte, now time.Time) (bool, error) {
-	var valid bool
-	err := s.db.QueryRowContext(ctx,
-		"SELECT EXISTS (SELECT 1 FROM session WHERE token_hash = ? AND expires_at > ?)",
-		tokenHash, now.Unix()).Scan(&valid)
-	if err == nil && valid {
-		_, _ = s.db.ExecContext(ctx,
-			"UPDATE session SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at < ?",
-			now.Unix(), tokenHash, now.Unix()-60)
-	}
+	_, valid, err := s.SessionMemberID(ctx, tokenHash, now)
 	return valid, err
+}
+
+func (s *Store) SessionMemberID(ctx context.Context, tokenHash []byte, now time.Time) (int64, bool, error) {
+	var memberID int64
+	err := s.db.QueryRowContext(ctx,
+		"SELECT member_id FROM session WHERE token_hash = ? AND expires_at > ?",
+		tokenHash, now.Unix()).Scan(&memberID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	_, _ = s.db.ExecContext(ctx,
+		"UPDATE session SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at < ?",
+		now.Unix(), tokenHash, now.Unix()-60)
+	return memberID, true, nil
 }
 
 func (s *Store) Sessions(ctx context.Context, currentHash []byte, now time.Time) ([]SessionInfo, error) {

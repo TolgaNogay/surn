@@ -8,7 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useText } from "@/lib/language";
 
-export function LoginShell({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
+export function LoginShell({ title, intro, children }: { title: string; intro: ReactNode; children: ReactNode }) {
   const t = useText();
   return (
     <div className="relative isolate min-h-dvh overflow-hidden bg-background px-4 py-3 sm:px-6 sm:py-5">

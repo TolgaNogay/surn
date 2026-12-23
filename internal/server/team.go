@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"surn/internal/auth"
 	"surn/internal/problem"
 	"surn/internal/project"
 	"surn/internal/store"
@@ -244,6 +245,91 @@ func (s *server) deleteTeamInviteHandler(w http.ResponseWriter, r *http.Request)
 		s.audit(r, "team.invite.delete", strconv.FormatInt(id, 10), "")
 	}
 	s.done(w, r, err)
+}
+
+func (s *server) lookupTeamInviteHandler(w http.ResponseWriter, r *http.Request) {
+	token := strings.TrimSpace(r.URL.Query().Get("token"))
+	if token == "" {
+		writeError(w, http.StatusForbidden, problem.LinkInvalid)
+		return
+	}
+	inv, err := s.store.TeamInviteByToken(r.Context(), token, time.Now())
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusForbidden, problem.LinkInvalid)
+		return
+	}
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	cfg, _ := s.store.TeamSettings(r.Context())
+	s.reply(w, r, http.StatusOK, map[string]any{
+		"teamName":  cfg.Name,
+		"email":     inv.Email,
+		"role":      inv.Role,
+		"scopes":    inv.Scopes,
+		"expiresAt": inv.ExpiresAt,
+	}, nil)
+}
+
+func (s *server) acceptTeamInviteHandler(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Token           string `json:"token"`
+		Name            string `json:"name"`
+		Username        string `json:"username"`
+		Password        string `json:"password"`
+		PasswordConfirm string `json:"passwordConfirm"`
+	}
+	if !s.readJSON(w, r, &in) {
+		return
+	}
+	token := strings.TrimSpace(in.Token)
+	if token == "" {
+		writeError(w, http.StatusForbidden, problem.LinkInvalid)
+		return
+	}
+	inv, err := s.store.TeamInviteByToken(r.Context(), token, time.Now())
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusForbidden, problem.LinkInvalid)
+		return
+	}
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	reg := auth.Registration{
+		FullName:        in.Name,
+		Username:        in.Username,
+		Email:           inv.Email,
+		Password:        in.Password,
+		PasswordConfirm: in.PasswordConfirm,
+	}
+	form, fields := reg.Validate()
+	if len(fields) > 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid, Fields: fields})
+		return
+	}
+	s.hashing <- struct{}{}
+	hash, err := auth.HashPassword(form.Password)
+	<-s.hashing
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	member, err := s.store.AcceptTeamInvite(r.Context(), token, form.FullName, form.Username, hash, time.Now())
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusForbidden, problem.LinkInvalid)
+		return
+	case errors.Is(err, store.ErrNameTaken):
+		writeError(w, http.StatusConflict, problem.FormInvalid)
+		return
+	case err != nil:
+		internalError(w, r, err)
+		return
+	}
+	s.audit(r, "team.invite.accept", member.Email, member.Role)
+	s.startMemberSession(w, r, http.StatusCreated, member)
 }
 
 func (s *server) updateTeamMemberHandler(w http.ResponseWriter, r *http.Request) {

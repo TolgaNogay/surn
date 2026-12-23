@@ -117,10 +117,24 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	admin, err := s.store.AdminByLogin(r.Context(), strings.ToLower(strings.TrimSpace(in.Login)))
+	loginStr := strings.ToLower(strings.TrimSpace(in.Login))
+	admin, err := s.store.AdminByLogin(r.Context(), loginStr)
+	var member store.TeamMember
+	isMember := false
 	known := err == nil
 	if errors.Is(err, store.ErrNotFound) {
-		admin.PasswordHash = dummyHash()
+		m, merr := s.store.TeamMemberByLogin(r.Context(), loginStr)
+		if merr == nil {
+			member = m
+			isMember = true
+			known = true
+			admin.PasswordHash = m.PasswordHash
+		} else if errors.Is(merr, store.ErrNotFound) {
+			admin.PasswordHash = dummyHash()
+		} else {
+			internalError(w, r, merr)
+			return
+		}
 	} else if err != nil {
 		internalError(w, r, err)
 		return
@@ -131,6 +145,16 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		s.store.RecordAudit(r.Context(), "login.fail", "", key, "")
 		log.Printf("login failed from %s", key)
 		writeError(w, http.StatusUnauthorized, problem.LoginWrong)
+		return
+	}
+	if isMember {
+		s.logins.Reset(key)
+		s.store.Notify(r.Context(), "login", key)
+		s.store.RecordAudit(r.Context(), "login.ok", member.Email, key, "")
+		if err := s.store.DeleteExpiredSessions(r.Context(), time.Now()); err != nil {
+			log.Printf("delete expired sessions: %v", err)
+		}
+		s.startMemberSession(w, r, http.StatusOK, member)
 		return
 	}
 	tf, err := s.store.TwoFactor(r.Context())
@@ -243,8 +267,18 @@ func (s *server) session(w http.ResponseWriter, r *http.Request) (tokenHash []by
 }
 
 func (s *server) me(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.session(w, r); !ok {
+	tokenHash, ok := s.session(w, r)
+	if !ok {
 		return
+	}
+	if len(tokenHash) > 0 {
+		if memberID, valid, err := s.store.SessionMemberID(r.Context(), tokenHash, time.Now()); err == nil && valid && memberID > 0 {
+			member, err := s.store.TeamMemberByID(r.Context(), memberID)
+			if err == nil {
+				writeJSON(w, http.StatusOK, userBody{FullName: member.Name, Username: member.Username, Email: member.Email})
+				return
+			}
+		}
 	}
 	admin, err := s.store.Admin(r.Context())
 	if err != nil {
@@ -252,6 +286,21 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, userOf(admin))
+}
+
+func (s *server) startMemberSession(w http.ResponseWriter, r *http.Request, status int, member store.TeamMember) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		internalError(w, r, err)
+		return
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	if err := s.store.CreateMemberSessionWithMeta(r.Context(), member.ID, hashToken(token), time.Now().Add(sessionLife), s.clientKey(r), r.UserAgent()); err != nil {
+		internalError(w, r, err)
+		return
+	}
+	setCookie(w, s.isHTTPS(r), token, int(sessionLife.Seconds()))
+	writeJSON(w, status, userBody{FullName: member.Name, Username: member.Username, Email: member.Email})
 }
 
 func (s *server) startSession(w http.ResponseWriter, r *http.Request, status int, admin store.Admin) {

@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"net/http"
 	"testing"
 )
 
@@ -46,4 +47,38 @@ func TestTeamSettingsAndInvites(t *testing.T) {
 	}
 
 	c.wantStatus(c.do("DELETE", fmt.Sprintf("/api/team/invites/%d", invID), "", nil), 204)
+
+	inv2 := c.post("/api/team/invites", values{"email": "newdev@example.com", "role": "member", "scopes": "team:read"})
+	c.wantStatus(inv2, 201)
+	token := inv2.body["token"].(string)
+
+	// Unauthenticated visitor can look up and accept the invite.
+	guest := &client{t: t, http: &http.Client{}, url: c.url}
+	lookup := guest.do("GET", "/api/team/invite?token="+token, "", nil)
+	c.wantStatus(lookup, 200)
+	if lookup.body["email"] != "newdev@example.com" || lookup.body["teamName"] != "Core Infra" {
+		t.Fatalf("lookup = %s", lookup.raw)
+	}
+	acc := guest.post("/api/team/invite/accept", values{
+		"token":           token,
+		"name":            "New Dev",
+		"username":        "newdev",
+		"password":        password,
+		"passwordConfirm": password,
+	})
+	c.wantStatus(acc, 201)
+	if acc.body["username"] != "newdev" || acc.body["email"] != "newdev@example.com" {
+		t.Fatalf("accept = %s", acc.raw)
+	}
+
+	// Token is single-use: second lookup fails.
+	c.wantStatus(guest.do("GET", "/api/team/invite?token="+token, "", nil), 403)
+
+	// New member can log in with their chosen password.
+	memberClient := &client{t: t, http: &http.Client{}, url: c.url}
+	loginRes := memberClient.post("/api/login", values{"login": "newdev", "password": password})
+	c.wantStatus(loginRes, 200)
+	if loginRes.body["email"] != "newdev@example.com" {
+		t.Fatalf("member login = %s", loginRes.raw)
+	}
 }

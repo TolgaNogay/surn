@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -22,23 +23,26 @@ type TeamSettings struct {
 }
 
 type TeamMember struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Email     string `json:"email"`
-	Role      string `json:"role"`
-	TwoFactor bool   `json:"twoFactor"`
-	IsOwner   bool   `json:"isOwner"`
-	CreatedAt int64  `json:"createdAt"`
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	Username     string `json:"username,omitempty"`
+	Email        string `json:"email"`
+	PasswordHash string `json:"-"`
+	Role         string `json:"role"`
+	TwoFactor    bool   `json:"twoFactor"`
+	IsOwner      bool   `json:"isOwner"`
+	CreatedAt    int64  `json:"createdAt"`
 }
 
 type TeamInvite struct {
-	ID        int64  `json:"id"`
-	Email     string `json:"email"`
-	Role      string `json:"role"`
-	Scopes    string `json:"scopes"`
-	Token     string `json:"token"`
-	CreatedAt int64  `json:"createdAt"`
-	ExpiresAt int64  `json:"expiresAt"`
+	ID         int64  `json:"id"`
+	Email      string `json:"email"`
+	Role       string `json:"role"`
+	Scopes     string `json:"scopes"`
+	Token      string `json:"token"`
+	CreatedAt  int64  `json:"createdAt"`
+	ExpiresAt  int64  `json:"expiresAt"`
+	AcceptedAt int64  `json:"acceptedAt"`
 }
 
 func (s *Store) TeamSettings(ctx context.Context) (TeamSettings, error) {
@@ -115,10 +119,10 @@ func (s *Store) TeamInvites(ctx context.Context) ([]TeamInvite, error) {
 	list := []TeamInvite{}
 	err := s.eachRow(ctx, func(rows *sql.Rows) error {
 		var inv TeamInvite
-		err := rows.Scan(&inv.ID, &inv.Email, &inv.Role, &inv.Scopes, &inv.Token, &inv.CreatedAt, &inv.ExpiresAt)
+		err := rows.Scan(&inv.ID, &inv.Email, &inv.Role, &inv.Scopes, &inv.Token, &inv.CreatedAt, &inv.ExpiresAt, &inv.AcceptedAt)
 		list = append(list, inv)
 		return err
-	}, "SELECT id, email, role, scopes, token, created_at, expires_at FROM team_invite ORDER BY id DESC")
+	}, "SELECT id, email, role, scopes, token, created_at, expires_at, accepted_at FROM team_invite ORDER BY id DESC")
 	return list, err
 }
 
@@ -136,4 +140,90 @@ func (s *Store) CreateTeamInvite(ctx context.Context, email, role, scopes, token
 
 func (s *Store) DeleteTeamInvite(ctx context.Context, id int64) error {
 	return s.remove(ctx, s.db, "DELETE FROM team_invite WHERE id = ?", id)
+}
+
+func (s *Store) TeamInviteByToken(ctx context.Context, token string, now time.Time) (TeamInvite, error) {
+	var inv TeamInvite
+	err := s.db.QueryRowContext(ctx,
+		"SELECT id, email, role, scopes, token, created_at, expires_at, accepted_at FROM team_invite WHERE token = ?",
+		token,
+	).Scan(&inv.ID, &inv.Email, &inv.Role, &inv.Scopes, &inv.Token, &inv.CreatedAt, &inv.ExpiresAt, &inv.AcceptedAt)
+	if errors.Is(err, sql.ErrNoRows) || inv.AcceptedAt > 0 || inv.ExpiresAt <= now.Unix() {
+		return TeamInvite{}, ErrNotFound
+	}
+	return inv, err
+}
+
+func (s *Store) AcceptTeamInvite(ctx context.Context, token, name, username, passwordHash string, now time.Time) (TeamMember, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return TeamMember{}, err
+	}
+	defer tx.Rollback()
+
+	var inv TeamInvite
+	err = tx.QueryRowContext(ctx,
+		"SELECT id, email, role, scopes, token, created_at, expires_at, accepted_at FROM team_invite WHERE token = ?",
+		token,
+	).Scan(&inv.ID, &inv.Email, &inv.Role, &inv.Scopes, &inv.Token, &inv.CreatedAt, &inv.ExpiresAt, &inv.AcceptedAt)
+	if errors.Is(err, sql.ErrNoRows) || inv.AcceptedAt > 0 || inv.ExpiresAt <= now.Unix() {
+		return TeamMember{}, ErrNotFound
+	}
+	if err != nil {
+		return TeamMember{}, err
+	}
+
+	ts := now.Unix()
+	id, err := insert(ctx, tx,
+		"INSERT INTO team_member (name, username, email, password_hash, role, two_factor, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)",
+		name, username, inv.Email, passwordHash, inv.Role, ts)
+	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") {
+			return TeamMember{}, ErrNameTaken
+		}
+		return TeamMember{}, err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE team_invite SET accepted_at = ? WHERE id = ?", ts, inv.ID); err != nil {
+		return TeamMember{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return TeamMember{}, err
+	}
+	return TeamMember{
+		ID:        id,
+		Name:      name,
+		Username:  username,
+		Email:     inv.Email,
+		Role:      inv.Role,
+		TwoFactor: false,
+		CreatedAt: ts,
+	}, nil
+}
+
+func (s *Store) TeamMemberByLogin(ctx context.Context, login string) (TeamMember, error) {
+	var m TeamMember
+	var tf int
+	err := s.db.QueryRowContext(ctx,
+		"SELECT id, name, username, email, password_hash, role, two_factor, created_at FROM team_member WHERE (email = ? OR (username <> '' AND username = ?)) AND password_hash <> ''",
+		login, login,
+	).Scan(&m.ID, &m.Name, &m.Username, &m.Email, &m.PasswordHash, &m.Role, &tf, &m.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return TeamMember{}, ErrNotFound
+	}
+	m.TwoFactor = tf != 0
+	return m, err
+}
+
+func (s *Store) TeamMemberByID(ctx context.Context, id int64) (TeamMember, error) {
+	var m TeamMember
+	var tf int
+	err := s.db.QueryRowContext(ctx,
+		"SELECT id, name, username, email, password_hash, role, two_factor, created_at FROM team_member WHERE id = ?",
+		id,
+	).Scan(&m.ID, &m.Name, &m.Username, &m.Email, &m.PasswordHash, &m.Role, &tf, &m.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return TeamMember{}, ErrNotFound
+	}
+	m.TwoFactor = tf != 0
+	return m, err
 }

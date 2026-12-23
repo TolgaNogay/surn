@@ -99,6 +99,8 @@ func (s *server) handler(panel fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/setup", s.setup)
 	mux.HandleFunc("POST /api/register", s.register)
+	mux.HandleFunc("GET /api/team/invite", s.lookupTeamInviteHandler)
+	mux.HandleFunc("POST /api/team/invite/accept", s.acceptTeamInviteHandler)
 	mux.HandleFunc("POST /api/login", s.login)
 	mux.HandleFunc("GET /api/passkeys/status", s.passkeyStatus)
 	mux.HandleFunc("GET /api/passkeys", s.passkeys)

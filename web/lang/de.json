@@ -1,4 +1,6 @@
 {
+  "news.12.title": "v0.4.1: Teamkonten und zuverlässigere Dienste",
+  "news.12.text": "Teameinladungen unterstützen jetzt Mitgliedskonten mit Anmeldung per Benutzername und Passwort. Gesundheitsprüfungen für mitgelieferte Datenbanken und Abhängigkeiten verbessern den zuverlässigen Start der Dienste.",
   "news.11.title": "v0.4.0: App-Verwaltung, Backups und Sicherheit",
   "news.11.text": "App-Aufgaben, Tags und Volume-Backups sind neu. Teams können Zwei-Faktor-Authentifizierung vorschreiben; Passkey- und Wiederherstellungscode-Abläufe wurden verbessert. MCP-Protokolle lassen sich nach Zeitraum filtern und App-Backups auflisten. Übersicht und Anmeldung wurden überarbeitet.",
   "news.10.title": "v0.3.0: Update-Zentrale und mehr Sicherheit",
@@ -105,8 +107,8 @@
   "docsGuide.empty": "No matching sections found.",
   "docsGuide.clear": "Clear search",
   "docsGuide.open": "Open related page",
-  "newsPage.releaseTitle": "Neu in v0.4.0",
-  "newsPage.releaseSummary": "App-Aufgaben, Tags und Volume-Backups; verpflichtende Zwei-Faktor-Authentifizierung für Teams; verbesserte Passkey- und Wiederherstellungscode-Abläufe; MCP-Protokollfilter und Backup-Listen sowie neue Übersichts- und Anmeldeseiten.",
+  "newsPage.releaseTitle": "Neu in v0.4.1",
+  "newsPage.releaseSummary": "Team-Mitgliedskonten mit Anmeldung per Benutzername und Passwort, Teameinladungen sowie zuverlässigerer Dienststart durch Gesundheitsprüfungen für integrierte Datenbanken und Abhängigkeiten.",
   "newsPage.details": "Details anzeigen",
   "newsPage.interface": "Oberfläche",
   "newsPage.security": "Sicherheit",
@@ -1482,5 +1484,15 @@
   "migration.sourcesFound": "{count} Ressourcen gefunden",
   "migration.useSource": "Quelle auswählen",
   "migration.composeUnavailable": "Nicht importierbar",
-  "migration.composeSelected": "Compose-Konfiguration ausgewählt"
+  "migration.composeSelected": "Compose-Konfiguration ausgewählt",
+  "register.invite.title": "Team beitreten",
+  "register.invite.loading": "Einladungslink wird überprüft...",
+  "register.invite.invalidTitle": "Einladungslink ungültig",
+  "register.invite.intro": "Gib deinen Namen ein, um {team} als {email} beizutreten.",
+  "register.invite.submit": "Einladung annehmen",
+  "register.invite.busy": "Beitritt läuft...",
+  "register.invite.goLogin": "Zur Anmeldung",
+  "team.invitePending": "Noch nicht angenommen",
+  "team.inviteAccepted": "Angenommen",
+  "register.invite.next": "Weiter"
 }

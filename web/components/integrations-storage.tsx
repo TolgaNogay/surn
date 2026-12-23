@@ -29,6 +29,18 @@ const PLACEHOLDER_ENDPOINT = "https://s3.us-east-1.amazonaws.com";
 const PLACEHOLDER_REGION = "us-east-1";
 const PLACEHOLDER_BUCKET = "surn-backups";
 
+const PROVIDER_PRESETS: Record<
+  (typeof PROVIDERS)[number],
+  { endpoint: string; region: string; forcePathStyle: boolean }
+> = {
+  s3: { endpoint: "https://s3.us-east-1.amazonaws.com", region: "us-east-1", forcePathStyle: false },
+  r2: { endpoint: "https://<ACCOUNT_ID>.r2.cloudflarestorage.com", region: "auto", forcePathStyle: false },
+  minio: { endpoint: "http://localhost:9000", region: "us-east-1", forcePathStyle: true },
+  spaces: { endpoint: "https://nyc3.digitaloceanspaces.com", region: "nyc3", forcePathStyle: false },
+  b2: { endpoint: "https://s3.us-west-004.backblazeb2.com", region: "us-west-004", forcePathStyle: false },
+  other: { endpoint: "", region: "", forcePathStyle: false },
+};
+
 export function StorageIntegrationsPage() {
   const t = useText();
   const { language } = useLanguage();
@@ -171,6 +183,20 @@ function StorageDialog({
   const [secretKey, setSecretKey] = useState("");
   const [forcePathStyle, setForcePathStyle] = useState(initial?.forcePathStyle ?? false);
 
+  function changeProvider(next: (typeof PROVIDERS)[number]) {
+    const prevPreset = PROVIDER_PRESETS[provider];
+    const nextPreset = PROVIDER_PRESETS[next];
+    setProvider(next);
+    if (initial) return;
+    if (!endpoint || endpoint === prevPreset.endpoint) {
+      setEndpoint(nextPreset.endpoint);
+    }
+    if (!region || region === prevPreset.region) {
+      setRegion(nextPreset.region);
+    }
+    setForcePathStyle(nextPreset.forcePathStyle);
+  }
+
   async function submit() {
     if (initial) {
       await api.updateStorageIntegration(initial.id, {
@@ -226,7 +252,7 @@ function StorageDialog({
             <ChoiceMenu
               label={t("storageInt.provider")}
               value={provider}
-              onChange={(v) => setProvider(v as (typeof PROVIDERS)[number])}
+              onChange={(v) => changeProvider(v as (typeof PROVIDERS)[number])}
               options={PROVIDERS.map((p) => [p, t(PROVIDER_LABELS[p])] as const)}
               className="w-full"
             />
@@ -234,7 +260,7 @@ function StorageDialog({
           <Field
             name="endpoint"
             label={t("storageInt.endpoint")}
-            placeholder={PLACEHOLDER_ENDPOINT}
+            placeholder={PROVIDER_PRESETS[provider].endpoint || PLACEHOLDER_ENDPOINT}
             required
             error={errors.endpoint}
             value={endpoint}
@@ -244,7 +270,7 @@ function StorageDialog({
             <Field
               name="region"
               label={t("storageInt.region")}
-              placeholder={PLACEHOLDER_REGION}
+              placeholder={PROVIDER_PRESETS[provider].region || PLACEHOLDER_REGION}
               value={region}
               onChange={(e) => setRegion(e.target.value)}
             />

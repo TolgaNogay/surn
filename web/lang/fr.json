@@ -1,4 +1,6 @@
 {
+  "news.12.title": "v0.4.1 : comptes d’équipe et fiabilité des services",
+  "news.12.text": "Les invitations d’équipe permettent désormais de créer des comptes membres avec connexion par nom d’utilisateur et mot de passe. Des vérifications de santé pour les bases de données intégrées et leurs dépendances fiabilisent le démarrage des services.",
   "news.11.title": "v0.4.0 : gestion des applications, sauvegardes et sécurité",
   "news.11.text": "Ajout des tâches, des étiquettes et des sauvegardes de volumes pour les applications. Les équipes peuvent imposer l’authentification à deux facteurs ; les parcours de passkey et de code de secours ont été améliorés. Les journaux MCP se filtrent par période et les sauvegardes d’applications sont listables. L’aperçu et la connexion ont été remaniés.",
   "news.10.title": "v0.3.0 : centre de mises à jour et sécurité",
@@ -105,8 +107,8 @@
   "docsGuide.empty": "No matching sections found.",
   "docsGuide.clear": "Clear search",
   "docsGuide.open": "Open related page",
-  "newsPage.releaseTitle": "Nouveautés de v0.4.0",
-  "newsPage.releaseSummary": "Tâches, étiquettes et sauvegardes de volumes ; authentification à deux facteurs obligatoire pour les équipes ; parcours passkey et codes de secours améliorés ; filtres des journaux MCP et liste des sauvegardes ; aperçu et connexion remaniés.",
+  "newsPage.releaseTitle": "Nouveautés de v0.4.1",
+  "newsPage.releaseSummary": "Comptes de membres avec connexion par nom d’utilisateur et mot de passe, invitations d’équipe et démarrage plus fiable grâce aux vérifications de santé des bases de données intégrées et de leurs dépendances.",
   "newsPage.details": "Afficher les détails",
   "newsPage.interface": "Interface",
   "newsPage.security": "Sécurité",
@@ -1482,5 +1484,15 @@
   "migration.sourcesFound": "{count} ressources trouvées",
   "migration.useSource": "Sélectionner la source",
   "migration.composeUnavailable": "Non importable",
-  "migration.composeSelected": "Configuration Compose sélectionnée"
+  "migration.composeSelected": "Configuration Compose sélectionnée",
+  "register.invite.title": "Rejoindre l'équipe",
+  "register.invite.loading": "Vérification du lien d'invitation...",
+  "register.invite.invalidTitle": "Lien d'invitation invalide",
+  "register.invite.intro": "Entrez votre nom pour rejoindre {team} en tant que {email}.",
+  "register.invite.submit": "Accepter l'invitation",
+  "register.invite.busy": "Connexion...",
+  "register.invite.goLogin": "Aller à la connexion",
+  "team.invitePending": "Pas encore acceptée",
+  "team.inviteAccepted": "Acceptée",
+  "register.invite.next": "Continuer"
 }

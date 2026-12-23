@@ -188,7 +188,10 @@ var sshLoginName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
 func ValidSSHUser(user string) bool { return sshLoginName.MatchString(user) }
 
 // Variable is an environment variable of an app.
-type Variable struct{ Name, Value string }
+type Variable struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
 
 // AppVariable extends Variable with build/runtime visibility and literal mode.
 type AppVariable struct {
