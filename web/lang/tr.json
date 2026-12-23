@@ -1,4 +1,6 @@
 {
+  "news.12.title": "v0.4.1: Ekip hesapları ve servis kararlılığı",
+  "news.12.text": "Ekip davetlerine kullanıcı adı ve parola ile giriş yapan üye hesapları eklendi. Paketle gelen veritabanları ve bağımlılıklar için sağlık kontrolleriyle servislerin başlama kararlılığı iyileştirildi.",
   "news.11.title": "v0.4.0: Uygulama yönetimi, yedekler ve güvenlik",
   "news.11.text": "Uygulamalar için görevler, etiketler ve hacim yedekleri eklendi. Ekiplerde zorunlu iki adımlı doğrulama, passkey ile giriş ve yedek kod akışı iyileştirildi. MCP günlükleri zaman aralığıyla filtrelenebilir; uygulama yedekleri listelenebilir. Genel bakış ve giriş ekranları yenilendi.",
   "news.10.title": "v0.3.0: Güncelleme merkezi ve güvenlik iyileştirmeleri",
@@ -105,8 +107,8 @@
   "docsGuide.empty": "Aramana uygun bölüm bulunamadı.",
   "docsGuide.clear": "Aramayı temizle",
   "docsGuide.open": "İlgili sayfayı aç",
-  "newsPage.releaseTitle": "v0.4.0 ile gelenler",
-  "newsPage.releaseSummary": "Uygulama görevleri, etiketler ve hacim yedekleri; ekipler için zorunlu iki adımlı doğrulama; passkey ve yedek kod akışındaki iyileştirmeler. MCP günlük filtreleri, yedek listesi ve yenilenen genel bakış ile giriş ekranı.",
+  "newsPage.releaseTitle": "v0.4.1 ile gelenler",
+  "newsPage.releaseSummary": "Kullanıcı adı ve parola ile giriş yapan ekip üyesi hesapları ve ekip davetleri. Paketle gelen veritabanları ve bağımlılıklar için sağlık kontrolleriyle servislerin başlama kararlılığı iyileştirildi.",
   "newsPage.details": "Detayları göster",
   "newsPage.interface": "Arayüz",
   "newsPage.security": "Güvenlik",
@@ -1482,5 +1484,15 @@
   "migration.sourcesFound": "{count} kaynak bulundu",
   "migration.useSource": "Kaynağı seç",
   "migration.composeUnavailable": "Aktarılamıyor",
-  "migration.composeSelected": "Compose ayarı seçildi"
+  "migration.composeSelected": "Compose ayarı seçildi",
+  "register.invite.title": "Ekibe katıl",
+  "register.invite.loading": "Davet bağlantısı doğrulanıyor...",
+  "register.invite.invalidTitle": "Davet bağlantısı geçersiz",
+  "register.invite.intro": "{team} ekibine ({email}) katılmak için adını gir.",
+  "register.invite.submit": "Daveti kabul et",
+  "register.invite.busy": "Katılıyor...",
+  "register.invite.goLogin": "Giriş sayfasına git",
+  "team.invitePending": "Henüz kabul edilmedi",
+  "team.inviteAccepted": "Kabul edildi",
+  "register.invite.next": "Devam et"
 }

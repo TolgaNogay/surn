@@ -351,7 +351,7 @@ func (d *Deployer) putOnline(ctx context.Context, dep store.Deployment, work str
 		}
 	case "image":
 		limited, done := context.WithTimeoutCause(ctx, d.timing.BuildLimit, fmt.Errorf("took longer than %v", d.timing.BuildLimit))
-		out.step("Pulling image %s", app.Image)
+		out.step("Pulling image %s (large images may take a few minutes to extract)", app.Image)
 		pullErr := d.engine.PullImage(limited, app.Image, dep.ID, out)
 		done()
 		if pullErr != nil {
@@ -377,6 +377,7 @@ func (d *Deployer) putOnline(ctx context.Context, dep store.Deployment, work str
 		return 0, err
 	}
 	if app.SourceType == "compose" {
+		out.step("Pulling and starting Compose stack (initial database setup may take 1-2 minutes)")
 		limited, done := context.WithTimeoutCause(ctx, d.timing.BuildLimit, fmt.Errorf("took longer than %v", d.timing.BuildLimit))
 		stackDir := filepath.Join(d.dataDir, "stacks", fmt.Sprint(app.ID))
 		d.switching.Lock()

@@ -1,0 +1,1 @@
+ALTER TABLE team_invite ADD COLUMN accepted_at INTEGER NOT NULL DEFAULT 0;

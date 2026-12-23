@@ -463,17 +463,30 @@ var templates = []Template{
       POSTGRES_PASSWORD: ${PG_PASS}
     volumes:
       - authentik_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U authentik -d authentik"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
   redis:
     image: valkey/valkey:8-alpine
     restart: unless-stopped
     command: --save 60 1 --loglevel warning
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
   server:
     image: ghcr.io/goauthentik/server:latest
     restart: unless-stopped
     command: server
     depends_on:
-      - postgresql
-      - redis
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       AUTHENTIK_REDIS__HOST: redis
       AUTHENTIK_POSTGRESQL__HOST: postgresql
@@ -535,11 +548,18 @@ volumes:
       POSTGRES_DB: directus
     volumes:
       - directus_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U directus -d directus"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
   directus:
     image: directus/directus:latest
     restart: unless-stopped
     depends_on:
-      - database
+      database:
+        condition: service_healthy
     environment:
       KEY: ${DIRECTUS_KEY}
       SECRET: ${DIRECTUS_SECRET}
@@ -588,11 +608,18 @@ volumes:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     volumes:
       - ghost_db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
   ghost:
     image: ghost:5-alpine
     restart: unless-stopped
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     environment:
       database__client: mysql
       database__connection__host: db
@@ -917,11 +944,18 @@ volumes:
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
     volumes:
       - strapi_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U strapi -d strapi"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
   strapi:
     image: naskio/strapi:latest
     restart: unless-stopped
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     environment:
       DATABASE_CLIENT: postgres
       DATABASE_HOST: postgres
@@ -971,11 +1005,18 @@ volumes:
       JWT_EXP: "3600"
     volumes:
       - supabase_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
   auth:
     image: supabase/gotrue:v2.164.0
     restart: unless-stopped
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     environment:
       GOTRUE_API_HOST: 0.0.0.0
       GOTRUE_API_PORT: "9999"
@@ -988,7 +1029,8 @@ volumes:
     image: postgrest/postgrest:v12.2.3
     restart: unless-stopped
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     environment:
       PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@db:5432/postgres
       PGRST_DB_SCHEMAS: public,storage,graphql_public
@@ -998,7 +1040,8 @@ volumes:
     image: supabase/postgres-meta:v0.84.2
     restart: unless-stopped
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     environment:
       PG_META_PORT: "8080"
       PG_META_DB_HOST: db
@@ -1049,11 +1092,18 @@ volumes:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - umami_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U umami -d umami"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
   umami:
     image: ghcr.io/umami-software/umami:postgresql-latest
     restart: unless-stopped
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgresql://umami:${POSTGRES_PASSWORD}@db:5432/umami
       DATABASE_TYPE: postgresql
@@ -1149,11 +1199,18 @@ volumes:
       MARIADB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
     volumes:
       - wp_db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
   wordpress:
     image: wordpress:latest
     restart: unless-stopped
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     environment:
       WORDPRESS_DB_HOST: db:3306
       WORDPRESS_DB_USER: wordpress

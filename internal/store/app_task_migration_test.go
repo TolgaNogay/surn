@@ -22,6 +22,18 @@ func TestTaskDeploymentMigrationPreservesExistingRuns(t *testing.T) {
 	if _, err := st.db.Exec("ALTER TABLE app_task_run DROP COLUMN deployment_id"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := st.db.Exec("ALTER TABLE team_invite DROP COLUMN accepted_at"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec("ALTER TABLE team_member DROP COLUMN username"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec("ALTER TABLE team_member DROP COLUMN password_hash"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec("ALTER TABLE session DROP COLUMN member_id"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := st.db.Exec("PRAGMA user_version = 33"); err != nil {
 		t.Fatal(err)
 	}

@@ -439,31 +439,47 @@ export function TeamMembersPage({ focusInvites = false }: { focusInvites?: boole
 
         {data.invites.length > 0 && (
           <div className="divide-y rounded-xl border">
-            {data.invites.map((inv) => (
-              <div key={inv.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
-                <div className="min-w-0">
-                  <p className="font-medium">{inv.email}</p>
-                  <p className="text-xs text-muted-foreground">{`${inv.role} · ${inv.scopes}`}</p>
+            {data.invites.map((inv) => {
+              const accepted = (inv.acceptedAt ?? 0) > 0;
+              return (
+                <div key={inv.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-medium">{inv.email}</p>
+                      <span
+                        className={
+                          accepted
+                            ? "rounded-md border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+                            : "rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300"
+                        }
+                      >
+                        {t(accepted ? "team.inviteAccepted" : "team.invitePending")}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{`${inv.role} · ${inv.scopes}`}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {!accepted && (
+                      <Button type="button" size="sm" variant="outline" onClick={() => void copyInvite(inv.id, inv.token)}>
+                        {copiedId === inv.id ? <DIconCheck className="size-4 text-primary" /> : <DIconLink className="size-4" />}
+                        {t(copiedId === inv.id ? "twoFactor.copied" : "twoFactor.copy")}
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        await api.deleteTeamInvite(inv.id);
+                        await reload();
+                      }}
+                    >
+                      <DIconTrash className="size-4" />
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <Button type="button" size="sm" variant="outline" onClick={() => void copyInvite(inv.id, inv.token)}>
-                    {copiedId === inv.id ? <DIconCheck className="size-4 text-primary" /> : <DIconLink className="size-4" />}
-                    {t(copiedId === inv.id ? "twoFactor.copied" : "twoFactor.copy")}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={async () => {
-                      await api.deleteTeamInvite(inv.id);
-                      await reload();
-                    }}
-                  >
-                    <DIconTrash className="size-4" />
-                  </Button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </SettingsCard>

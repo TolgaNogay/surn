@@ -545,6 +545,7 @@ export type TeamInvite = {
   token: string;
   createdAt: number;
   expiresAt: number;
+  acceptedAt?: number;
 };
 
 export type TeamOverview = {
@@ -960,6 +961,18 @@ export const api = {
   deleteTeamAvatar: () => request<void>("DELETE", "/api/team/avatar"),
   createTeamInvite: (input: { email: string; role: "admin" | "member"; scopes: string }) =>
     request<TeamInvite>("POST", "/api/team/invites", input),
+  teamInviteLookup: (token: string) =>
+    request<{ teamName: string; email: string; role: "admin" | "member"; scopes: string; expiresAt: number }>(
+      "GET",
+      `/api/team/invite?token=${encodeURIComponent(token)}`,
+    ),
+  acceptTeamInvite: (input: {
+    token: string;
+    name: string;
+    username: string;
+    password: string;
+    passwordConfirm: string;
+  }) => request<User>("POST", "/api/team/invite/accept", input),
   deleteTeamInvite: (id: number) => request<void>("DELETE", `/api/team/invites/${id}`),
   updateTeamMember: (id: number, role: "admin" | "member") => request<void>("PUT", `/api/team/members/${id}`, { role }),
   deleteTeamMember: (id: number) => request<void>("DELETE", `/api/team/members/${id}`),

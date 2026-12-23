@@ -48,7 +48,8 @@ export function SessionGate({ page, children }: { page: Page; children: ReactNod
     findTarget().then(
       (found) => {
         if (!current) return;
-        if (found.page === page) setTarget(found);
+        const hasInvite = page === "register" && new URLSearchParams(window.location.search).has("invite");
+        if (found.page === page || hasInvite) setTarget({ page, user: found.user });
         else router.replace(paths[found.page]);
       },
       (e) => current && setTarget({ failed: toApiError(e) }),
