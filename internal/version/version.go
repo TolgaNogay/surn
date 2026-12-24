@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-const Current = "0.4.1"
+const Current = "0.4.2"
 
 var pattern = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-([0-9A-Za-z-]+\.)*[0-9A-Za-z-]+)?(\+([0-9A-Za-z-]+\.)*[0-9A-Za-z-]+)?$`)
 
