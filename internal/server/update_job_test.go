@@ -12,11 +12,11 @@ func TestUpdateJobRequiresPasswordAndRejectsUnsupportedInstall(t *testing.T) {
 	if status.body["supported"] != false {
 		t.Fatalf("unexpected support: %s", status.raw)
 	}
-	wrong := c.post("/api/update-job", values{"releaseId": releaseKey("0.4.2"), "password": "wrong"})
+	wrong := c.post("/api/update-job", values{"releaseId": releaseKey("0.4.3"), "password": "wrong"})
 	c.wantStatus(wrong, http.StatusUnprocessableEntity)
 	old := c.post("/api/update-job", values{"releaseId": releaseKey("0.1.0"), "password": password})
 	c.wantStatus(old, http.StatusUnprocessableEntity)
-	unsupported := c.post("/api/update-job", values{"releaseId": releaseKey("0.4.2"), "password": password})
+	unsupported := c.post("/api/update-job", values{"releaseId": releaseKey("0.4.3"), "password": password})
 	c.wantStatus(unsupported, http.StatusConflict)
 	if unsupported.body["error"] != "update_unsupported" {
 		t.Fatalf("unexpected error: %s", unsupported.raw)

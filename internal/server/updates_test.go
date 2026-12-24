@@ -64,11 +64,11 @@ func TestUpdateNoticeCachesAndKeepsLastResult(t *testing.T) {
 	c, _ := newSite(t)
 	s := newServer(c.st, c.deploys, c.dir, 10*time.Second)
 	calls := 0
-	s.versionChecker = func(context.Context, string) (string, error) { calls++; return "0.4.2", nil }
+	s.versionChecker = func(context.Context, string) (string, error) { calls++; return "0.4.3", nil }
 	c.serve(s)
 	first := c.do("GET", "/api/updates", "", nil)
 	c.wantStatus(first, 200)
-	if first.body["upToDate"] != false || first.body["latestVersion"] != "0.4.2" {
+	if first.body["upToDate"] != false || first.body["latestVersion"] != "0.4.3" {
 		t.Fatalf("unexpected notice: %s", first.raw)
 	}
 	c.wantStatus(c.do("GET", "/api/updates", "", nil), 200)
@@ -87,7 +87,7 @@ func TestUpdateNoticeCachesAndKeepsLastResult(t *testing.T) {
 	s.updateMu.Unlock()
 	failed := c.do("GET", "/api/updates", "", nil)
 	c.wantStatus(failed, 200)
-	if failed.body["latestVersion"] != "0.4.2" {
+	if failed.body["latestVersion"] != "0.4.3" {
 		t.Fatalf("lost cached release: %s", failed.raw)
 	}
 	c.wantStatus(c.do("GET", "/api/updates", "", nil), 200)
