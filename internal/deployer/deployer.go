@@ -112,6 +112,37 @@ type Deployer struct {
 	interruptedTasks []store.AppTaskRun
 }
 
+// Health reports a fresh probe of the currently live deployment.
+func (d *Deployer) Health(ctx context.Context, appID int64) (supported, healthy bool, status int, checkedAt time.Time, err error) {
+	checkedAt = time.Now()
+	a, err := d.store.App(ctx, appID)
+	if err != nil {
+		return false, false, 0, checkedAt, err
+	}
+	if a.Live == 0 {
+		return false, false, 0, checkedAt, ErrNotDeployed
+	}
+	if a.ServerID != 0 {
+		return false, false, 0, checkedAt, nil
+	}
+	state, err := d.engine.State(ctx, a.Live)
+	if err != nil {
+		return true, false, 0, checkedAt, err
+	}
+	if !state.Running {
+		return true, false, 0, checkedAt, nil
+	}
+	if state.HostPort == "" {
+		return true, false, 0, checkedAt, nil
+	}
+	if a.HealthMode == "tcp" {
+		err = d.engine.ProbeTCP(ctx, state.HostPort)
+		return true, err == nil, 0, checkedAt, err
+	}
+	status, err = d.engine.Probe(ctx, state.HostPort, a.Domain, a.HealthPath)
+	return true, err == nil && status < 500, status, checkedAt, err
+}
+
 func New(st *store.Store, engine Engine, proxy Proxy, dataDir string, timing Timing) *Deployer {
 	// Snapshot interrupted runs before the HTTP handler can accept new work.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

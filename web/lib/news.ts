@@ -4,6 +4,12 @@ import { store, useStored } from "@/lib/stored";
 
 /** Newest first, with its title and text in lang/. Ids count up, so the browser only has to remember the last one it showed. */
 export const news = [
+  { id: 18, date: "2026-12-24" },
+  { id: 17, date: "2026-12-24" },
+  { id: 16, date: "2026-12-24" },
+  { id: 15, date: "2026-12-24" },
+  { id: 14, date: "2026-12-24" },
+  { id: 13, date: "2026-12-24" },
   { id: 12, date: "2026-12-23" },
   { id: 11, date: "2026-12-22" },
   { id: 10, date: "2026-12-21" },

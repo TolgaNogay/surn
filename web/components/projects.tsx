@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import { DIconCheck, DIconPackageOpen, DIconPlus, DIconSort } from "@dokedu/icons/react";
+import { DIconCheck, DIconCloud, DIconFolder, DIconGrid, DIconPackageOpen, DIconPlus, DIconSort } from "@dokedu/icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { EmptyPage } from "@/components/empty-page";
@@ -34,6 +34,10 @@ export function Projects() {
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<Order>("name");
   const shown = projects?.filter((p) => matches(`${p.name} ${p.description}`, query)).sort((a, b) => orders[order].compare(a, b, language));
+  const totals = projects?.reduce((sum, project) => ({
+    environments: sum.environments + project.environments.length,
+    resources: sum.resources + project.resources,
+  }), { environments: 0, resources: 0 });
   const create = (
     <Button size="lg" className="px-3" onClick={() => setCreating(true)}>
       <DIconPlus />
@@ -48,10 +52,26 @@ export function Projects() {
       {projects?.length === 0 && (
         <EmptyPage icon={DIconPackageOpen} title={t("projects.emptyTitle")} text={t("projects.emptyText")} action={create} />
       )}
-      {shown && projects!.length > 0 && (
+      {shown && projects && projects.length > 0 && (
         <>
-          <div className="mb-4 flex items-center justify-between gap-3">
+          <section aria-label={t("projects.summary")} className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-3 xl:max-w-4xl">
+            {[
+              { label: t("projects.summary.projects"), value: projects.length, icon: DIconFolder },
+              { label: t("projects.summary.environments"), value: totals!.environments, icon: DIconGrid },
+              { label: t("projects.summary.resources"), value: totals!.resources, icon: DIconCloud },
+            ].map(({ label, value, icon: Icon }) => (
+              <div key={label} className="group flex min-h-20 items-center gap-3 rounded-xl border bg-gradient-to-br from-card to-muted/40 px-4 py-3 transition-colors hover:border-primary/30">
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-background text-primary"><Icon className="size-4" /></span>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-muted-foreground">{label}</p>
+                  <p className="mt-0.5 text-xl leading-tight font-semibold tabular-nums">{value}</p>
+                </div>
+              </div>
+            ))}
+          </section>
+          <div className="mb-4 flex flex-wrap items-center gap-3 border-b pb-3">
             <SearchInput label={t("projects.search")} value={query} onChange={setQuery} />
+            <span className="mr-auto text-sm text-muted-foreground">{shown.length} / {projects.length}</span>
             <Menu.Root>
               <Menu.Trigger aria-label={t("projects.sortedBy", { order: t(orders[order].title) })} className={cn(buttonVariants({ variant: "outline", size: "lg" }))}>
                 <DIconSort />

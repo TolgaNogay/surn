@@ -286,3 +286,13 @@ func validateVolumeArchive(ctx context.Context, r io.Reader) error {
 	}
 	return nil
 }
+
+// BackupVolumeRaw streams a persistent volume archive directly from the container engine.
+func (d *Deployer) BackupVolumeRaw(ctx context.Context, volumeID int64, out io.Writer) error {
+	return d.engine.BackupVolume(ctx, volumeID, out)
+}
+
+// RestoreVolumeRaw restores a persistent volume archive directly through the container engine.
+func (d *Deployer) RestoreVolumeRaw(ctx context.Context, volumeID int64, in io.Reader) error {
+	return d.engine.RestoreVolume(ctx, volumeID, in)
+}

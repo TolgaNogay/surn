@@ -29,13 +29,13 @@ export function ProjectCards({ projects, onChanged }: { projects: Project[]; onC
                 </span>
                 <div className="min-w-0">
                   {/* The link covers the whole card, below the two buttons. */}
-                  <Link href={path} className="block truncate text-sm font-semibold outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50">
+                  <Link href={path} className="block truncate text-base font-semibold outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50">
                     {project.name}
                   </Link>
                   {project.description && <p className="truncate text-sm text-muted-foreground">{project.description}</p>}
                 </div>
               </div>
-              <div className="flex items-center border-t py-2 text-xs text-muted-foreground">
+              <div className="flex items-center border-t py-2 text-sm text-muted-foreground">
                 <p className="flex-1">
                   {t("projects.environments", { count: project.environments.length })} {"·"} {t("projects.resources", { count: project.resources })}
                 </p>

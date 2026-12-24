@@ -3,7 +3,9 @@ import {
   DIconActivity,
   DIconArrowDashedRotateClockwise,
   DIconBell,
+  DIconBlocks,
   DIconBook,
+  DIconContainer,
   DIconDatabase,
   DIconGrid,
   DIconHeart,
@@ -32,6 +34,7 @@ import type { Key, Translate } from "@/lib/text";
 type Leaf = {
   title: Key;
   href: string;
+  brand?: "github" | "cloudflare" | "storage";
   /** Marks a page that is not built yet, and says what it will be for. */
   soon?: Key;
   /** The page draws its own title, with buttons next to it. */
@@ -91,12 +94,15 @@ export const menu: MenuGroup[] = [
     title: "menu.infrastructure",
     items: [
       { title: "menu.servers", icon: DIconServer, href: "/servers" },
+      { title: "menu.containers", icon: DIconContainer, href: "/containers" },
+      { title: "menu.addons", icon: DIconBlocks, href: "/addons" },
       {
         title: "menu.integrations",
         icon: DIconPlug,
         pages: [
-          { title: "menu.github", href: "/integrations/github" },
-          { title: "menu.storage", href: "/integrations/storage" },
+          { title: "menu.github", href: "/integrations/github", brand: "github" },
+          { title: "menu.storage", href: "/integrations/storage", brand: "storage" },
+          { title: "menu.cloudflare", href: "/integrations/cloudflare", brand: "cloudflare" },
         ],
       },
       {
@@ -107,6 +113,7 @@ export const menu: MenuGroup[] = [
           { title: "menu.variablesProject", href: "/variables/project" },
         ],
       },
+      { title: "menu.mail", icon: DIconMail, href: "/mail" },
     ],
   },
   {
@@ -135,6 +142,7 @@ export const menu: MenuGroup[] = [
         pages: [
           { title: "menu.sshKeys", href: "/keys/ssh" },
           { title: "menu.apiKeys", href: "/keys/api" },
+          { title: "menu.mcp", href: "/keys/mcp" },
         ],
       },
       { title: "menu.tags", icon: DIconTag, href: "/tags" },
@@ -177,7 +185,8 @@ export const pages: Page[] = menu
         : [item],
     ),
   )
-  .concat(accountPages, aboutPages);
+  .concat(accountPages, aboutPages)
+  .filter((page) => !page.soon);
 
 /** The menu entry that stands for an address, also for pages that have none themselves. */
 export const menuPath = (path: string) => (path === "/project" ? "/projects" : path);

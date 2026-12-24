@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { FormError } from "@/components/auth-shell";
 import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
+import { FullBackupPanel } from "@/components/full-backup-panel";
 import { LoadError } from "@/components/load-error";
 import { SettingsCard } from "@/components/settings-card";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -283,6 +284,8 @@ export function BackupSettings() {
 
   return (
     <div className="space-y-6">
+      <FullBackupPanel />
+
       <SettingsCard title={t("backupSettings.instanceTitle")}>
         <div className="space-y-5">
           <div className="grid gap-5 sm:grid-cols-2">

@@ -202,11 +202,12 @@ export const SESSION_ENDED = "surn:session-ended";
 async function request<T>(method: string, path: string, input?: unknown): Promise<T> {
   let res: Response;
   const isFile = input instanceof Blob;
+  const isForm = typeof FormData !== "undefined" && input instanceof FormData;
   try {
     res = await fetch(path, {
       method,
-      headers: input === undefined ? undefined : { "Content-Type": isFile ? input.type : "application/json" },
-      body: input === undefined || isFile ? input : JSON.stringify(input),
+      headers: input === undefined || isForm ? undefined : { "Content-Type": isFile ? input.type : "application/json" },
+      body: input === undefined || isFile || isForm ? (input as BodyInit | undefined) : JSON.stringify(input),
     });
   } catch {
     throw new ApiError(0, "unreachable");
@@ -548,6 +549,167 @@ export type TeamInvite = {
   acceptedAt?: number;
 };
 
+export type MailDNSRecord = {
+  type: string;
+  host: string;
+  value: string;
+  priority?: number;
+  verified: boolean;
+};
+
+export type MailService = {
+  enabled: boolean;
+  hostname: string;
+  roundcubeEnabled: boolean;
+  roundcubeDomain: string;
+  updatedAt: number;
+};
+
+export type MailDomain = {
+  id: number;
+  domain: string;
+  dkimSelector: string;
+  dkimPublicKey: string;
+  dnsVerified: boolean;
+  createdAt: number;
+  records: MailDNSRecord[];
+};
+
+export type MailMailbox = {
+  id: number;
+  domainId: number;
+  domain: string;
+  localPart: string;
+  email: string;
+  fullName: string;
+  quotaMb: number;
+  createdAt: number;
+};
+
+export type ServerAddon = {
+  id: string;
+  custom?: boolean;
+  requiresToken?: boolean;
+  name?: string;
+  description?: string;
+  image: string;
+  command?: string;
+  ports?: string;
+  enabled: boolean;
+  hasToken: boolean;
+  hostname: string;
+  runtime: {
+    installed: boolean;
+    running: boolean;
+    state: string;
+    image: string;
+  };
+  updatedAt: number;
+};
+
+export type FullBackupSummary = {
+  projects: number;
+  apps: number;
+  domains: number;
+  mailDomains: number;
+  mailboxes: number;
+  volumes: number;
+};
+
+export type FullBackupManifestEntry = {
+  path: string;
+  kind: "db" | "secret" | "mail" | "volume";
+  label: string;
+  sizeBytes: number;
+  sha256: string;
+  volumeId?: number;
+  appId?: number;
+  mountPath?: string;
+};
+
+export type FullBackupManifest = {
+  version: string;
+  createdAt: number;
+  instanceUuid: string;
+  surnVersion?: string;
+  scopes: {
+    database: boolean;
+    secrets: boolean;
+    mail: boolean;
+    volumes: boolean;
+  };
+  summary: FullBackupSummary;
+  entries: FullBackupManifestEntry[];
+};
+
+export type FullBackupExecution = {
+  id: number;
+  status: string;
+  archive: string;
+  s3Key: string;
+  sizeBytes: number;
+  durationMs: number;
+  localAvailable: boolean;
+  s3Available: boolean;
+  includeDb: boolean;
+  includeSecrets: boolean;
+  includeMail: boolean;
+  includeVolumes: boolean;
+  manifestJson: string;
+  errorMessage: string;
+  startedAt: number;
+  finishedAt: number;
+};
+
+export type FullBackupOverview = {
+  executions: FullBackupExecution[];
+  totalExecutions: number;
+  summary: FullBackupSummary;
+  s3Ready: boolean;
+  mailEnabled: boolean;
+};
+
+export type FullBackupInspectResult = {
+  valid: boolean;
+  archiveSize: number;
+  checksumErrors: string[];
+  manifest: FullBackupManifest;
+};
+
+export type FullBackupRestoreResult = {
+  safetyBackup: FullBackupExecution;
+  restoredEntries: number;
+  manifest: FullBackupManifest;
+};
+
+export type ContainerInfo = {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+  status: string;
+  ports: string;
+  createdAt: string;
+};
+
+export type CloudflareIntegration = {
+  id: number;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type MailOverview = {
+  service: MailService;
+  disk: { totalMb: number; freeMb: number; usedPercent: number };
+  serverIp: string;
+  availableDomains: string[];
+  domains: MailDomain[];
+  mailboxes: MailMailbox[];
+  port25Open: boolean;
+  cloudflareConfigured?: boolean;
+};
+
 export type TeamOverview = {
   team: TeamSettings;
   members: TeamMember[];
@@ -700,6 +862,7 @@ export const api = {
   volumes: (appId: number) => request<AppVolume[]>("GET", `/api/apps/${appId}/volumes`),
   appBackups: (appId: number) => request<AppBackup[]>("GET", `/api/apps/${appId}/backups`),
   appReadiness: (appId: number) => request<{ checks: ReadinessCheck[] }>("GET", `/api/apps/${appId}/readiness`),
+  appHealth: (appId: number) => request<{ supported: boolean; healthy: boolean; status: number; checkedAt: number; probeError: boolean }>("GET", `/api/apps/${appId}/health`),
   appTasks: (appId: number) => request<{ tasks: AppTask[]; runs: AppTaskRun[] }>("GET", `/api/apps/${appId}/tasks`),
   appTags: (appId: number) => request<{ tags: TagItem[]; selected: number[] }>("GET", `/api/apps/${appId}/tags`),
   setAppTags: (appId: number, tagIds: number[]) => request<void>("PUT", `/api/apps/${appId}/tags`, { tagIds }),
@@ -935,6 +1098,52 @@ export const api = {
     request<BackupSettingsData>("POST", `/api/settings/backup/executions/clean-failed?limit=${limit}&offset=${offset}`),
   cleanDeletedBackups: (limit = 10, offset = 0) =>
     request<BackupSettingsData>("POST", `/api/settings/backup/executions/clean-deleted?limit=${limit}&offset=${offset}`),
+  fullBackups: (limit = 10, offset = 0) =>
+    request<FullBackupOverview>("GET", `/api/settings/backup/full?limit=${limit}&offset=${offset}`),
+  runFullBackup: (input: {
+    includeDb: boolean;
+    includeSecrets: boolean;
+    includeMail: boolean;
+    includeVolumes: boolean;
+    uploadToS3: boolean;
+  }) => request<FullBackupExecution>("POST", "/api/settings/backup/full/run", input),
+  inspectFullBackup: (id: number) =>
+    request<FullBackupInspectResult>("GET", `/api/settings/backup/full/${id}/inspect`),
+  inspectUploadedFullBackup: (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return request<FullBackupInspectResult>("POST", "/api/settings/backup/full/inspect", fd);
+  },
+  restoreFullBackup: (
+    id: number,
+    input: {
+      password: string;
+      restoreDb: boolean;
+      restoreSecrets: boolean;
+      restoreMail: boolean;
+      restoreVolumes: boolean;
+    },
+  ) => request<FullBackupRestoreResult>("POST", `/api/settings/backup/full/${id}/restore`, input),
+  restoreUploadedFullBackup: (
+    file: File,
+    input: {
+      password: string;
+      restoreDb: boolean;
+      restoreSecrets: boolean;
+      restoreMail: boolean;
+      restoreVolumes: boolean;
+    },
+  ) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("password", input.password);
+    fd.append("restoreDb", String(input.restoreDb));
+    fd.append("restoreSecrets", String(input.restoreSecrets));
+    fd.append("restoreMail", String(input.restoreMail));
+    fd.append("restoreVolumes", String(input.restoreVolumes));
+    return request<FullBackupRestoreResult>("POST", "/api/settings/backup/full/restore-upload", fd);
+  },
+  deleteFullBackup: (id: number) => request<void>("DELETE", `/api/settings/backup/full/${id}`),
   serverSettings: () => request<ServerSettingsData>("GET", "/api/servers"),
   saveServerSettings: (input: {
     name: string;
@@ -976,6 +1185,67 @@ export const api = {
   deleteTeamInvite: (id: number) => request<void>("DELETE", `/api/team/invites/${id}`),
   updateTeamMember: (id: number, role: "admin" | "member") => request<void>("PUT", `/api/team/members/${id}`, { role }),
   deleteTeamMember: (id: number) => request<void>("DELETE", `/api/team/members/${id}`),
+  addons: () => request<ServerAddon[]>("GET", "/api/addons"),
+  createCustomAddon: (input: {
+    name: string;
+    description?: string;
+    image: string;
+    command?: string;
+    ports?: string;
+    token?: string;
+  }) => request<ServerAddon>("POST", "/api/addons/custom", input),
+  installAddon: (id: string, input: { token?: string; hostname?: string }) =>
+    request<ServerAddon>("POST", `/api/addons/${encodeURIComponent(id)}/install`, input),
+  updateAddon: (id: string) =>
+    request<ServerAddon>("POST", `/api/addons/${encodeURIComponent(id)}/update`),
+  stopAddon: (id: string) =>
+    request<void>("POST", `/api/addons/${encodeURIComponent(id)}/stop`),
+  removeAddon: (id: string) =>
+    request<void>("DELETE", `/api/addons/${encodeURIComponent(id)}`),
+  containers: () => request<ContainerInfo[]>("GET", "/api/containers"),
+  containerAction: (id: string, action: "start" | "stop" | "restart" | "remove") =>
+    request<void>("POST", `/api/containers/${encodeURIComponent(id)}/${action}`),
+  containerLogs: (id: string, tail = 200) =>
+    request<{ logs: string }>("GET", `/api/containers/${encodeURIComponent(id)}/logs?tail=${tail}`),
+  cloudflareIntegrations: () => request<CloudflareIntegration[]>("GET", "/api/integrations/cloudflare"),
+  createCloudflareIntegration: (input: { name: string; token: string }) =>
+    request<CloudflareIntegration>("POST", "/api/integrations/cloudflare", input),
+  testCloudflareIntegration: (id: number) =>
+    request<{ ok: boolean; error?: string }>("POST", `/api/integrations/cloudflare/${id}/test`),
+  deleteCloudflareIntegration: (id: number) =>
+    request<void>("DELETE", `/api/integrations/cloudflare/${id}`),
+  syncMailDomainCloudflare: (id: number) =>
+    request<{ zoneId: string; created: number; updated: number; verified: boolean; records: MailDNSRecord[] }>(
+      "POST",
+      `/api/mail/domains/${id}/cloudflare`,
+    ),
+  mail: (checkPort25 = false) => request<MailOverview>("GET", checkPort25 ? "/api/mail?checkPort25=1" : "/api/mail"),
+  enableMail: (input: { hostname: string; roundcubeEnabled: boolean; roundcubeDomain: string }) =>
+    request<MailService>("POST", "/api/mail/enable", input),
+  disableMail: (purge: boolean) => request<void>("POST", "/api/mail/disable", { purge }),
+  createMailDomain: (domain: string) => request<MailDomain>("POST", "/api/mail/domains", { domain }),
+  verifyMailDomain: (id: number) =>
+    request<{ verified: boolean; records: MailDNSRecord[] }>("POST", `/api/mail/domains/${id}/verify`),
+  deleteMailDomain: (id: number, input: { domain: string; password: string }) =>
+    request<void>("DELETE", `/api/mail/domains/${id}`, input),
+  createMailMailbox: (input: {
+    domainId: number;
+    localPart: string;
+    fullName: string;
+    password: string;
+    quotaMb: number;
+  }) => request<MailMailbox>("POST", "/api/mail/mailboxes", input),
+  updateMailMailbox: (
+    id: number,
+    input: {
+      fullName: string;
+      password?: string;
+      quotaMb: number;
+    },
+  ) => request<MailMailbox>("PUT", `/api/mail/mailboxes/${id}`, input),
+  deleteMailMailbox: (id: number, input: { email: string; password: string }) =>
+    request<void>("DELETE", `/api/mail/mailboxes/${id}`, input),
+  syncMail: () => request<{ domains: number; mailboxes: number }>("POST", "/api/mail/sync"),
 };
 
 export const toApiError = (e: unknown) => (e instanceof ApiError ? e : new ApiError(0, "unexpected"));
