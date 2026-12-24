@@ -2,11 +2,12 @@
 
 # Surn
 
-**v0.4.1** · [Release notes / Sürüm notları](docs/releases/v0.4.1.md)
+**v0.4.2** · [Release notes / Sürüm notları](docs/releases/v0.4.2.md)
 
 **Kendi sunucunda çalışan, tek binary'li, sıfır kesintili self-hosted dağıtım ve yönetim paneli.**  
 **Self-hosted, single-binary, zero-downtime deployment & infrastructure control panel.**
 
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPLv3-blue.svg?style=flat-square)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.26.12+-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
 [![Next.js](https://img.shields.io/badge/Next.js-Static%20Export-111111?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org/)
 [![SQLite](https://img.shields.io/badge/SQLite-WAL%20Embedded-003B57?style=flat-square&logo=sqlite&logoColor=white)](https://sqlite.org/)
@@ -36,9 +37,16 @@
 - **İşlemsel E-posta & Bildirimler:**
   - **E-posta Ayarları (`/settings/email`):** Yok, **Resend** veya çoklu profilli **SMTP** (StartTLS / TLS / Yok, EHLO, zaman aşımı) ve Surn HTML kart şablonuyla test gönderimi.
   - **Bildirim Kanalları:** E-posta, Discord, Slack ve Webhook bildirimleri ile teslimat geçmişi ve yeniden deneme.
-- **Otomatik Veritabanı Yedekleme (`/settings/backup`):**
-  - Çalışan veritabanı üzerinde kesintisiz SQLite `VACUUM INTO` anlık yedekleri.
-  - Cron tabanlı otomatik zamanlayıcı, yerel ve S3 (AWS SigV4 uyumlu) hedef yönetimi, saklama kotaları, doğrudan `.db` indirme ve çalıştırma geçmişi temizliği.
+- **Otomatik Veritabanı & Tam Sunucu Yedekleme (`/settings/backup`):**
+  - Çalışan veritabanı üzerinde kesintisiz SQLite `VACUUM INTO` anlık yedekleri, cron zamanlayıcı, S3 (SigV4) ve saklama kotaları.
+  - **Tam Site / Sunucu Yedeği & Geri Yükleme:** Panel veritabanı, `secret.key`, mail sunucusu verisi ve tüm uygulama Docker birimlerini SHA-256 manifestolu `.tar.gz` arşivinde yedekleme, arşiv inceleme ve şifre onaylı geri yükleme öncesi otomatik güvenlik yedeği.
+- **Dahili Mail Sunucusu (`/mail`):**
+  - Tek tıkla **Stalwart + Roundcube** kurulumu, çoklu domain desteği, otomatik DKIM/SPF/DMARC/BIND kaydı üretimi, Cloudflare DNS aktarımı ve şifre onaylı güvenli silme.
+- **Sunucu Eklentileri & Konteynerler (`/addons`, `/containers`):**
+  - Cloudflare Tunnel, Tailscale, Watchtower, Dozzle, Netdata, CrowdSec + özel eklentiler ve dışarıya port açmadan kimlik doğrulamalı dahili UI proxy (`/api/addons/{id}/ui`).
+  - Tüm Docker konteynerlerini imaj, durum ve portlarıyla izleme ve yönetme ekranı.
+- **MCP Bağlantı Merkezi (`/keys/mcp`):**
+  - Claude Code, Cursor, Windsurf, Codex CLI ve Antigravity için istemci kurulum sekmeleri, tek tıkla kopyalanabilir prompt ve 18 dahili MCP aracını canlı JSON-RPC ile test etme.
 
 ### Kurulum ve Çalıştırma
 
@@ -104,9 +112,15 @@ make security  # Go govulncheck ve npm audit güvenlik taraması
 - **Transactional Email & Notifications:**
   - **Email Settings (`/settings/email`):** None, **Resend**, or multi-profile **SMTP** (StartTLS / TLS / None, EHLO domain, timeout) with Surn-styled HTML test emails.
   - **Notification Channels:** Email, Discord, Slack, and Webhook integrations with delivery history and retry support.
-- **Automated Database Backups (`/settings/backup`):**
-  - Online atomic SQLite snapshots via `VACUUM INTO`.
-  - Cron scheduling, retention policies (count, age, storage cap), built-in S3 (AWS SigV4) validation and remote uploads, `.db` downloads, and execution history management.
+- **Automated Database & Full Server Backups (`/settings/backup`):**
+  - Online atomic SQLite snapshots via `VACUUM INTO`, cron scheduling, retention policies, and S3 (AWS SigV4) uploads.
+  - **Full Site / Server Backup & Restore:** Package SQLite DB, `secret.key`, mail data, and all Docker volumes into a SHA-256 verified `.tar.gz` archive with manifest inspection and password-confirmed restore with automatic safety snapshots.
+- **Built-in Mail Server (`/mail`):**
+  - One-click **Stalwart + Roundcube** setup, multi-domain mailboxes, automatic DKIM/SPF/DMARC/BIND generation, and one-click Cloudflare DNS push.
+- **Server Add-ons & Container Manager (`/addons`, `/containers`):**
+  - One-click Cloudflare Tunnel, Tailscale, Watchtower, Dozzle, Netdata, CrowdSec, custom add-ons, and authenticated UI proxying without exposing public ports.
+- **MCP Connect Hub (`/keys/mcp`):**
+  - Client guides for Claude Code, Cursor, Windsurf, Codex CLI, and Antigravity with copyable prompts and a live JSON-RPC runner for all 18 MCP tools.
 
 ### Quick Start
 
@@ -216,3 +230,12 @@ Surn arayüzünün tamamı aşağıdaki 5 dilde simetrik çeviri doğrulaması (
 | `ko` | 한국어 | [`web/lang/ko.json`](web/lang/ko.json) |
 
 Yeni bir dil eklemek için [`web/lang/`](web/lang) altına çeviri dosyasını ekleyip [`web/lib/languages.ts`](web/lib/languages.ts) listesine kaydetmen yeterlidir.
+
+---
+
+## License, Trademark & Security
+
+- **License:** [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE) — If you modify Surn and offer it as a network/SaaS service, you must make your modified source code publicly available under AGPL-3.0.
+- **Trademark & Brand:** The **Surn** name, wordmark, logos, and official domains are protected under [`TRADEMARK.md`](TRADEMARK.md) and are not granted under the code license.
+- **Security Disclosures:** Please report vulnerabilities privately per [`SECURITY.md`](SECURITY.md).
+- **Contributing:** See [`CONTRIBUTING.md`](CONTRIBUTING.md) for local setup, tests, and PR guidelines.
