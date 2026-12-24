@@ -13,6 +13,7 @@ import { NavLabel, NavLink, navRow } from "@/components/nav-link";
 import { PageHeader } from "@/components/page-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UpdateNotice } from "@/components/update-notice";
+import { SupportNotice } from "@/components/support-notice";
 import { Button } from "@/components/ui/button";
 import { appSlug } from "@/lib/app-menu";
 import { useText } from "@/lib/language";
@@ -102,6 +103,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
           </nav>
           <div className="space-y-3 border-t pt-4">
             <UpdateNotice />
+            <SupportNotice />
             <div className="flex items-end gap-2 md:group-data-narrow/side:flex-col md:group-data-narrow/side:items-stretch">
               <AccountMenu />
               <Button
@@ -126,6 +128,37 @@ export function PanelShell({ children }: { children: ReactNode }) {
   );
 }
 
+function BrandLogo({ brand }: { brand: "github" | "cloudflare" | "storage" }) {
+  if (brand === "storage") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" className="size-4 shrink-0 text-foreground">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 6.5c0-1.38 3.36-2.5 7.5-2.5s7.5 1.12 7.5 2.5-3.36 2.5-7.5 2.5-7.5-1.12-7.5-2.5Z" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 6.5v5c0 1.38 3.36 2.5 7.5 2.5s7.5-1.12 7.5-2.5v-5" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 11.5v5c0 1.38 3.36 2.5 7.5 2.5s7.5-1.12 7.5-2.5v-5" />
+      </svg>
+    );
+  }
+  if (brand === "cloudflare") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4 shrink-0">
+        <path
+          fill="#F38020"
+          d="M16.51 15.86c.14-.48.09-.93-.14-1.26-.21-.31-.56-.49-.99-.51l-8.04-.1c-.06 0-.11-.03-.14-.07-.03-.04-.03-.1-.02-.15.03-.09.12-.16.22-.16l8.11-.1c.96-.04 2-.82 2.36-1.77l.46-1.21a.36.36 0 0 0 .01-.21A5.22 5.22 0 0 0 8.33 8.15a2.35 2.35 0 0 0-1.63-.46 2.39 2.39 0 0 0-2.16 2.63c0 .1.01.19.03.28A3.38 3.38 0 0 0 1.4 14c0 .23.02.45.06.67.02.09.1.16.19.16h14.66c.11 0 .21-.07.24-.18l-.04.21Z"
+        />
+        <path
+          fill="#FAAE40"
+          d="M19.01 10.67c-.08 0-.16 0-.23.01-.06 0-.11.04-.13.1l-.31 1.07c-.14.48-.09.93.14 1.26.21.31.56.49.99.51l1.73.1c.06 0 .11.03.14.07.03.04.03.1.02.15-.03.09-.12.16-.22.16l-1.8.1c-.96.04-2 .82-2.36 1.77l-.13.34c-.03.07.03.14.1.14h6.16c.08 0 .15-.05.17-.13a3.7 3.7 0 0 0-4.23-5.65Z"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" className="size-4 shrink-0 text-foreground">
+      <path d="M12 2C6.475 2 2 6.475 2 12a9.994 9.994 0 0 0 6.838 9.488c.5.087.687-.213.687-.476 0-.237-.013-1.024-.013-1.862-2.512.463-3.162-.612-3.362-1.175-.113-.287-.6-1.175-1.025-1.412-.35-.188-.85-.65-.013-.663.788-.012 1.35.725 1.538 1.025.9 1.512 2.337 1.087 2.912.825.088-.65.35-1.087.638-1.337-2.225-.25-4.55-1.113-4.55-4.938 0-1.087.387-1.987 1.025-2.687-.1-.25-.45-1.275.1-2.65 0 0 .837-.263 2.75 1.025a9.28 9.28 0 0 1 2.5-.338c.85 0 1.7.113 2.5.338 1.912-1.3 2.75-1.025 2.75-1.025.55 1.375.2 2.4.1 2.65.637.7 1.025 1.588 1.025 2.687 0 3.838-2.338 4.688-4.563 4.938.363.312.675.912.675 1.85 0 1.337-.013 2.412-.013 2.75 0 .262.188.574.688.474A10.016 10.016 0 0 0 22 12c0-5.525-4.475-10-10-10Z" />
+    </svg>
+  );
+}
+
 type ItemProps = { item: MenuItem; path: string; narrow: boolean; onWiden: () => void };
 
 function Item({ item, path, narrow, onWiden }: ItemProps) {
@@ -134,6 +167,24 @@ function Item({ item, path, narrow, onWiden }: ItemProps) {
   const [toggled, setToggled] = useState<boolean | null>(null);
   const active = inside || ("href" in item && item.href === path);
   const title = t(item.title);
+  if ("href" in item && item.soon) {
+    const RowIcon = item.icon;
+    return (
+      <span
+        aria-disabled="true"
+        title={narrow ? `${title} (${t(item.soon)})` : undefined}
+        className="flex w-full cursor-not-allowed items-center gap-3 rounded-lg text-sm font-medium text-foreground/45 select-none"
+      >
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-b-2 bg-background text-foreground/40">
+          <RowIcon className="size-4" />
+        </span>
+        <span className="md:group-data-narrow/side:sr-only">{title}</span>
+        <span className="ml-auto rounded-md border border-border bg-muted/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground md:group-data-narrow/side:hidden">
+          {t(item.soon)}
+        </span>
+      </span>
+    );
+  }
   if ("href" in item) return <NavLink href={item.href} icon={item.icon} title={title} active={active} narrow={narrow} />;
   if (item.title === "menu.notifications") return <NavLink href="/notifications/email" icon={item.icon} title={title} active={active} narrow={narrow} />;
   if (item.title === "menu.settings") return <NavLink href="/settings/general" icon={item.icon} title={title} active={active} narrow={narrow} />;
@@ -156,9 +207,10 @@ function Item({ item, path, narrow, onWiden }: ItemProps) {
               <Link
                 href={page.href}
                 aria-current={page.href === path ? "page" : undefined}
-                className="block rounded-lg px-2 py-1.5 text-sm text-foreground/70 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:font-medium aria-[current=page]:text-primary"
+                className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-foreground/70 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:font-medium aria-[current=page]:text-primary"
               >
-                {t(page.title)}
+                {page.brand && <BrandLogo brand={page.brand} />}
+                <span>{t(page.title)}</span>
               </Link>
             </li>
           ))}

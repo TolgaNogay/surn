@@ -15,6 +15,19 @@ type readinessCheck struct {
 	Status string `json:"status"`
 }
 
+func (s *server) appHealth(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	supported, healthy, status, checkedAt, err := s.deploys.Health(ctx, pathID(r))
+	s.reply(w, r, http.StatusOK, map[string]any{
+		"supported":  supported,
+		"healthy":    healthy,
+		"status":     status,
+		"checkedAt":  checkedAt.Unix(),
+		"probeError": err != nil,
+	}, nil)
+}
+
 func (s *server) appReadiness(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	a, err := s.store.App(ctx, pathID(r))

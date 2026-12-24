@@ -1,6 +1,6 @@
 "use client";
 
-import { DIconChevronDown } from "@dokedu/icons/react";
+import { DIconGitCommit } from "@dokedu/icons/react";
 import { useEffect, useState } from "react";
 import { LogView } from "@/components/log-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -14,32 +14,23 @@ type Props = { deployments: Deployment[]; onCancel: (deployment: Deployment) => 
 
 /** Newest first. The one that is going on is open until it is closed by hand. */
 export function Deployments({ deployments, onCancel }: Props) {
-  const [touched, setTouched] = useState<Record<number, boolean>>({});
-  // It stays open when it ends, until the next one starts.
-  const [watched, setWatched] = useState(0);
+  const t = useText();
+  const [selectedId, setSelectedId] = useState(() => deployments[0]?.id ?? 0);
   const running = deployments.find((d) => isBusy(d.status));
-  if (running && running.id !== watched) setWatched(running.id);
+  const selected = deployments.find(deployment => deployment.id === running?.id) ?? deployments.find(deployment => deployment.id === selectedId) ?? deployments[0];
   return (
-    <ol className="divide-y overflow-hidden rounded-xl border border-b-2 bg-card">
-      {deployments.map((deployment) => {
-        const open = touched[deployment.id] ?? watched === deployment.id;
-        return (
-          <DeploymentRow
-            key={deployment.id}
-            deployment={deployment}
-            open={open}
-            onToggle={() => setTouched({ ...touched, [deployment.id]: !open })}
-            onCancel={() => onCancel(deployment)}
-          />
-        );
-      })}
-    </ol>
+    <div className="grid min-w-0 gap-4 lg:h-[calc(100dvh-18rem)] lg:grid-cols-[3fr_7fr] lg:overflow-hidden">
+      <ol aria-label={t("app.deployments")} className="min-h-72 divide-y overflow-x-hidden overflow-y-auto rounded-xl border border-b-2 bg-card lg:h-full lg:min-h-0">
+        {deployments.map(deployment => <DeploymentRow key={deployment.id} deployment={deployment} selected={selected?.id === deployment.id} onSelect={() => setSelectedId(deployment.id)} onCancel={() => onCancel(deployment)} />)}
+      </ol>
+      {selected ? <DeploymentDetails deployment={selected} /> : <div className="grid min-h-64 place-items-center rounded-xl border bg-card text-sm text-muted-foreground">{t("deployment.waiting")}</div>}
+    </div>
   );
 }
 
-type RowProps = { deployment: Deployment; open: boolean; onToggle: () => void; onCancel: () => void };
+type RowProps = { deployment: Deployment; selected: boolean; onSelect: () => void; onCancel: () => void };
 
-function DeploymentRow({ deployment, open, onToggle, onCancel }: RowProps) {
+function DeploymentRow({ deployment, selected, onSelect, onCancel }: RowProps) {
   const t = useText();
   const { language } = useLanguage();
   const { id, commit, message, problem, status, createdAt, finishedAt } = deployment;
@@ -49,29 +40,20 @@ function DeploymentRow({ deployment, open, onToggle, onCancel }: RowProps) {
   const took = finishedAt > 0 && new Intl.NumberFormat(language, { style: "unit", unit, unitDisplay: "short" }).format(amount);
   return (
     <li>
-      <div className="flex items-center gap-2 pr-4 hover:bg-muted/40">
+      <div className={`flex items-center gap-2 pr-3 ${selected ? "bg-primary/5" : "hover:bg-muted/40"}`}>
         <button
           type="button"
-          aria-expanded={open}
-          onClick={onToggle}
-          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 rounded-lg py-3 pl-4 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+          aria-pressed={selected}
+          onClick={onSelect}
+          className="grid min-w-0 flex-1 grid-cols-[8.5rem_minmax(0,1fr)] items-start gap-3 rounded-lg py-3 pl-3 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
         >
-          <DIconChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${open ? "" : "-rotate-90"}`} />
-          <span className="w-28 shrink-0 text-muted-foreground">
+          <span className="shrink-0 text-muted-foreground">
             <StatusBadge {...deploymentStatus(deployment)} />
           </span>
-          <span className="min-w-40 flex-1 truncate font-medium">
-            {message || t("deployment.number", { id })}
-            {deployment.rollbackFrom ? (
-              <span className="ml-2 rounded-md border px-1.5 py-0.5 text-xs font-normal text-muted-foreground">
-                {t("deployment.rollbackFrom", { id: deployment.rollbackFrom })}
-              </span>
-            ) : null}
-          </span>
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {commit && <code className="mr-3 font-mono">{commit.slice(0, 7)}</code>}
-            {started}
-            {took && ` · ${took}`}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{message || t("deployment.number", { id })}</span>
+            {deployment.rollbackFrom && <span className="mt-1 inline-block rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground">{t("deployment.rollbackFrom", { id: deployment.rollbackFrom })}</span>}
+            <span className="mt-1 block truncate text-xs text-muted-foreground tabular-nums">{commit && <code className="mr-2 font-mono text-muted-foreground">{commit.slice(0, 7)}</code>}{started}{took && ` · ${took}`}</span>
           </span>
         </button>
         {isBusy(status) && (
@@ -80,14 +62,25 @@ function DeploymentRow({ deployment, open, onToggle, onCancel }: RowProps) {
           </Button>
         )}
       </div>
-      {problem && <p className="-mt-1 pr-4 pb-3 pl-12 text-sm text-destructive">{problemText(t, { code: problem })}</p>}
-      {open && (
-        <div className="px-4 pb-4">
-          <DeploymentLog id={id} />
-        </div>
-      )}
+      {problem && <p className="mt-2 break-words pr-3 pb-3 pl-3 text-xs leading-relaxed text-destructive">{problemText(t, { code: problem })}</p>}
     </li>
   );
+}
+
+function DeploymentDetails({ deployment }: { deployment: Deployment }) {
+  const t = useText();
+  const { language } = useLanguage();
+  const { id, commit, message, createdAt, finishedAt, rollbackFrom } = deployment;
+  const started = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(createdAt * 1000);
+  return <section className="flex min-h-72 min-w-0 flex-col overflow-hidden rounded-xl border border-b-2 bg-card lg:h-full lg:min-h-0">
+    <header className="border-b bg-muted/30 p-4">
+      <div className="flex flex-wrap items-center gap-2"><StatusBadge {...deploymentStatus(deployment)} />{commit && <code className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-0.5 font-mono text-xs"><DIconGitCommit className="size-3.5 text-muted-foreground" />{commit.slice(0, 7)}</code>}</div>
+      <h2 className="mt-2 truncate font-semibold">{message || t("deployment.number", { id })}</h2>
+      <p className="mt-1 text-xs text-muted-foreground">{started}{finishedAt > 0 ? ` · ${new Intl.NumberFormat(language, { maximumFractionDigits: 0 }).format(finishedAt - createdAt)} sn.` : ""}{rollbackFrom ? ` · ${t("deployment.rollbackFrom", { id: rollbackFrom })}` : ""}</p>
+      {deployment.problem && <p className="mt-2 text-sm font-medium text-destructive">{problemText(t, { code: deployment.problem })}</p>}
+    </header>
+    <div className="min-h-0 flex-1 p-3"><DeploymentLog key={id} id={id} /></div>
+  </section>;
 }
 
 /** Reads the log part by part until the deployment is over. */
@@ -117,5 +110,5 @@ function DeploymentLog({ id }: { id: number }) {
       clearTimeout(timer);
     };
   }, [id]);
-  return <LogView label={t("deployment.number", { id })} text={log.text} empty={t(log.over ? "deployment.noLog" : "deployment.waiting")} />;
+  return <LogView className="h-full min-h-64 max-h-none" label={t("deployment.number", { id })} text={log.text} empty={t(log.over ? "deployment.noLog" : "deployment.waiting")} />;
 }

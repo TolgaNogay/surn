@@ -1,0 +1,455 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"surn/internal/addons"
+	"surn/internal/auth"
+	"surn/internal/problem"
+	"surn/internal/store"
+)
+
+type addonHooks struct {
+	Status      func(ctx context.Context, prefix, id string) addons.RuntimeStatus
+	Start       func(ctx context.Context, prefix, id, token, hostname string) error
+	Update      func(ctx context.Context, prefix, id, token, hostname string) error
+	StartCustom func(ctx context.Context, prefix string, spec addons.CustomSpec) error
+	Stop        func(ctx context.Context, prefix, id string) error
+	Remove      func(ctx context.Context, prefix, id string) error
+}
+
+type addonConfig struct {
+	Custom      bool   `json:"custom,omitempty"`
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+	Image       string `json:"image,omitempty"`
+	Command     string `json:"command,omitempty"`
+	Ports       string `json:"ports,omitempty"`
+	Hostname    string `json:"hostname,omitempty"`
+}
+
+var customSlugPattern = regexp.MustCompile(`[^a-z0-9]+`)
+
+func makeCustomAddonID(name string) string {
+	slug := strings.Trim(customSlugPattern.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	if slug == "" {
+		slug = "plugin"
+	}
+	if len(slug) > 32 {
+		slug = slug[:32]
+	}
+	return "custom-" + slug
+}
+
+func (s *server) addonsHandler(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	savedMap, err := s.store.ServerAddons(ctx)
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	prefix := s.mailPrefix(ctx)
+	statusFn := s.addonHooks.Status
+	if statusFn == nil {
+		statusFn = func(ctx context.Context, p, id string) addons.RuntimeStatus {
+			return addons.Status(ctx, p, id)
+		}
+	}
+
+	type addonView struct {
+		ID            string               `json:"id"`
+		Custom        bool                 `json:"custom"`
+		RequiresToken bool                 `json:"requiresToken"`
+		Name          string               `json:"name,omitempty"`
+		Description   string               `json:"description,omitempty"`
+		Image         string               `json:"image"`
+		Command       string               `json:"command,omitempty"`
+		Ports         string               `json:"ports,omitempty"`
+		Enabled       bool                 `json:"enabled"`
+		HasToken      bool                 `json:"hasToken"`
+		Hostname      string               `json:"hostname,omitempty"`
+		Runtime       addons.RuntimeStatus `json:"runtime"`
+		UpdatedAt     int64                `json:"updatedAt"`
+	}
+	out := make([]addonView, 0, len(addons.Catalog)+len(savedMap))
+	for _, def := range addons.Catalog {
+		saved := savedMap[def.ID]
+		var cfg addonConfig
+		_ = json.Unmarshal([]byte(saved.ConfigJSON), &cfg)
+		out = append(out, addonView{
+			ID:            def.ID,
+			RequiresToken: def.RequiresToken,
+			Image:         def.Image,
+			Enabled:       saved.Enabled,
+			HasToken:      saved.HasToken,
+			Hostname:      cfg.Hostname,
+			Runtime:       statusFn(ctx, prefix, def.ID),
+			UpdatedAt:     saved.UpdatedAt,
+		})
+	}
+	for id, saved := range savedMap {
+		if _, builtIn := addons.Find(id); builtIn {
+			continue
+		}
+		var cfg addonConfig
+		_ = json.Unmarshal([]byte(saved.ConfigJSON), &cfg)
+		rt := addons.StatusFor(ctx, prefix, id, cfg.Image)
+		if s.addonHooks.Status != nil {
+			rt = s.addonHooks.Status(ctx, prefix, id)
+		}
+		out = append(out, addonView{
+			ID:          id,
+			Custom:      true,
+			Name:        cfg.Name,
+			Description: cfg.Description,
+			Image:       cfg.Image,
+			Command:     cfg.Command,
+			Ports:       cfg.Ports,
+			Enabled:     saved.Enabled,
+			HasToken:    saved.HasToken,
+			Runtime:     rt,
+			UpdatedAt:   saved.UpdatedAt,
+		})
+	}
+	s.reply(w, r, http.StatusOK, out, nil)
+}
+
+func (s *server) createCustomAddonHandler(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Image       string `json:"image"`
+		Command     string `json:"command"`
+		Ports       string `json:"ports"`
+		Token       string `json:"token"`
+	}
+	if !s.readJSON(w, r, &in) {
+		return
+	}
+	ctx := r.Context()
+	name := strings.TrimSpace(in.Name)
+	image := strings.TrimSpace(in.Image)
+	fields := map[string]problem.Code{}
+	if len(name) < 2 || len(name) > 80 {
+		fields["name"] = problem.FormInvalid
+	}
+	if len(image) < 3 || strings.ContainsAny(image, " \t\n") {
+		fields["image"] = problem.FormInvalid
+	}
+	if len(fields) > 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid, Fields: fields})
+		return
+	}
+
+	id := makeCustomAddonID(name)
+	sealed := []byte{}
+	token := strings.TrimSpace(in.Token)
+	if token != "" {
+		var err error
+		sealed, err = auth.Seal(s.dataDir, "addon:"+id, []byte(token))
+		if err != nil {
+			internalError(w, r, err)
+			return
+		}
+	}
+
+	cfg := addonConfig{
+		Custom:      true,
+		Name:        name,
+		Description: strings.TrimSpace(in.Description),
+		Image:       image,
+		Command:     strings.TrimSpace(in.Command),
+		Ports:       strings.TrimSpace(in.Ports),
+	}
+	cfgBytes, _ := json.Marshal(cfg)
+
+	spec := addons.CustomSpec{
+		ID:      id,
+		Image:   cfg.Image,
+		Command: cfg.Command,
+		Ports:   cfg.Ports,
+		Token:   token,
+	}
+	startCustom := s.addonHooks.StartCustom
+	if startCustom == nil {
+		startCustom = addons.StartCustom
+	}
+	if err := startCustom(ctx, s.mailPrefix(ctx), spec); err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid})
+		return
+	}
+
+	saved, err := s.store.SaveServerAddon(ctx, store.ServerAddon{
+		ID:          id,
+		Enabled:     true,
+		TokenSealed: sealed,
+		ConfigJSON:  string(cfgBytes),
+	}, time.Now())
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	s.audit(r, "addon.custom.create", id, cfg.Image)
+	s.reply(w, r, http.StatusCreated, saved, nil)
+}
+
+func (s *server) installAddonHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	def, builtIn := addons.Find(id)
+	ctx := r.Context()
+
+	existing, err := s.store.ServerAddon(ctx, id)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		internalError(w, r, err)
+		return
+	}
+	if !builtIn && errors.Is(err, store.ErrNotFound) {
+		fieldError(w, "id", problem.NotFound)
+		return
+	}
+
+	var in struct {
+		Token    string `json:"token"`
+		Hostname string `json:"hostname"`
+	}
+	if !s.readJSON(w, r, &in) {
+		return
+	}
+
+	var cfg addonConfig
+	if existing.ConfigJSON != "" {
+		_ = json.Unmarshal([]byte(existing.ConfigJSON), &cfg)
+	}
+
+	token := strings.TrimSpace(in.Token)
+	sealed := existing.TokenSealed
+	if token != "" {
+		if len(token) < 8 && builtIn && def.RequiresToken {
+			fieldError(w, "token", problem.FormInvalid)
+			return
+		}
+		sealed, err = auth.Seal(s.dataDir, "addon:"+id, []byte(token))
+		if err != nil {
+			internalError(w, r, err)
+			return
+		}
+	} else if len(sealed) > 0 {
+		raw, uerr := auth.Unseal(s.dataDir, "addon:"+id, sealed)
+		if uerr != nil {
+			internalError(w, r, uerr)
+			return
+		}
+		token = string(raw)
+	} else if builtIn && def.RequiresToken {
+		fieldError(w, "token", problem.FormInvalid)
+		return
+	}
+
+	if builtIn {
+		if h := strings.TrimSpace(in.Hostname); h != "" {
+			cfg.Hostname = h
+		}
+		startFn := s.addonHooks.Start
+		if startFn == nil {
+			startFn = addons.Start
+		}
+		if err := startFn(ctx, s.mailPrefix(ctx), id, token, cfg.Hostname); err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid})
+			return
+		}
+	} else {
+		startCustom := s.addonHooks.StartCustom
+		if startCustom == nil {
+			startCustom = addons.StartCustom
+		}
+		if err := startCustom(ctx, s.mailPrefix(ctx), addons.CustomSpec{
+			ID:      id,
+			Image:   cfg.Image,
+			Command: cfg.Command,
+			Ports:   cfg.Ports,
+			Token:   token,
+		}); err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid})
+			return
+		}
+	}
+
+	cfgBytes, _ := json.Marshal(cfg)
+	saved, err := s.store.SaveServerAddon(ctx, store.ServerAddon{
+		ID:          id,
+		Enabled:     true,
+		TokenSealed: sealed,
+		ConfigJSON:  string(cfgBytes),
+	}, time.Now())
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	s.audit(r, "addon.install", id, "")
+	s.reply(w, r, http.StatusOK, saved, nil)
+}
+
+func (s *server) updateAddonHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	def, builtIn := addons.Find(id)
+	ctx := r.Context()
+	existing, err := s.store.ServerAddon(ctx, id)
+	if err != nil {
+		s.done(w, r, err)
+		return
+	}
+	var token string
+	if len(existing.TokenSealed) > 0 {
+		raw, uerr := auth.Unseal(s.dataDir, "addon:"+id, existing.TokenSealed)
+		if uerr != nil {
+			internalError(w, r, uerr)
+			return
+		}
+		token = string(raw)
+	} else if builtIn && def.RequiresToken {
+		fieldError(w, "token", problem.FormInvalid)
+		return
+	}
+
+	var cfg addonConfig
+	_ = json.Unmarshal([]byte(existing.ConfigJSON), &cfg)
+
+	if builtIn {
+		updateFn := s.addonHooks.Update
+		if updateFn == nil {
+			updateFn = addons.Update
+		}
+		if err := updateFn(ctx, s.mailPrefix(ctx), id, token, cfg.Hostname); err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid})
+			return
+		}
+	} else {
+		spec := addons.CustomSpec{
+			ID:      id,
+			Image:   cfg.Image,
+			Command: cfg.Command,
+			Ports:   cfg.Ports,
+			Token:   token,
+		}
+		if s.addonHooks.StartCustom != nil {
+			if err := s.addonHooks.StartCustom(ctx, s.mailPrefix(ctx), spec); err != nil {
+				writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid})
+				return
+			}
+		} else if err := addons.UpdateCustom(ctx, s.mailPrefix(ctx), spec); err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid})
+			return
+		}
+	}
+	saved, err := s.store.SaveServerAddon(ctx, store.ServerAddon{
+		ID:          id,
+		Enabled:     true,
+		TokenSealed: existing.TokenSealed,
+		ConfigJSON:  existing.ConfigJSON,
+	}, time.Now())
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	s.audit(r, "addon.update", id, "")
+	s.reply(w, r, http.StatusOK, saved, nil)
+}
+
+func (s *server) stopAddonHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	ctx := r.Context()
+	if _, builtIn := addons.Find(id); !builtIn {
+		if _, err := s.store.ServerAddon(ctx, id); err != nil {
+			s.done(w, r, err)
+			return
+		}
+	}
+	stopFn := s.addonHooks.Stop
+	if stopFn == nil {
+		stopFn = addons.StopAny
+	}
+	_ = stopFn(ctx, s.mailPrefix(ctx), id)
+	if existing, err := s.store.ServerAddon(ctx, id); err == nil {
+		existing.Enabled = false
+		_, _ = s.store.SaveServerAddon(ctx, existing, time.Now())
+	}
+	s.audit(r, "addon.stop", id, "")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) removeAddonHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	ctx := r.Context()
+	if _, builtIn := addons.Find(id); !builtIn {
+		if _, err := s.store.ServerAddon(ctx, id); err != nil {
+			s.done(w, r, err)
+			return
+		}
+	}
+	rmFn := s.addonHooks.Remove
+	if rmFn == nil {
+		rmFn = addons.RemoveAny
+	}
+	_ = rmFn(ctx, s.mailPrefix(ctx), id)
+	if err := s.store.DeleteServerAddon(ctx, id); err != nil {
+		internalError(w, r, err)
+		return
+	}
+	s.audit(r, "addon.remove", id, "")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) addonUIProxyHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var targetRaw string
+	stripPrefix := ""
+	switch id {
+	case "dozzle":
+		targetRaw = "http://127.0.0.1:8888"
+	case "netdata":
+		targetRaw = "http://127.0.0.1:19999"
+		stripPrefix = "/api/addons/netdata/ui"
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	target, err := url.Parse(targetRaw)
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.ModifyResponse = func(resp *http.Response) error {
+		if loc := resp.Header.Get("Location"); loc == "/api/addons/"+id+"/ui/" {
+			resp.Header.Set("Location", "/api/addons/"+id+"/ui")
+		}
+		return nil
+	}
+	if id == "dozzle" && r.URL.Path == "/api/addons/dozzle/ui" {
+		r2 := r.Clone(r.Context())
+		r2.URL.Path = "/api/addons/dozzle/ui/"
+		r2.URL.RawPath = ""
+		proxy.ServeHTTP(w, r2)
+		return
+	}
+	if stripPrefix != "" {
+		if r.URL.Path == stripPrefix {
+			r2 := r.Clone(r.Context())
+			r2.URL.Path = stripPrefix + "/"
+			r2.URL.RawPath = ""
+			http.StripPrefix(stripPrefix, proxy).ServeHTTP(w, r2)
+			return
+		}
+		http.StripPrefix(stripPrefix, proxy).ServeHTTP(w, r)
+		return
+	}
+	proxy.ServeHTTP(w, r)
+}

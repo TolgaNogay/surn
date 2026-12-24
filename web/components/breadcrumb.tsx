@@ -32,7 +32,7 @@ export function Breadcrumb({ projects, project, environment, settingsPage, onAdd
   const t = useText();
   const slash = <span className="text-muted-foreground">{"/"}</span>;
   return (
-    <nav aria-label={t("environment.location")} className="-mx-6 -mt-6 mb-6 flex flex-wrap items-center gap-1 border-b px-4 py-2.5 text-sm md:-mx-10 md:-mt-10 md:mb-8 md:px-8">
+    <nav aria-label={t("environment.location")} className="-mx-6 -mt-6 mb-6 flex w-[calc(100%+3rem)] flex-wrap items-center gap-1 border-b px-4 py-2.5 text-sm md:-mx-10 md:-mt-10 md:mb-8 md:w-[calc(100%+5rem)] md:px-8">
       <Link href="/projects" className={buttonVariants({ variant: "ghost" })}>
         {t("menu.projects")}
       </Link>

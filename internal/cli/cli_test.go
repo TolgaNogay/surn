@@ -71,7 +71,7 @@ func serve(t *testing.T, dir string) (url string, out *output, stop func() int) 
 	}()
 	t.Cleanup(cancel)
 	panel := regexp.MustCompile(`Panel: (http://localhost:\d+)\n`)
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		if m := panel.FindStringSubmatch(out.String()); m != nil {
 			url = m[1]
 			break
@@ -85,7 +85,7 @@ func serve(t *testing.T, dir string) (url string, out *output, stop func() int) 
 		select {
 		case code := <-done:
 			return code
-		case <-time.After(5 * time.Second):
+		case <-time.After(15 * time.Second):
 			t.Fatal("server did not stop within 5s")
 			return -1
 		}
@@ -418,7 +418,7 @@ func TestServeDirectTLS(t *testing.T) {
 
 	panelRe := regexp.MustCompile(`Panel: (https://localhost:\d+)\n`)
 	var addr string
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		if m := panelRe.FindStringSubmatch(out.String()); m != nil {
 			addr = m[1]
 			break

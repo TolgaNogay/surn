@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -55,6 +56,11 @@ type server struct {
 	oauthClient     *http.Client
 	smtpTestSender  func(context.Context, string, int, string, string, int, string, string, *mail.Address, []string, string, string, string) error
 	backupHooks     backup.Hooks
+	fullBackupHooks backup.FullHooks
+	mailHooks       mailHooks
+	cfHooks         cloudflareHooks
+	containerHooks  containerHooks
+	addonHooks      addonHooks
 	dnsLookup       func(context.Context, string) ([]string, error)
 	passkeyMu       sync.Mutex
 	passkeySessions map[string]passkeyCeremony
@@ -152,7 +158,12 @@ func (s *server) securityHeaders(policy string, next http.Handler) http.Handler 
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer") // the setup code is part of a URL
-		h.Set("Content-Security-Policy", policy)
+		isAddonUI := strings.HasPrefix(r.URL.Path, "/api/addons/") && (strings.HasSuffix(r.URL.Path, "/ui") || strings.Contains(r.URL.Path, "/ui/"))
+		if (strings.HasPrefix(r.URL.Path, "/api/") && !isAddonUI) || r.URL.Path == "/mcp" {
+			h.Set("Content-Security-Policy", "default-src 'none'")
+		} else if !isAddonUI {
+			h.Set("Content-Security-Policy", policy)
+		}
 		if s.isHTTPS(r) {
 			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}

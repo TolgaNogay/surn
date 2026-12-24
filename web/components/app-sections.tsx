@@ -13,6 +13,7 @@ import { AppTasks } from "@/components/app-tasks";
 import { AppTags } from "@/components/app-tags";
 import { Health, Limits, Storage } from "@/components/app-ops";
 import { Deployments } from "@/components/deployments";
+import { RecoveryPlan } from "@/components/recovery-plan";
 import { Domain } from "@/components/domain";
 import { EmptyPage } from "@/components/empty-page";
 import { Field } from "@/components/field";
@@ -210,7 +211,9 @@ function NotDeployed() {
 
 function AppDeployments() {
   const { deployments, run } = useApp();
-  return <div className="space-y-5"><AppReadiness />{deployments.length === 0 ? <NotDeployed /> : <Deployments deployments={deployments} onCancel={(d) => void run(() => api.cancelDeployment(d.id))} />}</div>;
+  const latest = deployments[0];
+  const live = deployments.find(deployment => deployment.status === "live");
+  return <div className="space-y-5"><AppReadiness />{latest?.status === "failed" && <RecoveryPlan failed={latest} live={live} />}{deployments.length === 0 ? <NotDeployed /> : <Deployments deployments={deployments} onCancel={(d) => void run(() => api.cancelDeployment(d.id))} />}</div>;
 }
 
 /** What the running version prints. */

@@ -3,11 +3,15 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/netip"
 	"strings"
 	"time"
 
+	"surn/internal/addons"
+	"surn/internal/containers"
+	surnmail "surn/internal/mail"
 	"surn/internal/problem"
 	"surn/internal/store"
 )
@@ -24,6 +28,11 @@ type mcpResponse struct {
 	ID      json.RawMessage `json:"id,omitempty"`
 	Result  any             `json:"result,omitempty"`
 	Error   *mcpRPCError    `json:"error,omitempty"`
+}
+
+type mcpCallResult struct {
+	Content           []map[string]any `json:"content"`
+	StructuredContent any              `json:"structuredContent"`
 }
 
 type mcpRPCError struct {
@@ -66,7 +75,7 @@ func (s *server) mcpHandler(w http.ResponseWriter, r *http.Request) {
 			"protocolVersion": "2024-11-05",
 			"transport":       "streamable-http",
 			"endpoint":        "/mcp",
-			"tools":           []string{"list_projects", "list_resources", "get_resource", "list_recent_deployments", "get_panel_status", "get_logs", "list_backup_executions"},
+			"tools":           []string{"list_projects", "list_resources", "get_resource", "list_recent_deployments", "get_panel_status", "get_logs", "list_backup_executions", "get_deployment", "trigger_deploy", "rollback_deployment", "list_env_keys", "list_containers", "container_action", "get_container_logs", "list_addons", "list_mail_domains", "verify_mail_dns", "list_mailboxes"},
 		})
 		return
 	}
@@ -98,8 +107,8 @@ func (s *server) mcpHandler(w http.ResponseWriter, r *http.Request) {
 			Result: map[string]any{
 				"tools": []map[string]any{
 					mcpTool("list_projects", "List Surn projects and their environments", map[string]any{}),
-					mcpTool("list_resources", "List resource summaries across all Surn projects", map[string]any{}),
-					mcpTool("get_resource", "Read a resource summary without secrets or Compose contents", map[string]any{"id": map[string]any{"type": "integer", "minimum": 1}}),
+					mcpTool("list_resources", "List resource summaries without secrets or Compose contents", map[string]any{"project_id": map[string]any{"type": "integer", "minimum": 1}, "environment_id": map[string]any{"type": "integer", "minimum": 1}, "kind": map[string]any{"type": "string", "enum": []string{"application", "service"}}, "status": map[string]any{"type": "string"}}),
+					mcpToolRequired("get_resource", "Read a resource summary without secrets or Compose contents", map[string]any{"id": map[string]any{"type": "integer", "minimum": 1}}, "id"),
 					mcpTool("list_recent_deployments", "List recent deployment status and commit summaries", map[string]any{"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 50}}),
 					mcpTool("get_panel_status", "Read Surn general settings and server identity", map[string]any{}),
 					mcpTool("get_logs", "Read system, server, proxy, application, or build logs in a time range. App and build logs are masked using the resource's log settings. Timestamps are Unix milliseconds; when truncated, use until=first_timestamp to page backwards.", map[string]any{
@@ -109,9 +118,28 @@ func (s *server) mcpHandler(w http.ResponseWriter, r *http.Request) {
 						"since":   map[string]any{"type": "integer", "description": "Optional inclusive Unix timestamp in milliseconds; defaults to one hour ago"},
 						"until":   map[string]any{"type": "integer", "description": "Optional inclusive Unix timestamp in milliseconds; defaults to now"},
 					}),
-					mcpTool("list_backup_executions", "List volume backup executions for a Surn application resource", map[string]any{
+					mcpToolRequired("list_backup_executions", "List volume backup executions for a Surn application resource", map[string]any{
 						"app_id": map[string]any{"type": "integer", "minimum": 1, "description": "Application resource ID"},
-					}),
+					}, "app_id"),
+					mcpToolRequired("get_deployment", "Read a deployment summary and sanitized log reference", map[string]any{"id": map[string]any{"type": "integer", "minimum": 1}}, "id"),
+					mcpToolRequired("trigger_deploy", "Start a deployment for an application", map[string]any{"app_id": map[string]any{"type": "integer", "minimum": 1}}, "app_id"),
+					mcpTool("rollback_deployment", "Roll back an app to a prior deployment", map[string]any{"app_id": map[string]any{"type": "integer", "minimum": 1}, "deployment_id": map[string]any{"type": "integer", "minimum": 1}}),
+					mcpToolRequired("list_env_keys", "List environment variable names only; never values", map[string]any{"app_id": map[string]any{"type": "integer", "minimum": 1}}, "app_id"),
+					mcpTool("list_containers", "List Docker containers on the host", map[string]any{}),
+					mcpToolRequired("container_action", "Start, stop, or restart a Docker container", map[string]any{
+						"id":     map[string]any{"type": "string"},
+						"action": map[string]any{"type": "string", "enum": []string{"start", "stop", "restart"}},
+					}, "id"),
+					mcpToolRequired("get_container_logs", "Read recent logs for a Docker container", map[string]any{
+						"id":   map[string]any{"type": "string"},
+						"tail": map[string]any{"type": "integer", "minimum": 1, "maximum": 500},
+					}, "id"),
+					mcpTool("list_addons", "List built-in and custom server add-ons and runtime status", map[string]any{}),
+					mcpTool("list_mail_domains", "List mail domains and DNS verification status", map[string]any{}),
+					mcpToolRequired("verify_mail_dns", "Verify live A, MX, SPF, DKIM, and DMARC DNS records for a mail domain", map[string]any{
+						"id": map[string]any{"type": "integer", "minimum": 1},
+					}, "id"),
+					mcpTool("list_mailboxes", "List configured mailboxes without passwords", map[string]any{}),
 				},
 			},
 		})
@@ -245,6 +273,113 @@ func (s *server) mcpHandler(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32004, Message: "could not list backup executions for resource"}})
 				return
 			}
+		case "list_containers":
+			listFn := s.containerHooks.List
+			if listFn == nil {
+				listFn = containers.List
+			}
+			payload, err = listFn(r.Context())
+			if err != nil {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32603, Message: err.Error()}})
+				return
+			}
+		case "container_action":
+			id, _ := call.Arguments["id"].(string)
+			action, _ := call.Arguments["action"].(string)
+			if !containers.ValidTarget(id) || (action != "start" && action != "stop" && action != "restart") {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32602, Message: "valid container id and action (start|stop|restart) required"}})
+				return
+			}
+			actFn := s.containerHooks.Action
+			if actFn == nil {
+				actFn = containers.Action
+			}
+			if err := actFn(r.Context(), id, action); err != nil {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32603, Message: err.Error()}})
+				return
+			}
+			payload = map[string]any{"ok": true, "id": id, "action": action}
+		case "get_container_logs":
+			id, _ := call.Arguments["id"].(string)
+			if !containers.ValidTarget(id) {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32602, Message: "valid container id is required"}})
+				return
+			}
+			tail := 100
+			if t, ok := mcpInteger(call.Arguments["tail"]); ok && t >= 1 && t <= 500 {
+				tail = int(t)
+			}
+			logsFn := s.containerHooks.Logs
+			if logsFn == nil {
+				logsFn = containers.Logs
+			}
+			out, err := logsFn(r.Context(), id, tail)
+			if err != nil {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32603, Message: err.Error()}})
+				return
+			}
+			payload = map[string]any{"id": id, "logs": out}
+		case "list_addons":
+			savedMap, err := s.store.ServerAddons(r.Context())
+			if err != nil {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32603, Message: err.Error()}})
+				return
+			}
+			prefix := s.mailPrefix(r.Context())
+			statusFn := s.addonHooks.Status
+			if statusFn == nil {
+				statusFn = addons.Status
+			}
+			items := make([]map[string]any, 0, len(addons.Catalog))
+			for _, def := range addons.Catalog {
+				items = append(items, map[string]any{
+					"id":      def.ID,
+					"image":   def.Image,
+					"enabled": savedMap[def.ID].Enabled,
+					"runtime": statusFn(r.Context(), prefix, def.ID),
+				})
+			}
+			payload = items
+		case "list_mail_domains":
+			domains, err := s.store.MailDomains(r.Context())
+			if err != nil {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32603, Message: err.Error()}})
+				return
+			}
+			payload = domains
+		case "verify_mail_dns":
+			id, ok := mcpInteger(call.Arguments["id"])
+			if !ok || id < 1 {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32602, Message: "a positive mail domain id is required"}})
+				return
+			}
+			dom, err := s.store.MailDomain(r.Context(), id)
+			if err != nil {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32004, Message: "mail domain not found"}})
+				return
+			}
+			svc, _ := s.store.MailService(r.Context())
+			host := svc.Hostname
+			if host == "" {
+				host = "mail." + dom.Domain
+			}
+			serverIP := s.resolveMailServerIP(r.Context())
+			var recs []surnmail.DNSRecord
+			var verified bool
+			if s.mailHooks.VerifyDNS != nil {
+				recs, verified = s.mailHooks.VerifyDNS(r.Context(), dom.Domain, host, dom.DKIMSelector, dom.DKIMPublicKey, serverIP)
+			} else {
+				recs, verified = surnmail.VerifyDomainDNS(r.Context(), nil, dom.Domain, host, dom.DKIMSelector, dom.DKIMPublicKey, serverIP)
+			}
+			_ = s.store.SetMailDomainVerified(r.Context(), id, verified)
+			payload = map[string]any{"domain": dom.Domain, "verified": verified, "records": recs}
+		case "list_mailboxes":
+			boxes, err := s.store.MailMailboxes(r.Context())
+			if err != nil {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32603, Message: err.Error()}})
+				return
+			}
+			payload = boxes
 		default:
 			writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32602, Message: "unknown tool"}})
 			return
@@ -253,9 +388,7 @@ func (s *server) mcpHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, mcpResponse{
 			JSONRPC: "2.0",
 			ID:      req.ID,
-			Result: map[string]any{
-				"content": []map[string]any{{"type": "text", "text": string(raw)}},
-			},
+			Result:  mcpCallResult{Content: []map[string]any{{"type": "text", "text": string(raw)}}, StructuredContent: payload},
 		})
 	default:
 		writeJSON(w, http.StatusOK, mcpResponse{
@@ -287,6 +420,12 @@ type mcpResourceSummary struct {
 
 func mcpTool(name, description string, properties map[string]any) map[string]any {
 	return map[string]any{"name": name, "description": description, "inputSchema": map[string]any{"type": "object", "properties": properties}}
+}
+
+func mcpToolRequired(name, description string, properties map[string]any, required ...string) map[string]any {
+	tool := mcpTool(name, description, properties)
+	tool["inputSchema"].(map[string]any)["required"] = required
+	return tool
 }
 
 func mcpInteger(value any) (int64, bool) {
@@ -326,6 +465,8 @@ func (s *server) mcpResources(ctx context.Context) ([]mcpResourceSummary, error)
 	}
 	return out, nil
 }
+
+var _ = fmt.Sprintf
 
 func ipAllowed(raw string, ip netip.Addr, ok bool) bool {
 	tokens := splitListTokens(raw)

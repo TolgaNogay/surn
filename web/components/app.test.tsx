@@ -63,6 +63,10 @@ it("deploys from any page and shows the log while it runs", async () => {
     "POST /api/deployments/5/cancel": { status: 204 },
   });
   await userEvent.click(screen.getByRole("button", { name: "Yayınla" }));
+  const preflight = await screen.findByRole("dialog");
+  const confirmDeploy = within(preflight).getByRole("button", { name: "Yayınla" });
+  await waitFor(() => expect(confirmDeploy).toBeEnabled());
+  await userEvent.click(confirmDeploy);
   // The running one is open without a click.
   expect(await screen.findByText(/==> Building/)).toBeInTheDocument();
   expect(screen.getAllByText("Derleniyor").length).toBeGreaterThan(0);
@@ -78,6 +82,10 @@ it("goes to the deployments when it deploys from another page", async () => {
   stub({}, [], { "POST /api/apps/1/deployments": { status: 201, body: made({}) } });
   open("");
   await userEvent.click(await screen.findByRole("button", { name: "Yayınla" }));
+  const preflight = await screen.findByRole("dialog");
+  const confirmDeploy = within(preflight).getByRole("button", { name: "Yayınla" });
+  await waitFor(() => expect(confirmDeploy).toBeEnabled());
+  await userEvent.click(confirmDeploy);
   expect(nav.router.push).toHaveBeenCalledWith("/app/deployments?id=1");
 });
 
@@ -88,11 +96,10 @@ it("explains a failure, and keeps the older one closed", async () => {
   });
   open("deployments");
   const row = await screen.findByRole("button", { name: /Break it/ });
-  expect(row).toHaveAttribute("aria-expanded", "false");
-  expect(screen.getByText("Derleme başarısız oldu. Nedeni logda.")).toBeInTheDocument();
-  await userEvent.click(row);
+  expect(row).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getAllByText("Derleme başarısız oldu. Nedeni logda.").length).toBeGreaterThan(0);
   expect(await screen.findByText("oh no")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /Fix it/ })).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByRole("button", { name: /Fix it/ })).toHaveAttribute("aria-pressed", "false");
   const openLink = screen.getByRole("link", { name: "Siteyi aç" });
   expect(openLink).toHaveAttribute("href", "https://example.com");
   expect(openLink).toHaveTextContent("example.com");

@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from "react";
 import { FormError } from "@/components/auth-shell";
 import { Breadcrumb } from "@/components/breadcrumb";
+import { DeployPreflight } from "@/components/deploy-preflight";
 import { LoadError } from "@/components/load-error";
 import { PageHeader } from "@/components/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -52,6 +53,7 @@ function Frame({ id, children }: { id: number; children: ReactNode }) {
     ({ app }) => (isBusy(app.latest) ? 1500 : 0),
   );
   const [busy, setBusy] = useState(false);
+  const [preflight, setPreflight] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
 
   const project = data?.projects.find((p) => p.environments.some((e) => e.id === data.app.environmentId));
@@ -129,7 +131,7 @@ function Frame({ id, children }: { id: number; children: ReactNode }) {
                 {t("app.start")}
               </Button>
             )}
-            <Button disabled={busy} onClick={() => void run(deploy)}>
+            <Button disabled={busy} onClick={() => setPreflight(true)}>
               <DIconRocket />
               {t("app.deploy")}
             </Button>
@@ -141,6 +143,7 @@ function Frame({ id, children }: { id: number; children: ReactNode }) {
         <FormError problem={failure} />
         {children}
       </div>
+      {preflight && <DeployPreflight app={app} onClose={() => setPreflight(false)} onDeploy={async () => { await run(deploy); setPreflight(false); }} />}
     </AppContext>
   );
 }
