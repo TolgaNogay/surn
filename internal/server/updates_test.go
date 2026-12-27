@@ -32,6 +32,10 @@ func TestNewerRelease(t *testing.T) {
 
 type releaseTransport func(*http.Request) (*http.Response, error)
 
+// Keep update fixtures ahead of the panel version so these tests continue to
+// exercise the update path after a release bump.
+const testFutureRelease = "0.4.5"
+
 func (f releaseTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestFetchReleaseVersion(t *testing.T) {
@@ -66,11 +70,11 @@ func TestUpdateNoticeCachesAndKeepsLastResult(t *testing.T) {
 	calls := 0
 	// Keep the fixture ahead of the current panel version so this remains an
 	// update-notice test after each release bump.
-	s.versionChecker = func(context.Context, string) (string, error) { calls++; return "0.4.4", nil }
+	s.versionChecker = func(context.Context, string) (string, error) { calls++; return testFutureRelease, nil }
 	c.serve(s)
 	first := c.do("GET", "/api/updates", "", nil)
 	c.wantStatus(first, 200)
-	if first.body["upToDate"] != false || first.body["latestVersion"] != "0.4.4" {
+	if first.body["upToDate"] != false || first.body["latestVersion"] != testFutureRelease {
 		t.Fatalf("unexpected notice: %s", first.raw)
 	}
 	c.wantStatus(c.do("GET", "/api/updates", "", nil), 200)
@@ -89,7 +93,7 @@ func TestUpdateNoticeCachesAndKeepsLastResult(t *testing.T) {
 	s.updateMu.Unlock()
 	failed := c.do("GET", "/api/updates", "", nil)
 	c.wantStatus(failed, 200)
-	if failed.body["latestVersion"] != "0.4.4" {
+	if failed.body["latestVersion"] != testFutureRelease {
 		t.Fatalf("lost cached release: %s", failed.raw)
 	}
 	c.wantStatus(c.do("GET", "/api/updates", "", nil), 200)
