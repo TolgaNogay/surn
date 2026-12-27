@@ -11,7 +11,7 @@ import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { menuPopup, menuRow } from "@/components/ui/menu";
-import { api, type AppInput, type GitHubRepo, type ResourceCatalogItem } from "@/lib/api";
+import { api, type AppInput, type GitConnection, type GitHubRepo, type ResourceCatalogItem } from "@/lib/api";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
 
@@ -29,27 +29,37 @@ const defaultDockerfile = "FROM nginx:alpine\nEXPOSE 80\n";
 const defaultPrimaryService = "app";
 const envKeyPlaceholder = "KEY";
 const envValuePlaceholder = "value";
-const devDomainProviders = ["localhost", "sslip.io", "nip.io", "traefik.me"] as const;
+const devDomainProviders = ["sslip.io", "nip.io", "traefik.me"] as const;
+
+/** Returns true only for a routable IPv4 address, not loopback/private/link-local space. */
+export function isPublicIPv4(value: string) {
+  const parts = value.trim().split(".").map(Number);
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+  const [first, second] = parts;
+  return first !== 10 && first !== 127 && first !== 169 && !(first === 172 && second >= 16 && second <= 31) && !(first === 192 && second === 168);
+}
 
 type Props = {
   environmentId: number;
   template?: ResourceCatalogItem;
+  connection?: GitConnection | null;
   publicIpv4?: string;
   onClose: () => void;
   onSaved: (id: number) => void;
 };
 
 /** Adds an app, database, Docker resource, or 1-click service to an environment. */
-export function AppDialog({ environmentId, template, publicIpv4 = "", onClose, onSaved }: Props) {
+export function AppDialog({ environmentId, template, connection, publicIpv4 = "", onClose, onSaved }: Props) {
   const t = useText();
   const sourceType = template?.sourceType ?? "git";
   const isTemplate = !!template && (template.kind !== "application" || sourceType !== "git");
   const needsSSH = !!template?.requiresSsh;
   const { data: sshKeys } = useLoaded(useCallback(() => (needsSSH ? api.sshKeys() : Promise.resolve([])), [needsSSH]));
+  const externalGit = template?.id === "gitlab-app" || template?.id === "gitea-app";
   const { data: githubData } = useLoaded(
     useCallback(
-      () => (sourceType === "git" && !needsSSH ? api.githubIntegrations() : Promise.resolve({ items: [], oauthConfigured: false })),
-      [sourceType, needsSSH],
+      () => (sourceType === "git" && !needsSSH && !externalGit ? api.githubIntegrations() : Promise.resolve({ items: [], oauthConfigured: false })),
+      [sourceType, needsSSH, externalGit],
     ),
   );
   const [githubId, setGithubId] = useState("");
@@ -120,12 +130,8 @@ export function AppDialog({ environmentId, template, publicIpv4 = "", onClose, o
     const bytes = crypto.getRandomValues(new Uint8Array(4));
     const rand = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
     const hostIp = publicIpv4 || (/^\d+\.\d+\.\d+\.\d+$/.test(window.location.hostname) ? window.location.hostname : "127.0.0.1");
-    if (provider === "localhost") {
-      setDomain(`${slug}-${rand}.localhost`);
-    } else {
-      setDomain(`${slug}-${rand}.${hostIp}.${provider}`);
-    }
-    setDomainProtocol("http");
+    setDomain(`${slug}-${rand}.${hostIp}.${provider}`);
+    setDomainProtocol(isPublicIPv4(hostIp) ? "https" : "http");
   }
 
   async function submit() {
@@ -229,7 +235,7 @@ export function AppDialog({ environmentId, template, publicIpv4 = "", onClose, o
                   <Menu.Item key={provider} className={menuRow} onClick={() => generateDomain(provider)}>
                     <DIconGlobe className="size-4 text-muted-foreground" />
                     <span>{provider}</span>
-                    {provider !== "localhost" && <span className="ml-auto text-xs text-muted-foreground">{hostIpLabel}</span>}
+                    <span className="ml-auto text-xs text-muted-foreground">{hostIpLabel}</span>
                   </Menu.Item>
                 ))}
               </Menu.Popup>
@@ -274,6 +280,13 @@ export function AppDialog({ environmentId, template, publicIpv4 = "", onClose, o
   return (
     <FormDialog
       wide={!!template}
+      deletion={connection ? {
+        label: t("gitSetup.disconnect"),
+        run: async () => {
+          await api.disconnectGit(connection.provider);
+          onClose();
+        },
+      } : undefined}
       icon={icon}
       headerIcon={template ? <ServiceIcon id={template.id} category={template.category} /> : undefined}
       text={subtitle}
@@ -339,7 +352,8 @@ export function AppDialog({ environmentId, template, publicIpv4 = "", onClose, o
               <Field
                 name="repo"
                 label={t("resource.repo")}
-                placeholder={t("resource.repoExample")}
+                placeholder={externalGit ? `${connection?.origin ?? (template?.id === "gitlab-app" ? "https://gitlab.com" : "https://codeberg.org")}/user/repo.git` : t("resource.repoExample")}
+                hint={connection ? `@${connection.account} · ${connection.origin}` : undefined}
                 inputMode="url"
                 required
                 {...plain}

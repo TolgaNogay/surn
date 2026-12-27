@@ -260,7 +260,7 @@ func (s *server) session(w http.ResponseWriter, r *http.Request) (tokenHash []by
 			}
 		}
 	}
-	if !ok {
+	if !ok && !redirectAddonLogin(w, r) && !redirectMCPLogin(w, r) {
 		writeError(w, http.StatusUnauthorized, problem.SessionNeeded)
 	}
 	return tokenHash, ok

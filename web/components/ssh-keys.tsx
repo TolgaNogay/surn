@@ -10,6 +10,7 @@ import { LoadError } from "@/components/load-error";
 import { SettingsCard } from "@/components/settings-card";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, toApiError } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useLanguage, useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
 
@@ -28,7 +29,7 @@ export function SSHKeysPage() {
 
   async function copyPub(id: number, pub: string) {
     try {
-      await navigator.clipboard.writeText(pub);
+      if (!(await copyToClipboard(pub))) throw new Error("copy failed");
       setCopiedId(id);
       setTimeout(() => setCopiedId(undefined), 2000);
     } catch {

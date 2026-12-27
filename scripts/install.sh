@@ -146,7 +146,7 @@ download_binary() {
 setup_systemd() {
   $SUDO mkdir -p "$DATA_DIR"
   if [ "$OS" != "linux" ] || ! command -v systemctl >/dev/null 2>&1; then
-    warn "systemd not available; start manually with: SURN_ADDR=0.0.0.0:${PORT} SURN_DATA_DIR=${DATA_DIR} SURN_URL=http://${PUBLIC_IP}:${PORT} surn serve"
+    warn "systemd not available; start manually with: SURN_ADDR=127.0.0.1:${PORT} SURN_DATA_DIR=${DATA_DIR} SURN_URL=${PANEL_URL} surn serve"
     return
   fi
 
@@ -159,9 +159,9 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-Environment=SURN_ADDR=0.0.0.0:${PORT}
+Environment=SURN_ADDR=127.0.0.1:${PORT}
 Environment=SURN_DATA_DIR=${DATA_DIR}
-Environment=SURN_URL=http://${PUBLIC_IP}:${PORT}
+Environment=SURN_URL=${PANEL_URL}
 ExecStart=${INSTALL_BIN} serve
 Restart=always
 RestartSec=3
@@ -182,16 +182,26 @@ main() {
   require_root
   command -v curl >/dev/null 2>&1 || fail "curl is required."
   detect_platform
-  detect_ip
+  [[ "$PORT" =~ ^[1-9][0-9]{0,4}$ ]] && (( PORT <= 65535 )) || fail "Invalid SURN_PORT"
+  PANEL_URL="http://127.0.0.1:${PORT}"
+  if [ -n "${SURN_URL:-}" ]; then
+    [[ "$SURN_URL" =~ ^https://[a-zA-Z0-9.-]+/?$ ]] || fail "Use an HTTPS panel domain for SURN_URL"
+    PANEL_URL="${SURN_URL%/}"
+  else
+    detect_ip
+  fi
   ensure_docker
   download_binary
   setup_systemd
 
   local setup_url
-  setup_url="$($SUDO env SURN_DATA_DIR="$DATA_DIR" SURN_URL="http://${PUBLIC_IP}:${PORT}" "$INSTALL_BIN" setup-link 2>/dev/null | grep -Eo 'https?://[^ ]+' | head -n 1 || true)"
+  setup_url="$($SUDO env SURN_DATA_DIR="$DATA_DIR" SURN_URL="${PANEL_URL}" "$INSTALL_BIN" setup-link 2>/dev/null | grep -Eo 'https?://[^ ]+' | head -n 1 || true)"
 
   printf "\n${GREEN}${BOLD}Surn is ready!${RESET}\n"
-  printf "  Panel URL   : ${BOLD}http://%s:%s${RESET}\n" "$PUBLIC_IP" "$PORT"
+  printf "  Panel URL   : ${BOLD}%s${RESET}\n" "$PANEL_URL"
+  if [ -z "${SURN_URL:-}" ]; then
+    printf "  Remote access via SSH: ssh -N -L 127.0.0.1:%s:127.0.0.1:%s USER@%s\n" "$PORT" "$PORT" "$PUBLIC_IP"
+  fi
   if [ -n "$setup_url" ]; then
     printf "  Setup Link  : ${CYAN}${BOLD}%s${RESET}\n" "$setup_url"
   else

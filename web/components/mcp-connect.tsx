@@ -9,6 +9,7 @@ import { PasswordInput } from "@/components/password-input";
 import { SettingsCard } from "@/components/settings-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api, toApiError, type ApiError } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
 
@@ -129,7 +130,7 @@ export function MCPConnectPage() {
 
   async function copy(key: string, value: string) {
     try {
-      await navigator.clipboard.writeText(value);
+      if (!(await copyToClipboard(value))) throw new Error("copy failed");
       setCopiedKey(key);
       setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1500);
     } catch {

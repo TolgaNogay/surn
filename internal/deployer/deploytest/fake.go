@@ -174,7 +174,7 @@ func (f *Docker) CheckoutWithSSH(ctx context.Context, repo, ref, dest, privateKe
 	return docker.Commit{Hash: "0123456789abcdef", Message: "SSH checkout"}, f.do(ctx, "checkout-ssh %s %s", repo, ref)
 }
 
-func (f *Docker) CheckoutWithToken(ctx context.Context, repo, ref, dest, token string, isCommit bool, log io.Writer) (docker.Commit, error) {
+func (f *Docker) CheckoutWithToken(ctx context.Context, repo, ref, dest, username, token string, isCommit bool, log io.Writer) (docker.Commit, error) {
 	return docker.Commit{Hash: "0123456789abcdef", Message: "Token checkout"}, f.do(ctx, "checkout-token %s %s", repo, ref)
 }
 

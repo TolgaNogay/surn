@@ -14,7 +14,7 @@ func TestMailLifecycleAndPurge(t *testing.T) {
 	c := newClient(t)
 	c.register()
 
-	var started, stopped, purged bool
+	var started, stopped, purged, checkedPort bool
 	var syncedEmail string
 	var syncedQuota int
 
@@ -43,9 +43,20 @@ func TestMailLifecycleAndPurge(t *testing.T) {
 		SyncDomain:  func(context.Context, string, string) error { return nil },
 		SyncDKIM:    func(context.Context, string, string, string, []byte) error { return nil },
 		DelAccount:  func(context.Context, string, string) error { return nil },
-		Port25Check: func(context.Context) bool { return true },
+		Port25Check: func(context.Context) bool { checkedPort = true; return true },
 	}
 	c.serve(s)
+
+	if status := c.send("GET", "/api/mail/status", nil); status.body["enabled"] != false {
+		t.Fatalf("unexpected mail status: %v", status.body)
+	}
+
+	overview := c.send("GET", "/api/mail?checkPort25=1", nil)
+	c.wantStatus(overview, 200)
+	service := overview.body["service"].(map[string]any)
+	if started || checkedPort || service["enabled"] != false || service["roundcubeEnabled"] != false {
+		t.Fatal("opening mail on a fresh installation must leave both services disabled and skip the port check")
+	}
 
 	// 1. Enable mail service + Roundcube
 	en := c.post("/api/mail/enable", values{
@@ -56,6 +67,10 @@ func TestMailLifecycleAndPurge(t *testing.T) {
 	c.wantStatus(en, 200)
 	if !started {
 		t.Fatal("expected mail Start hook to run")
+	}
+
+	if status := c.send("GET", "/api/mail/status", nil); status.body["enabled"] != true {
+		t.Fatalf("unexpected mail status: %v", status.body)
 	}
 
 	// 2. Add mail domain & verify DNS

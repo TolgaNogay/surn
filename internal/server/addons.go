@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -37,6 +38,8 @@ type addonConfig struct {
 }
 
 var customSlugPattern = regexp.MustCompile(`[^a-z0-9]+`)
+
+const addonOperationTimeout = 5 * time.Minute
 
 func makeCustomAddonID(name string) string {
 	slug := strings.Trim(customSlugPattern.ReplaceAllString(strings.ToLower(name), "-"), "-")
@@ -96,7 +99,7 @@ func (s *server) addonsHandler(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	for id, saved := range savedMap {
-		if _, builtIn := addons.Find(id); builtIn {
+		if _, builtIn := addons.Find(id); builtIn || !strings.HasPrefix(id, "custom-") {
 			continue
 		}
 		var cfg addonConfig
@@ -141,7 +144,10 @@ func (s *server) createCustomAddonHandler(w http.ResponseWriter, r *http.Request
 	if len(name) < 2 || len(name) > 80 {
 		fields["name"] = problem.FormInvalid
 	}
-	if len(image) < 3 || strings.ContainsAny(image, " \t\n") {
+	if _, err := addons.LocalPorts(in.Ports); err != nil {
+		fields["ports"] = problem.FormInvalid
+	}
+	if len(image) < 3 || strings.HasPrefix(image, "-") || strings.ContainsAny(image, " \t\n") {
 		fields["image"] = problem.FormInvalid
 	}
 	if len(fields) > 0 {
@@ -204,7 +210,12 @@ func (s *server) createCustomAddonHandler(w http.ResponseWriter, r *http.Request
 func (s *server) installAddonHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	def, builtIn := addons.Find(id)
-	ctx := r.Context()
+	if !builtIn && !strings.HasPrefix(id, "custom-") {
+		http.NotFound(w, r)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), addonOperationTimeout)
+	defer cancel()
 
 	existing, err := s.store.ServerAddon(ctx, id)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -262,7 +273,8 @@ func (s *server) installAddonHandler(w http.ResponseWriter, r *http.Request) {
 			startFn = addons.Start
 		}
 		if err := startFn(ctx, s.mailPrefix(ctx), id, token, cfg.Hostname); err != nil {
-			writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid})
+			log.Printf("addon %s install failed: %v", id, err)
+			writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.AddonInstallFailed})
 			return
 		}
 	} else {
@@ -277,7 +289,8 @@ func (s *server) installAddonHandler(w http.ResponseWriter, r *http.Request) {
 			Ports:   cfg.Ports,
 			Token:   token,
 		}); err != nil {
-			writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid})
+			log.Printf("addon %s install failed: %v", id, err)
+			writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.AddonInstallFailed})
 			return
 		}
 	}
@@ -300,7 +313,12 @@ func (s *server) installAddonHandler(w http.ResponseWriter, r *http.Request) {
 func (s *server) updateAddonHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	def, builtIn := addons.Find(id)
-	ctx := r.Context()
+	if !builtIn && !strings.HasPrefix(id, "custom-") {
+		http.NotFound(w, r)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), addonOperationTimeout)
+	defer cancel()
 	existing, err := s.store.ServerAddon(ctx, id)
 	if err != nil {
 		s.done(w, r, err)
@@ -328,7 +346,8 @@ func (s *server) updateAddonHandler(w http.ResponseWriter, r *http.Request) {
 			updateFn = addons.Update
 		}
 		if err := updateFn(ctx, s.mailPrefix(ctx), id, token, cfg.Hostname); err != nil {
-			writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid})
+			log.Printf("addon %s update failed: %v", id, err)
+			writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.AddonInstallFailed})
 			return
 		}
 	} else {
@@ -341,11 +360,13 @@ func (s *server) updateAddonHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.addonHooks.StartCustom != nil {
 			if err := s.addonHooks.StartCustom(ctx, s.mailPrefix(ctx), spec); err != nil {
-				writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid})
+				log.Printf("addon %s update failed: %v", id, err)
+				writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.AddonInstallFailed})
 				return
 			}
 		} else if err := addons.UpdateCustom(ctx, s.mailPrefix(ctx), spec); err != nil {
-			writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid})
+			log.Printf("addon %s update failed: %v", id, err)
+			writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.AddonInstallFailed})
 			return
 		}
 	}
@@ -407,6 +428,72 @@ func (s *server) removeAddonHandler(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// Only return to a local UI handled by addonUIProxyHandler.
+func addonReturnPath(raw string) string {
+	if len(raw) > 2048 || strings.ContainsAny(raw, "\\\r\n#") {
+		return ""
+	}
+	u, err := url.ParseRequestURI(raw)
+	if err != nil || u.IsAbs() || u.Host != "" || strings.ContainsAny(u.Path, "\\%\r\n") {
+		return ""
+	}
+	for _, segment := range strings.Split(u.Path, "/") {
+		if segment == "." || segment == ".." {
+			return ""
+		}
+	}
+	for _, base := range []string{"/api/addons/dozzle/ui", "/api/addons/netdata/ui"} {
+		if u.Path == base || strings.HasPrefix(u.Path, base+"/") {
+			return u.RequestURI()
+		}
+	}
+	return ""
+}
+
+func browserNavigation(r *http.Request) bool {
+	if r.Method != http.MethodGet || r.Header.Get("X-Requested-With") != "" || r.Header.Get("Authorization") != "" {
+		return false
+	}
+	mode, dest := r.Header.Get("Sec-Fetch-Mode"), r.Header.Get("Sec-Fetch-Dest")
+	if (mode != "" && mode != "navigate") || (dest != "" && dest != "document") {
+		return false
+	}
+	// Some browsers and proxies omit Fetch Metadata. Only treat an explicit
+	// HTML preference as navigation in that case.
+	accept := strings.ToLower(r.Header.Get("Accept"))
+	first, _, _ := strings.Cut(accept, ",")
+	if !strings.Contains(accept, "text/html") || (mode == "" && dest == "" && strings.TrimSpace(first) != "text/html") {
+		return false
+	}
+	return true
+}
+
+func redirectLogin(w http.ResponseWriter, r *http.Request, target string) bool {
+	if target == "" {
+		return false
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, "/login?redirect="+url.QueryEscape(target), http.StatusFound)
+	return true
+}
+
+func redirectAddonLogin(w http.ResponseWriter, r *http.Request) bool {
+	if !browserNavigation(r) {
+		return false
+	}
+	target := addonReturnPath(r.URL.RequestURI())
+	return redirectLogin(w, r, target)
+}
+
+// MCP is a machine endpoint, but browser navigation should land on the login
+// screen without exposing its protocol and tool inventory to anonymous users.
+func redirectMCPLogin(w http.ResponseWriter, r *http.Request) bool {
+	if !browserNavigation(r) || r.URL.Path != "/mcp" {
+		return false
+	}
+	return redirectLogin(w, r, r.URL.RequestURI())
+}
+
 func (s *server) addonUIProxyHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var targetRaw string
@@ -426,13 +513,7 @@ func (s *server) addonUIProxyHandler(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, err)
 		return
 	}
-	proxy := httputil.NewSingleHostReverseProxy(target)
-	proxy.ModifyResponse = func(resp *http.Response) error {
-		if loc := resp.Header.Get("Location"); loc == "/api/addons/"+id+"/ui/" {
-			resp.Header.Set("Location", "/api/addons/"+id+"/ui")
-		}
-		return nil
-	}
+	proxy := addonProxy(target, id)
 	if id == "dozzle" && r.URL.Path == "/api/addons/dozzle/ui" {
 		r2 := r.Clone(r.Context())
 		r2.URL.Path = "/api/addons/dozzle/ui/"
@@ -452,4 +533,35 @@ func (s *server) addonUIProxyHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	proxy.ServeHTTP(w, r)
+}
+
+func addonProxy(target *url.URL, id string) *httputil.ReverseProxy {
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	direct := proxy.Director
+	proxy.Director = func(req *http.Request) {
+		direct(req)
+		req.Header.Del("Authorization")
+		cookies := req.Cookies()
+		req.Header.Del("Cookie")
+		for _, cookie := range cookies {
+			if !strings.HasPrefix(strings.ToLower(cookie.Name), "surn_") {
+				req.AddCookie(cookie)
+			}
+		}
+	}
+
+	proxy.ModifyResponse = func(resp *http.Response) error {
+		cookies := resp.Header.Values("Set-Cookie")
+		resp.Header.Del("Set-Cookie")
+		for _, raw := range cookies {
+			if cookie, err := http.ParseSetCookie(raw); err == nil && !strings.HasPrefix(strings.ToLower(cookie.Name), "surn_") {
+				resp.Header.Add("Set-Cookie", raw)
+			}
+		}
+		if loc := resp.Header.Get("Location"); loc == "/api/addons/"+id+"/ui/" {
+			resp.Header.Set("Location", "/api/addons/"+id+"/ui")
+		}
+		return nil
+	}
+	return proxy
 }

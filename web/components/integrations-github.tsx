@@ -11,6 +11,7 @@ import { LoadError } from "@/components/load-error";
 import { SettingsCard } from "@/components/settings-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api, ApiError, GitHubIntegration, GitHubRepo, toApiError } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useLanguage, useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
 
@@ -19,6 +20,12 @@ const PLACEHOLDER_API_URL = "https://api.github.com";
 const PLACEHOLDER_TOKEN = "ghp_...";
 const PLACEHOLDER_APP_NAME = "surn-deploy";
 const PLACEHOLDER_ORG = "acme-org";
+
+export function startGitHubOAuth() {
+  // The server starts OAuth with a cross-origin redirect.
+  const endpoint = new URL("/api/integrations/github/oauth/start", window.location.origin);
+  window.location.assign(endpoint);
+}
 
 export function GitHubIntegrationsPage() {
   const t = useText();
@@ -80,7 +87,7 @@ export function GitHubIntegrationsPage() {
 
   async function copyUrl(repoId: number, url: string) {
     try {
-      await navigator.clipboard.writeText(url);
+      if (!(await copyToClipboard(url))) throw new Error("copy failed");
       setCopiedRepo(repoId);
       setTimeout(() => setCopiedRepo(undefined), 2000);
     } catch {
@@ -122,7 +129,7 @@ export function GitHubIntegrationsPage() {
               variant="outline"
               size="lg"
               onClick={() => {
-                window.location.assign("/api/integrations/github/oauth/start");
+                startGitHubOAuth();
               }}
             >
               {t("githubInt.connectOAuth")}
@@ -254,10 +261,13 @@ export function GitHubIntegrationsPage() {
   );
 }
 
-function GitHubManifestDialog({ onClose }: { onClose: () => void }) {
+export function GitHubManifestDialog({ onClose }: { onClose: () => void }) {
   const t = useText();
   const [name, setName] = useState(PLACEHOLDER_APP_NAME);
   const [organization, setOrganization] = useState("");
+  const manifestSupported =
+    typeof window === "undefined" ||
+    (window.location.protocol === "https:" && !["localhost", "127.0.0.1", "::1"].includes(window.location.hostname));
 
   async function submit() {
     const res = await api.prepareGitHubManifest(name, organization);
@@ -279,6 +289,7 @@ function GitHubManifestDialog({ onClose }: { onClose: () => void }) {
       title={t("githubInt.manifestTitle")}
       text={t("githubInt.manifestHint")}
       submitLabel={t("githubInt.manifestSubmit")}
+      submitDisabled={!name.trim() || !manifestSupported}
       onClose={onClose}
       onSubmit={submit}
     >
@@ -302,6 +313,11 @@ function GitHubManifestDialog({ onClose }: { onClose: () => void }) {
             value={organization}
             onChange={(e) => setOrganization(e.target.value)}
           />
+          {!manifestSupported && (
+            <p role="alert" className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
+              {t("githubInt.manifestHttpsRequired")}
+            </p>
+          )}
         </>
       )}
     </FormDialog>

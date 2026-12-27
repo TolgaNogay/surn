@@ -16,13 +16,22 @@ export function NavLabel({ icon: RowIcon, title, active, danger }: { icon: Icon;
   );
 }
 
-type Props = { href: string; icon: Icon; title: string; active: boolean; narrow: boolean; danger?: boolean };
+type Props = { href: string; icon: Icon; title: string; active: boolean; narrow: boolean; danger?: boolean; badge?: string; badgeSuccess?: boolean };
 
 /** A row of the sidebar. A narrow one shows only icons, with the title as a tooltip. */
-export function NavLink({ href, icon, title, active, narrow, danger }: Props) {
+export function NavLink({ href, icon, title, active, narrow, danger, badge, badgeSuccess }: Props) {
   return (
     <Link href={href} title={narrow ? title : undefined} aria-current={active ? "page" : undefined} className={navRow}>
       <NavLabel icon={icon} title={title} active={active} danger={danger} />
+      {badge && (
+        <span className={`ml-auto rounded-full border px-2 py-0.5 text-[11px] font-medium md:group-data-narrow/side:hidden ${
+          badgeSuccess
+            ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+            : "bg-muted/60 text-muted-foreground"
+        }`}>
+          {badge}
+        </span>
+      )}
     </Link>
   );
 }

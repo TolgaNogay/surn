@@ -44,6 +44,7 @@ type providerEndpoints struct {
 }
 
 type oauthStatePayload struct {
+	ReturnTo  string `json:"returnTo,omitempty"`
 	State     string `json:"state"`
 	Provider  string `json:"provider"`
 	Verifier  string `json:"verifier"`
@@ -123,6 +124,7 @@ func (s *server) oauthStart(w http.ResponseWriter, r *http.Request) {
 	}
 	sealedState, err := sealState(s.dataDir, oauthStatePayload{
 		State:     state,
+		ReturnTo:  addonReturnPath(r.URL.Query().Get("redirect")),
 		Provider:  spec.id,
 		Verifier:  verifier,
 		ExpiresAt: time.Now().Add(10 * time.Minute).Unix(),
@@ -268,7 +270,11 @@ func (s *server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	setCookie(w, s.isHTTPS(r), token, int(sessionLife.Seconds()))
 	s.audit(r, "auth.oauth.login", spec.id, email)
-	http.Redirect(w, r, "/", http.StatusFound)
+	target := addonReturnPath(st.ReturnTo)
+	if target == "" {
+		target = "/"
+	}
+	http.Redirect(w, r, target, http.StatusFound)
 }
 
 func (s *server) oauthHTTPClient() *http.Client {

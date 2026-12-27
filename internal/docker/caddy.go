@@ -22,9 +22,13 @@ type Route struct {
 	Domain              string
 	Deployment, Project int64
 	Port                int
-	HTTP, NoIndex       bool
-	Redirect            string
-	Permanent           bool
+	// Upstream and Network are used for services that are not deployments (for
+	// example the private Roundcube container). When set, Upstream is used as-is.
+	Upstream      string
+	Network       string
+	HTTP, NoIndex bool
+	Redirect      string
+	Permanent     bool
 }
 
 // Caddy receives all visitors. It runs in its own container and keeps working while the panel is stopped.
@@ -75,7 +79,11 @@ func (c *Caddy) render(routes []Route) string {
 			}
 			fmt.Fprintf(&b, "\tredir %s{uri} %d\n", r.Redirect, code)
 		} else {
-			fmt.Fprintf(&b, "\treverse_proxy %s:%d\n", c.Docker.container(r.Deployment), r.Port)
+			upstream := r.Upstream
+			if upstream == "" {
+				upstream = fmt.Sprintf("%s:%d", c.Docker.container(r.Deployment), r.Port)
+			}
+			fmt.Fprintf(&b, "\treverse_proxy %s\n", upstream)
 		}
 		b.WriteString("}\n")
 	}
@@ -110,7 +118,11 @@ func (c *Caddy) Apply(ctx context.Context, routes []Route) error {
 	}
 	wanted := map[string]bool{}
 	for _, r := range routes {
-		wanted[c.Docker.network(r.Project)] = true
+		network := r.Network
+		if network == "" {
+			network = c.Docker.network(r.Project)
+		}
+		wanted[network] = true
 	}
 	joined, err := c.networks(ctx)
 	if err != nil {

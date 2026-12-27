@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0f766e"/><path d="M21.6 11.4C20.8 9.3 18.7 8 16 8c-3.2 0-5.5 1.600-5.5 4 0 5.3 11.3 2.7 11.3 8 0 2.500-2.5 4-5.8 4-2.9 0-5.100-1.300-5.900-3.500" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Surn">
+  <rect width="48" height="48" rx="8" fill="#050908"/>
+  <rect x="2" y="2" width="44" height="44" rx="7" fill="none" stroke="#087f70" stroke-width="2"/>
+  <path d="M24 2v44M2 24h44" stroke="#087f70" stroke-width="2"/>
+  <g fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="700" text-anchor="middle">
+    <text x="13" y="20">S</text>
+    <text x="35" y="20">u</text>
+    <text x="13" y="42">r</text>
+    <text x="35" y="42">n</text>
+  </g>
+</svg>

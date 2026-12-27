@@ -82,12 +82,12 @@ func (d *Docker) CheckoutWithSSH(ctx context.Context, repo, ref, dest, privateKe
 }
 
 // CheckoutWithToken checks out a private HTTPS repository using a Bearer/Basic extraheader without embedding secrets in URLs.
-func (d *Docker) CheckoutWithToken(ctx context.Context, repo, ref, dest, token string, isCommit bool, log io.Writer) (Commit, error) {
+func (d *Docker) CheckoutWithToken(ctx context.Context, repo, ref, dest, username, token string, isCommit bool, log io.Writer) (Commit, error) {
 	u, err := url.Parse(repo)
 	if err != nil || u.Scheme == "" || u.Host == "" {
 		return Commit{}, fmt.Errorf("invalid repository URL")
 	}
-	basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
+	basic := base64.StdEncoding.EncodeToString([]byte(username + ":" + token))
 	env := append(d.gitEnv(),
 		"GIT_CONFIG_COUNT=1",
 		fmt.Sprintf("GIT_CONFIG_KEY_0=http.%s://%s/.extraheader", u.Scheme, u.Host),

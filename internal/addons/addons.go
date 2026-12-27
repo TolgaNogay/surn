@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"strings"
 )
 
@@ -26,7 +27,6 @@ type RuntimeStatus struct {
 var Catalog = []Definition{
 	{ID: "cloudflared", Image: "cloudflare/cloudflared:latest", RequiresToken: true},
 	{ID: "tailscale", Image: "tailscale/tailscale:latest", RequiresToken: true},
-	{ID: "watchtower", Image: "containrrr/watchtower:latest", RequiresToken: false},
 	{ID: "dozzle", Image: "amir20/dozzle:latest", RequiresToken: false},
 	{ID: "netdata", Image: "netdata/netdata:stable", RequiresToken: false},
 	{ID: "crowdsec", Image: "crowdsecurity/crowdsec:latest", RequiresToken: false},
@@ -133,15 +133,6 @@ func Start(ctx context.Context, prefix, id, token, hostname string) error {
 			"-e", "TS_STATE_DIR=/var/lib/tailscale",
 			def.Image,
 		}
-	case "watchtower":
-		args = []string{
-			"run", "-d",
-			"--name", name,
-			"--restart", "unless-stopped",
-			"-v", "/var/run/docker.sock:/var/run/docker.sock",
-			def.Image,
-			"--cleanup", "--interval", "3600",
-		}
 	case "dozzle":
 		args = []string{
 			"run", "-d",
@@ -178,6 +169,12 @@ func Start(ctx context.Context, prefix, id, token, hostname string) error {
 		return fmt.Errorf("unknown addon %q", id)
 	}
 	_, err := runDocker(ctx, args...)
+	if err != nil {
+		// docker run can leave a stopped container behind after a pull, port, or
+		// capability failure. Remove it so the next retry starts cleanly and the
+		// UI does not report a misleading installed state.
+		_, _ = runDocker(context.WithoutCancel(ctx), "rm", "-f", name)
+	}
 	return err
 }
 
@@ -192,7 +189,41 @@ func Update(ctx context.Context, prefix, id, token, hostname string) error {
 	return Start(ctx, prefix, id, token, hostname)
 }
 
+// LocalPorts binds custom add-ons to the host loopback interface.
+func LocalPorts(raw string) ([]string, error) {
+	var ports []string
+	for _, mapping := range strings.Fields(strings.ReplaceAll(raw, ",", " ")) {
+		pair, proto, hasProto := strings.Cut(strings.TrimPrefix(mapping, "127.0.0.1:"), "/")
+		if hasProto && proto != "tcp" && proto != "udp" && proto != "sctp" {
+			return nil, fmt.Errorf("invalid port protocol")
+		}
+		host, container, found := strings.Cut(pair, ":")
+		if !found {
+			container = host
+			host = ""
+		}
+		for _, port := range []string{host, container} {
+			if port == "" && container != "" {
+				continue
+			}
+			if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+				return nil, fmt.Errorf("invalid port mapping")
+			}
+		}
+		local := "127.0.0.1:" + host + ":" + container
+		if hasProto {
+			local += "/" + proto
+		}
+		ports = append(ports, local)
+	}
+	return ports, nil
+}
+
 func StartCustom(ctx context.Context, prefix string, spec CustomSpec) error {
+	ports, err := LocalPorts(spec.Ports)
+	if err != nil {
+		return err
+	}
 	name := ContainerName(prefix, spec.ID)
 	_, _ = runDocker(ctx, "rm", "-f", name)
 
@@ -201,10 +232,8 @@ func StartCustom(ctx context.Context, prefix string, spec CustomSpec) error {
 		"--name", name,
 		"--restart", "unless-stopped",
 	}
-	for _, p := range strings.Fields(strings.ReplaceAll(spec.Ports, ",", " ")) {
-		if p != "" {
-			args = append(args, "-p", p)
-		}
+	for _, p := range ports {
+		args = append(args, "-p", p)
 	}
 	if spec.Token != "" {
 		args = append(args, "-e", "ADDON_TOKEN="+spec.Token)
@@ -213,7 +242,7 @@ func StartCustom(ctx context.Context, prefix string, spec CustomSpec) error {
 	if spec.Command != "" {
 		args = append(args, strings.Fields(spec.Command)...)
 	}
-	_, err := runDocker(ctx, args...)
+	_, err = runDocker(ctx, args...)
 	return err
 }
 

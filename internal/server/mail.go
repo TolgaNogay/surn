@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"log"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -64,6 +65,15 @@ func (s *server) mailPrefix(ctx context.Context) string {
 	return "surn-" + id
 }
 
+func (s *server) mailStatusHandler(w http.ResponseWriter, r *http.Request) {
+	svc, err := s.store.MailService(r.Context())
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	s.reply(w, r, http.StatusOK, map[string]bool{"enabled": svc.Enabled}, nil)
+}
+
 func (s *server) mailOverviewHandler(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	svc, err := s.store.MailService(ctx)
@@ -87,7 +97,10 @@ func (s *server) mailOverviewHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	serverIP := s.resolveMailServerIP(ctx)
+	serverIP := ""
+	if svc.Enabled || len(domains) > 0 {
+		serverIP = s.resolveMailServerIP(ctx)
+	}
 	type domainView struct {
 		store.MailDomain
 		Records []surnmail.DNSRecord `json:"records"`
@@ -105,7 +118,7 @@ func (s *server) mailOverviewHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	port25 := false
-	if r.URL.Query().Get("checkPort25") == "1" {
+	if svc.Enabled && r.URL.Query().Get("checkPort25") == "1" {
 		if s.mailHooks.Port25Check != nil {
 			port25 = s.mailHooks.Port25Check(ctx)
 		} else {
@@ -184,12 +197,14 @@ func (s *server) enableMailHandler(w http.ResponseWriter, r *http.Request) {
 		startFn = surnmail.StartContainers
 	}
 	if err := startFn(ctx, s.mailPrefix(ctx), hostname, adminPass, in.RoundcubeEnabled); err != nil {
-		writeError(w, http.StatusBadGateway, problem.Internal)
+		log.Printf("mail start failed for %s (roundcube=%t): %v", hostname, in.RoundcubeEnabled, err)
+		writeError(w, http.StatusBadGateway, problem.MailStartFailed)
 		return
 	}
 	domains, err := s.store.MailDomains(ctx)
 	if err != nil {
-		internalError(w, r, err)
+		log.Printf("mail configuration read failed after start: %v", err)
+		writeError(w, http.StatusBadGateway, problem.MailConfigFailed)
 		return
 	}
 	for _, d := range domains {
@@ -200,11 +215,13 @@ func (s *server) enableMailHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if err := syncDomain(ctx, adminPass, d.Domain); err != nil {
-			writeError(w, http.StatusBadGateway, problem.Internal)
+			log.Printf("mail domain sync failed for %s: %v", d.Domain, err)
+			writeError(w, http.StatusBadGateway, problem.MailConfigFailed)
 			return
 		}
 		if err := s.syncMailDKIM(ctx, adminPass, d); err != nil {
-			writeError(w, http.StatusBadGateway, problem.Internal)
+			log.Printf("mail DKIM sync failed for %s: %v", d.Domain, err)
+			writeError(w, http.StatusBadGateway, problem.MailConfigFailed)
 			return
 		}
 	}
@@ -218,8 +235,21 @@ func (s *server) enableMailHandler(w http.ResponseWriter, r *http.Request) {
 	}, time.Now())
 	if err == nil {
 		s.audit(r, "mail.service.enable", hostname, "")
+	} else {
+		log.Printf("mail service state save failed for %s: %v", hostname, err)
 	}
-	s.reply(w, r, http.StatusOK, saved, err)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, problem.MailConfigFailed)
+		return
+	}
+	if s.deploys != nil {
+		if err := s.deploys.RefreshProxy(ctx); err != nil {
+			log.Printf("mail proxy route refresh failed for %s: %v", hostname, err)
+			writeError(w, http.StatusBadGateway, problem.MailConfigFailed)
+			return
+		}
+	}
+	s.reply(w, r, http.StatusOK, saved, nil)
 }
 
 func (s *server) disableMailHandler(w http.ResponseWriter, r *http.Request) {
@@ -244,6 +274,12 @@ func (s *server) disableMailHandler(w http.ResponseWriter, r *http.Request) {
 			internalError(w, r, err)
 			return
 		}
+		if s.deploys != nil {
+			if err := s.deploys.RefreshProxy(ctx); err != nil {
+				internalError(w, r, err)
+				return
+			}
+		}
 		s.audit(r, "mail.service.purge", "all", "")
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -257,6 +293,12 @@ func (s *server) disableMailHandler(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.store.SaveMailService(ctx, cur, time.Now()); err != nil {
 		internalError(w, r, err)
 		return
+	}
+	if s.deploys != nil {
+		if err := s.deploys.RefreshProxy(ctx); err != nil {
+			internalError(w, r, err)
+			return
+		}
 	}
 	s.audit(r, "mail.service.disable", cur.Hostname, "")
 	w.WriteHeader(http.StatusNoContent)

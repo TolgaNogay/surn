@@ -10,6 +10,7 @@ import { SettingsCard } from "@/components/settings-card";
 import { Button } from "@/components/ui/button";
 import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { api, ApiError, toApiError, type AdvancedSettings as AdvancedData } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
 import { fieldTexts } from "@/lib/text";
@@ -82,11 +83,11 @@ export function AdvancedSettings() {
         ? window.location.origin
         : "";
   const mcpEndpoint = `${baseUrl}/mcp`;
-  const [mcpBefore, mcpAfter] = t("adv.mcpAuthHint").split("{link}");
+  const [mcpBefore, mcpAfter] = t("adv.mcpAuthHint", { link: "{link}" }).split("{link}");
 
   async function copyMcpUrl() {
     try {
-      await navigator.clipboard.writeText(mcpEndpoint);
+      if (!(await copyToClipboard(mcpEndpoint))) throw new Error("copy failed");
       setCopiedMcp(true);
       setTimeout(() => setCopiedMcp(false), 2000);
     } catch {

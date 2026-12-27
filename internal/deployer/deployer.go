@@ -29,7 +29,7 @@ type Engine interface {
 	Checkout(ctx context.Context, repo, branch, dest string, log io.Writer) (docker.Commit, error)
 	CheckoutCommit(ctx context.Context, repo, commit, dest string, log io.Writer) (docker.Commit, error)
 	CheckoutWithSSH(ctx context.Context, repo, ref, dest, privateKeyPEM, knownHosts string, isCommit bool, log io.Writer) (docker.Commit, error)
-	CheckoutWithToken(ctx context.Context, repo, ref, dest, token string, isCommit bool, log io.Writer) (docker.Commit, error)
+	CheckoutWithToken(ctx context.Context, repo, ref, dest, username, token string, isCommit bool, log io.Writer) (docker.Commit, error)
 	Build(ctx context.Context, dir string, deployment int64, opts docker.BuildOpts, log io.Writer) error
 	PullImage(ctx context.Context, image string, deployment int64, log io.Writer) error
 	DeployCompose(ctx context.Context, s docker.ComposeSpec, log io.Writer) error
@@ -519,17 +519,17 @@ func (d *Deployer) build(ctx context.Context, dep store.Deployment, app store.Ap
 			}
 		}
 		knownHosts := filepath.Join(d.dataDir, "known_hosts")
-		var ghToken string
+		var gitUser, gitToken string
 		if sshKeyPEM == "" {
-			ghToken = d.githubAccessToken(ctx, app.Repo)
+			gitUser, gitToken = d.gitCredentials(ctx, app.Repo)
 		}
 		if dep.TargetCommit != "" {
 			out.step("%s", strings.TrimSpace(fmt.Sprintf("Fetching %.7s from %s", dep.TargetCommit, app.Repo)))
 			switch {
 			case sshKeyPEM != "":
 				commit, err = d.engine.CheckoutWithSSH(limited, app.Repo, dep.TargetCommit, work, sshKeyPEM, knownHosts, true, out)
-			case ghToken != "":
-				commit, err = d.engine.CheckoutWithToken(limited, app.Repo, dep.TargetCommit, work, ghToken, true, out)
+			case gitToken != "":
+				commit, err = d.engine.CheckoutWithToken(limited, app.Repo, dep.TargetCommit, work, gitUser, gitToken, true, out)
 			default:
 				commit, err = d.engine.CheckoutCommit(limited, app.Repo, dep.TargetCommit, work, out)
 			}
@@ -538,8 +538,8 @@ func (d *Deployer) build(ctx context.Context, dep store.Deployment, app store.Ap
 			switch {
 			case sshKeyPEM != "":
 				commit, err = d.engine.CheckoutWithSSH(limited, app.Repo, app.Branch, work, sshKeyPEM, knownHosts, false, out)
-			case ghToken != "":
-				commit, err = d.engine.CheckoutWithToken(limited, app.Repo, app.Branch, work, ghToken, false, out)
+			case gitToken != "":
+				commit, err = d.engine.CheckoutWithToken(limited, app.Repo, app.Branch, work, gitUser, gitToken, false, out)
 			default:
 				commit, err = d.engine.Checkout(limited, app.Repo, app.Branch, work, out)
 			}
@@ -705,7 +705,24 @@ func (d *Deployer) applyRoutes(ctx context.Context, live []store.LiveDeployment)
 			}
 		}
 	}
-	err := d.proxy.Apply(ctx, routes)
+	mailService, err := d.store.MailService(ctx)
+	if err != nil {
+		return err
+	}
+	if mailService.Enabled && mailService.RoundcubeEnabled && mailService.RoundcubeDomain != "" {
+		instance, err := d.store.InstanceID(ctx)
+		if err != nil {
+			return err
+		}
+		prefix := "surn-" + instance
+		routes = append(routes, docker.Route{
+			Domain:   mailService.RoundcubeDomain,
+			Upstream: prefix + "-roundcube:80",
+			Network:  prefix + "-mail-net",
+			NoIndex:  true,
+		})
+	}
+	err = d.proxy.Apply(ctx, routes)
 	switch {
 	case errors.Is(err, docker.ErrPortInUse):
 		return &failure{problem.ProxyPortUsed, err}
@@ -713,6 +730,18 @@ func (d *Deployer) applyRoutes(ctx context.Context, live []store.LiveDeployment)
 		return &failure{problem.ProxyFailed, err}
 	}
 	return nil
+}
+
+// RefreshProxy reapplies all public routes after a service outside the normal
+// deployment flow (such as Mail/Roundcube) changes its desired route.
+func (d *Deployer) RefreshProxy(ctx context.Context) error {
+	d.switching.Lock()
+	defer d.switching.Unlock()
+	live, err := d.store.LiveDeployments(ctx)
+	if err != nil {
+		return err
+	}
+	return d.applyRoutes(ctx, live)
 }
 
 // Sync makes Docker match the database: it routes the domains of what is live, and

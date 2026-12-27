@@ -15,11 +15,28 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { UpdateNotice } from "@/components/update-notice";
 import { SupportNotice } from "@/components/support-notice";
 import { Button } from "@/components/ui/button";
+import { api } from "@/lib/api";
+import { useLoaded } from "@/lib/loaded";
 import { appSlug } from "@/lib/app-menu";
 import { useText } from "@/lib/language";
 import { authProviders, findPage, menu, menuPath, settingsMenu, type MenuItem } from "@/lib/menu";
 import { channels, names } from "@/lib/notifications";
 import { useStored } from "@/lib/stored";
+
+function MailNavLink({ active, narrow }: { active: boolean; narrow: boolean }) {
+  const t = useText();
+  const { data, reload } = useLoaded(api.mailStatus);
+  useEffect(() => {
+    const refresh = () => void reload();
+    window.addEventListener("surn:mail-changed", refresh);
+    return () => window.removeEventListener("surn:mail-changed", refresh);
+  }, [reload]);
+  return (
+    <NavLink href="/mail" icon={DIconMail} title={t("menu.mail")} active={active} narrow={narrow}
+      badgeSuccess={data?.enabled}
+      badge={data ? t(data.enabled ? "menu.mailOn" : "menu.mailOff") : undefined} />
+  );
+}
 
 /** The sidebar and title around every page of the signed-in panel. */
 export function PanelShell({ children }: { children: ReactNode }) {
@@ -185,6 +202,7 @@ function Item({ item, path, narrow, onWiden }: ItemProps) {
       </span>
     );
   }
+  if ("href" in item && item.href === "/mail") return <MailNavLink active={active} narrow={narrow} />;
   if ("href" in item) return <NavLink href={item.href} icon={item.icon} title={title} active={active} narrow={narrow} />;
   if (item.title === "menu.notifications") return <NavLink href="/notifications/email" icon={item.icon} title={title} active={active} narrow={narrow} />;
   if (item.title === "menu.settings") return <NavLink href="/settings/general" icon={item.icon} title={title} active={active} narrow={narrow} />;

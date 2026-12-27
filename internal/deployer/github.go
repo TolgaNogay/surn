@@ -125,3 +125,21 @@ func exchangeGitHubAppToken(ctx context.Context, client *http.Client, apiURL, ap
 	}
 	return out.Token, nil
 }
+
+// gitCredentials uses the exact configured HTTPS origin, including its port.
+func (d *Deployer) gitCredentials(ctx context.Context, repo string) (string, string) {
+	u, err := url.Parse(repo)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Host == "" {
+		return "", ""
+	}
+	origin := "https://" + strings.ToLower(u.Host)
+	c, err := d.store.GitCredentials(ctx, origin)
+	if err != nil {
+		return "x-access-token", d.githubAccessToken(ctx, repo)
+	}
+	token, err := auth.Unseal(d.dataDir, "git:"+c.Provider+":"+origin, c.SealedToken)
+	if err != nil {
+		return "", ""
+	}
+	return c.Account, string(token)
+}

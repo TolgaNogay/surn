@@ -5,6 +5,7 @@ import {
   DIconList, DIconRefreshCw,
 } from "@dokedu/icons/react";
 import { useCallback, useEffect, useState } from "react";
+import { GitSetup, providerFor } from "@/components/git-setup";
 import { AppDialog } from "@/components/app-dialog";
 import { Field } from "@/components/field";
 import { SearchInput } from "@/components/search-input";
@@ -12,7 +13,7 @@ import { ServiceIcon } from "@/components/service-icon";
 import { Button } from "@/components/ui/button";
 import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { Label } from "@/components/ui/label";
-import { api, type MigrationSource, type ResourceCatalogItem } from "@/lib/api";
+import { api, type GitConnection, type MigrationSource, type ResourceCatalogItem } from "@/lib/api";
 import { catalogDescriptionsTr, defaultResourceCatalog } from "@/lib/catalog";
 import { useLanguage, useText } from "@/lib/language";
 import { matches } from "@/lib/search";
@@ -53,6 +54,13 @@ export function ResourceChooser({ environmentId, onBack, onSaved }: Props) {
   const [category, setCategory] = useState("all");
   const [view, setView] = useState<"list" | "grid">("list");
   const [picked, setPicked] = useState<ResourceCatalogItem | null>(null);
+  const [checking, setChecking] = useState<ResourceCatalogItem | null>(null);
+  const [connection, setConnection] = useState<GitConnection | null>(null);
+  function configure(item: ResourceCatalogItem) {
+    setConnection(null);
+    setChecking(providerFor(item.id) ? item : null);
+    setPicked(providerFor(item.id) ? null : item);
+  }
   const [reloading, setReloading] = useState(false);
   const [githubCount, setGithubCount] = useState(0);
   const [sshCount, setSshCount] = useState(0);
@@ -236,7 +244,7 @@ export function ResourceChooser({ environmentId, onBack, onSaved }: Props) {
               title={t("resource.sectionApps")}
               items={apps}
               view={view}
-              onConfigure={setPicked}
+              onConfigure={configure}
               descOf={descOf}
               statusFor={statusFor}
             />
@@ -247,7 +255,7 @@ export function ResourceChooser({ environmentId, onBack, onSaved }: Props) {
               title={t("resource.sectionDatabases")}
               items={databases}
               view={view}
-              onConfigure={setPicked}
+              onConfigure={configure}
               descOf={descOf}
               statusFor={statusFor}
             />
@@ -259,7 +267,7 @@ export function ResourceChooser({ environmentId, onBack, onSaved }: Props) {
               banner={{ title: t("resource.trademarksTitle"), text: t("resource.trademarksText") }}
               items={services}
               view={view}
-              onConfigure={setPicked}
+              onConfigure={configure}
               descOf={descOf}
               statusFor={statusFor}
             />
@@ -267,9 +275,22 @@ export function ResourceChooser({ environmentId, onBack, onSaved }: Props) {
         </div>
       )}
 
+      {checking && (
+        <GitSetup
+          key={checking.id}
+          item={checking}
+          onClose={() => setChecking(null)}
+          onReady={(account) => {
+            setConnection(account);
+            setPicked(checking);
+            setChecking(null);
+          }}
+        />
+      )}
       {picked && (
         <AppDialog
           key={picked.id}
+          connection={connection}
           environmentId={environmentId}
           template={{ ...picked, description: descOf(picked) }}
           publicIpv4={publicIpv4}

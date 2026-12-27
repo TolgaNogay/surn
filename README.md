@@ -2,7 +2,7 @@
 
 # Surn
 
-**v0.4.2** · [Release notes / Sürüm notları](docs/releases/v0.4.2.md)
+**v0.4.3** · [Release notes / Sürüm notları](docs/releases/v0.4.3.md)
 
 **Kendi sunucunda çalışan, tek binary'li, sıfır kesintili self-hosted dağıtım ve yönetim paneli.**  
 **Self-hosted, single-binary, zero-downtime deployment & infrastructure control panel.**
@@ -43,12 +43,14 @@
 - **Dahili Mail Sunucusu (`/mail`):**
   - Tek tıkla **Stalwart + Roundcube** kurulumu, çoklu domain desteği, otomatik DKIM/SPF/DMARC/BIND kaydı üretimi, Cloudflare DNS aktarımı ve şifre onaylı güvenli silme.
 - **Sunucu Eklentileri & Konteynerler (`/addons`, `/containers`):**
-  - Cloudflare Tunnel, Tailscale, Watchtower, Dozzle, Netdata, CrowdSec + özel eklentiler ve dışarıya port açmadan kimlik doğrulamalı dahili UI proxy (`/api/addons/{id}/ui`).
+  - Cloudflare Tunnel, Tailscale, Dozzle, Netdata, CrowdSec + özel eklentiler ve dışarıya port açmadan kimlik doğrulamalı dahili UI proxy (`/api/addons/{id}/ui`).
   - Tüm Docker konteynerlerini imaj, durum ve portlarıyla izleme ve yönetme ekranı.
 - **MCP Bağlantı Merkezi (`/keys/mcp`):**
   - Claude Code, Cursor, Windsurf, Codex CLI ve Antigravity için istemci kurulum sekmeleri, tek tıkla kopyalanabilir prompt ve 18 dahili MCP aracını canlı JSON-RPC ile test etme.
 
 ### Kurulum ve Çalıştırma
+
+[SSH tüneli, HTTPS ve güvenlik duvarı yapılandırması](docs/panel-https.md)
 
 Derleme için **Go 1.26.12+** ve **Node 24+** (yalnızca derleme aşamasında), dağıtımlar için ise **Git** ve çalışan bir **Docker** motoru (macOS'ta OrbStack / Docker Desktop) gerekir.
 
@@ -118,7 +120,7 @@ make security  # Go govulncheck ve npm audit güvenlik taraması
 - **Built-in Mail Server (`/mail`):**
   - One-click **Stalwart + Roundcube** setup, multi-domain mailboxes, automatic DKIM/SPF/DMARC/BIND generation, and one-click Cloudflare DNS push.
 - **Server Add-ons & Container Manager (`/addons`, `/containers`):**
-  - One-click Cloudflare Tunnel, Tailscale, Watchtower, Dozzle, Netdata, CrowdSec, custom add-ons, and authenticated UI proxying without exposing public ports.
+  - One-click Cloudflare Tunnel, Tailscale, Dozzle, Netdata, CrowdSec, custom add-ons, and authenticated UI proxying without exposing public ports.
 - **MCP Connect Hub (`/keys/mcp`):**
   - Client guides for Claude Code, Cursor, Windsurf, Codex CLI, and Antigravity with copyable prompts and a live JSON-RPC runner for all 18 MCP tools.
 
