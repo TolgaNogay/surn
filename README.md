@@ -2,7 +2,7 @@
 
 # Surn
 
-**v0.4.3** · [Release notes / Sürüm notları](docs/releases/v0.4.3.md)
+**v0.4.4** · [Release notes / Sürüm notları](docs/releases/v0.4.4.md)
 
 **Kendi sunucunda çalışan, tek binary'li, sıfır kesintili self-hosted dağıtım ve yönetim paneli.**  
 **Self-hosted, single-binary, zero-downtime deployment & infrastructure control panel.**

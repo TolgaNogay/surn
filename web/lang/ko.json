@@ -1766,6 +1766,8 @@
   "fullBackup.restoreWarning": "선택한 구성 요소가 백업 데이터로 대체됩니다. 복원 전에 안전 백업이 자동으로 생성됩니다.",
   "fullBackup.confirmRestore": "복원 시작",
   "fullBackup.passwordLabel": "관리자 비밀번호",
+  "news.20.title": "v0.4.4 업데이트 안정성",
+  "news.20.text": "패널 업데이트 중 systemd 재시작 흐름을 수정했습니다. 서비스가 종료되는 동안 새 바이너리가 실패로 잘못 표시되어 롤백되는 문제가 해결되었습니다.",
   "news.19.title": "v0.4.3 보안 및 흐름 개선",
   "news.19.text": "웹 터미널이 엄격한 Origin 검사와 함께 공용 IP 및 신뢰할 수 있는 프록시에서 작동합니다. Roundcube은 직접 포트로 노출되지 않고 noindex가 적용됩니다. 애드온 설치에는 제한 시간, 명확한 오류와 실패한 컨테이너 정리가 추가되었습니다. GitHub App에는 HTTPS 요구사항 안내가 표시되고 Sponsors는 iframe 대신 안정적인 직접 링크를 사용합니다.",
   "news.18.title": "전체 사이트 / 서버 백업 및 복원 (v0.4.2)",

@@ -7,7 +7,7 @@ Security updates and patches are provided for the latest minor release line:
 | Version | Supported |
 |---|---|
 | `0.4.x` | Yes |
-| `< 0.4.0` | No (upgrade to `0.4.3+`) |
+| `< 0.4.0` | No (upgrade to `0.4.4+`) |
 
 ## Reporting a Vulnerability
 

@@ -1766,6 +1766,8 @@
   "fullBackup.restoreWarning": "Les composants sélectionnés seront remplacés. Une sauvegarde de sécurité est créée automatiquement avant.",
   "fullBackup.confirmRestore": "Lancer la restauration",
   "fullBackup.passwordLabel": "Mot de passe administrateur",
+  "news.20.title": "Mises à jour plus fiables dans v0.4.4",
+  "news.20.text": "Le redémarrage systemd pendant les mises à jour du panneau est corrigé. Les nouveaux binaires ne sont plus marqués à tort comme échoués pendant l’arrêt du service.",
   "news.19.title": "Améliorations de sécurité et des flux v0.4.3",
   "news.19.text": "Les terminaux web prennent en charge les IP publiques et les proxys de confiance avec un contrôle strict de l’origine. Roundcube n’est plus exposé par un port direct et est marqué noindex ; les installations d’extensions ont des délais, des erreurs claires et nettoient les conteneurs incomplets. GitHub App explique l’exigence HTTPS et Sponsors utilise un lien direct fiable au lieu d’un iframe.",
   "news.18.title": "Sauvegarde et restauration complète du serveur (v0.4.2)",
