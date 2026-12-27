@@ -1766,6 +1766,8 @@
   "fullBackup.restoreWarning": "Ausgewählte Komponenten werden überschrieben. Zuvor wird automatisch eine Sicherheitssicherung erstellt.",
   "fullBackup.confirmRestore": "Wiederherstellung starten",
   "fullBackup.passwordLabel": "Admin-Passwort",
+  "news.20.title": "Zuverlässigere Updates in v0.4.4",
+  "news.20.text": "Der systemd-Neustart während Panel-Updates wurde korrigiert. Neue Binärdateien werden beim Herunterfahren des Dienstes nicht mehr fälschlich als fehlgeschlagen markiert.",
   "news.19.title": "Sicherheits- und Ablaufverbesserungen in v0.4.3",
   "news.19.text": "Webterminals unterstützen jetzt öffentliche IPs und vertrauenswürdige Proxys mit strenger Origin-Prüfung. Roundcube ist nicht mehr direkt über einen Port erreichbar und wird nicht indexiert; Add-on-Installationen haben Timeouts, klare Fehler und bereinigen fehlerhafte Container. Die GitHub-App-Einrichtung erklärt die HTTPS-Anforderung und Sponsors verwendet einen direkten Link statt eines Iframes.",
   "news.18.title": "Vollständige Server- / Website-Sicherung (v0.4.2)",

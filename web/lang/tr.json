@@ -1766,6 +1766,8 @@
   "fullBackup.restoreWarning": "Seçilen bileşenler yedekteki verilerle değiştirilecektir. İşlemden önce otomatik olarak bir güvenlik yedeği alınır.",
   "fullBackup.confirmRestore": "Geri Yüklemeyi Başlat",
   "fullBackup.passwordLabel": "Yönetici Şifresi",
+  "news.20.title": "v0.4.4 Güncelleme Güvenilirliği",
+  "news.20.text": "Panel güncellemelerinde systemd yeniden başlatma akışı düzeltildi. Yeni binary artık servis kapanırken yanlışlıkla başarısız sayılmıyor ve güvenli rollback tetiklenmiyor.",
   "news.19.title": "v0.4.3 Güvenlik ve Akış İyileştirmeleri",
   "news.19.text": "Web terminali artık public IP ve güvenilir proxy üzerinden güvenli origin kontrolüyle çalışıyor. Roundcube doğrudan porttan açılmıyor ve indekslenmiyor; eklenti kurulumlarında timeout, gerçek hata bildirimi ve bozuk container temizliği var. GitHub App kurulumu HTTPS uyarısı gösteriyor, Sponsor iframe yerine güvenilir bağlantı kullanıyor.",
   "news.18.title": "Tam Sunucu / Site Yedeği & Geri Yükleme (v0.4.2)",
