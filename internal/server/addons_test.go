@@ -2,9 +2,12 @@ package server
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"time"
 
 	"surn/internal/addons"
+	"surn/internal/store"
 )
 
 func TestAddonsLifecycle(t *testing.T) {
@@ -65,15 +68,15 @@ func TestAddonsLifecycle(t *testing.T) {
 
 	var customStarted bool
 	s.addonHooks.StartCustom = func(_ context.Context, _ string, spec addons.CustomSpec) error {
-		if spec.Image != "containrrr/watchtower:latest" {
+		if spec.Image != "nginx:alpine" {
 			t.Fatalf("unexpected custom image: %s", spec.Image)
 		}
 		customStarted = true
 		return nil
 	}
 	custom := c.post("/api/addons/custom", values{
-		"name":  "Watchtower",
-		"image": "containrrr/watchtower:latest",
+		"name":  "Nginx",
+		"image": "nginx:alpine",
 	})
 	if custom.status != 201 || !customStarted {
 		t.Fatalf("create custom addon: status=%d body=%v", custom.status, custom.body)
@@ -82,5 +85,24 @@ func TestAddonsLifecycle(t *testing.T) {
 	doz := c.post("/api/addons/dozzle/install", values{})
 	if doz.status != 200 {
 		t.Fatalf("install tokenless addon dozzle: status=%d body=%v", doz.status, doz.body)
+	}
+}
+
+func TestRetiredAddonIsNotCustom(t *testing.T) {
+	c := newClient(t)
+	c.register()
+	s := newServer(c.st, c.deploys, c.dir, 10*time.Second)
+	s.addonHooks.Status = func(context.Context, string, string) addons.RuntimeStatus { return addons.RuntimeStatus{} }
+	c.serve(s)
+	if _, err := c.st.SaveServerAddon(t.Context(), store.ServerAddon{ID: "retired", Enabled: true}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	list := c.send("GET", "/api/addons", nil)
+	c.wantStatus(list, 200)
+	if strings.Contains(list.raw, "retired") || !strings.Contains(list.raw, "dozzle") {
+		t.Fatal("unexpected catalog")
+	}
+	for _, action := range []string{"install", "update"} {
+		c.wantStatus(c.post("/api/addons/retired/"+action, values{}), 404)
 	}
 }

@@ -48,6 +48,7 @@ it("says so when the codes cannot be copied", async () => {
   await user.click(await screen.findByRole("button", { name: "Aç" }));
   await user.type(await screen.findByLabelText("Uygulamadaki 6 haneli kod"), "123456");
   await user.type(screen.getByLabelText("Şifren"), "gizli{Enter}");
+  Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
   const write = vi.spyOn(navigator.clipboard, "writeText");
   await user.click(await screen.findByRole("button", { name: "Kopyala" }));
   expect(write).toHaveBeenCalledWith("AAAA-BBBB\nCCCC-DDDD");

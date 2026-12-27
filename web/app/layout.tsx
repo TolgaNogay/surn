@@ -12,6 +12,10 @@ const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin", "lat
 export const metadata: Metadata = {
   description: "Deploy panel for your own server",
   robots: { index: false, follow: false },
+  icons: {
+    icon: [{ url: "https://surn.dev/icons/icon-512.png", type: "image/png", sizes: "512x512" }],
+    shortcut: ["https://surn.dev/icons/icon-512.png"],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

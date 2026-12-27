@@ -9,6 +9,7 @@ import { SettingsCard } from "@/components/settings-card";
 import { Button } from "@/components/ui/button";
 import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { api, ApiError, toApiError } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
 import { fieldTexts } from "@/lib/text";
@@ -141,7 +142,7 @@ export function GeneralSettings() {
   async function copy(which: "ipv4" | "ipv6", value: string) {
     if (!value) return;
     try {
-      await navigator.clipboard.writeText(value);
+      if (!(await copyToClipboard(value))) throw new Error("copy failed");
       setCopied(which);
       setTimeout(() => setCopied((cur) => (cur === which ? null : cur)), 2000);
     } catch {

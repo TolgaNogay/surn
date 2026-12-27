@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { FormError } from "@/components/auth-shell";
+import { copyToClipboard } from "@/lib/clipboard";
 import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
 import { LoadError } from "@/components/load-error";
@@ -315,7 +316,7 @@ export function TeamMembersPage({ focusInvites = false }: { focusInvites?: boole
 
   async function copyInvite(id: number, token: string) {
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/register?invite=${token}`);
+      if (!(await copyToClipboard(`${window.location.origin}/register?invite=${token}`))) throw new Error("copy failed");
       setCopiedId(id);
       setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500);
     } catch {
@@ -527,7 +528,7 @@ export function TeamAuditPage() {
 
   async function copyRow(key: string, text: string) {
     try {
-      await navigator.clipboard.writeText(text);
+      if (!(await copyToClipboard(text))) throw new Error("copy failed");
       setCopiedKey(key);
       setTimeout(() => setCopiedKey((c) => (c === key ? null : c)), 1200);
     } catch {

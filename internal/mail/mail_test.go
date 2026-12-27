@@ -88,3 +88,19 @@ func TestGenerateDKIMAndVerifyDNS(t *testing.T) {
 		t.Fatalf("expected DKIM record value to contain pubkey")
 	}
 }
+
+func TestDockerObjectMissing(t *testing.T) {
+	for _, msg := range []string{
+		"docker network: Error response from daemon: network surn-mail-net not found",
+		"docker network: Error: No such network: surn-mail-net",
+	} {
+		if !dockerObjectMissing(msg, "network", "surn-mail-net") {
+			t.Errorf("missing network not recognized: %s", msg)
+		}
+	}
+	for _, msg := range []string{"network other not found", "docker: executable file not found", "permission denied"} {
+		if dockerObjectMissing(msg, "network", "surn-mail-net") {
+			t.Errorf("unexpected missing network: %s", msg)
+		}
+	}
+}

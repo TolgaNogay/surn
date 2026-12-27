@@ -9,6 +9,7 @@ import { PasswordInput } from "@/components/password-input";
 import { QrCode } from "@/components/qr-code";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, toApiError, type TwoFactorSetup, type TwoFactorStatus } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useText } from "@/lib/language";
 import { fieldTexts } from "@/lib/text";
 
@@ -204,7 +205,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   async function copy() {
     setError(null);
     try {
-      await navigator.clipboard.writeText(text);
+      if (!(await copyToClipboard(text))) throw new Error("copy failed");
       setCopied(true);
     } catch {
       setCopied(false);

@@ -55,14 +55,16 @@ export function Sponsor() {
                   <span className="block text-sm font-semibold text-white">{t("sponsor.github")}</span>
                   <span className="mt-0.5 block text-xs text-[#c8f0e4]">{t("sponsor.githubText")}</span>
                 </a>
-                <iframe
-                  src={`${supportLinks.github.replace(/\/$/, "")}/button`}
+                <a
+                  href={supportLinks.github}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   title={t("sponsor.github")}
-                  height="32"
-                  width="114"
-                  loading="lazy"
-                  className="shrink-0 rounded-md border-0"
-                />
+                  className={buttonVariants({ size: "sm" })}
+                >
+                  {t("sponsor.github")}
+                  <DIconExternalLink className="size-3.5" />
+                </a>
               </div>
             )}
 

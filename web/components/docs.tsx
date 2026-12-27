@@ -7,6 +7,7 @@ import { RichText } from "@/components/rich-text";
 import { SearchInput } from "@/components/search-input";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useText } from "@/lib/language";
+import { copyToClipboard } from "@/lib/clipboard";
 import { matches } from "@/lib/search";
 import type { Key } from "@/lib/text";
 import { cn } from "@/lib/utils";
@@ -35,7 +36,7 @@ function Command({value}:{value:string}){
  <div className="flex items-center justify-between gap-3 border-b px-4 py-2">
  <span className="text-xs text-muted-foreground">{t("docsGuide.terminal")}</span>
  <Button size="icon-sm" variant="ghost" aria-label={t(copied?"docsGuide.copied":"docsGuide.copy")} onClick={async()=>{
- try{await navigator.clipboard.writeText(value);setCopied(true);setFailed(false);clearTimeout(timer.current);timer.current=setTimeout(()=>setCopied(false),2000);}
+ try{if(!(await copyToClipboard(value)))throw new Error("copy failed");setCopied(true);setFailed(false);clearTimeout(timer.current);timer.current=setTimeout(()=>setCopied(false),2000);}
  catch{setFailed(true);}
  }}>{copied?<DIconCheck/>:<DIconCopy/>}</Button>
  </div>

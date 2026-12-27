@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { useApp } from "@/components/app";
+import { copyToClipboard } from "@/lib/clipboard";
 import { AppForm } from "@/components/app-form";
 import { AppFiles, AppTerminal, AppUsage } from "@/components/app-inspect";
 import { AppBackups } from "@/components/app-backups";
@@ -241,7 +242,7 @@ function Danger() {
 
   async function copyAppName() {
     try {
-      await navigator.clipboard.writeText(app.name);
+      if (!(await copyToClipboard(app.name))) throw new Error("copy failed");
       setNameCopied(true);
       setCopyError(false);
     } catch {

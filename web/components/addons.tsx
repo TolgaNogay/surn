@@ -12,11 +12,11 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { api, toApiError, type ApiError, type ServerAddon } from "@/lib/api";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
+import { cn } from "@/lib/utils";
 
-const EXAMPLE_CUSTOM_NAME = "Watchtower";
-const EXAMPLE_CUSTOM_IMAGE = "containrrr/watchtower:latest";
-const EXAMPLE_CUSTOM_PORTS = "9001:9001";
-const EXAMPLE_CUSTOM_COMMAND = "--interval 300";
+const EXAMPLE_CUSTOM_NAME = "Nginx";
+const EXAMPLE_CUSTOM_IMAGE = "nginx:alpine";
+const EXAMPLE_CUSTOM_PORTS = "9001:80";
 
 const ADDON_PORTS: Record<string, number> = {
   dozzle: 8888,
@@ -36,10 +36,6 @@ const ADDON_COPY = {
     tokenLabel: "addons.tailscale.tokenLabel",
     tokenHint: "addons.tailscale.tokenHint",
   },
-  watchtower: {
-    name: "addons.watchtower.name",
-    desc: "addons.watchtower.desc",
-  },
   dozzle: {
     name: "addons.dozzle.name",
     desc: "addons.dozzle.desc",
@@ -57,7 +53,6 @@ const ADDON_COPY = {
 const ADDON_LOGOS: Record<string, string> = {
   cloudflared: "/logos/cloudflare.svg",
   tailscale: "/logos/tailscale.svg",
-  watchtower: "/logos/watchtower.svg",
   dozzle: "/logos/dozzle.svg",
   netdata: "/logos/netdata.svg",
   crowdsec: "/logos/crowdsec.svg",
@@ -69,7 +64,7 @@ function AddonLogo({ id }: { id: string }) {
     return (
       <span className="grid size-10 shrink-0 place-items-center rounded-xl border bg-background p-1.5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="" width={24} height={24} className="size-6 object-contain" />
+        <img src={src} alt="" width={24} height={24} className={cn("size-6 object-contain", id === "tailscale" && "dark:invert")} />
       </span>
     );
   }
@@ -102,6 +97,9 @@ export function AddonsPage() {
       await reload();
     } catch (e) {
       setFailure(toApiError(e));
+      // The container may have been created before a later setup step failed.
+      // Refresh the runtime state so the card never remains visually stale.
+      await reload().catch(() => undefined);
     } finally {
       setBusyKey(null);
     }
@@ -341,7 +339,6 @@ function NewCustomAddonDialog({ onClose, onSaved }: { onClose: () => void; onSav
           <Field
             name="command"
             label={t("addons.commandLabel")}
-            placeholder={EXAMPLE_CUSTOM_COMMAND}
             value={command}
             onChange={(e) => setCommand(e.target.value)}
           />
@@ -383,6 +380,7 @@ function ConfigureAddonDialog({
   return (
     <FormDialog
       icon={DIconSparkles}
+      headerIcon={addon.id === "tailscale" ? <AddonLogo id={addon.id} /> : undefined}
       title={copy ? t(copy.name) : addon.name || addon.id}
       text={copy ? t(copy.desc) : addon.description || addon.image}
       submitLabel={t("addons.install")}

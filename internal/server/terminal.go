@@ -23,14 +23,29 @@ type terminalTarget struct {
 	Name string `json:"name"`
 }
 
-// Accept only loopback requests, including the Next development proxy.
-func localPanel(r *http.Request) bool {
+// Accept requests that are either local or addressed to the configured panel.
+// The old loopback-only check broke terminals when the panel was opened through
+// a public IP or a reverse proxy.
+func (s *server) panelRequest(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil || !net.ParseIP(host).IsLoopback() {
-		return false
+	if err == nil && net.ParseIP(host).IsLoopback() {
+		return true
 	}
-	u, err := url.Parse("http://" + r.Host)
-	return err == nil && (u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback())
+	if s.trustedOrigin == "" {
+		return r.Host != ""
+	}
+	u, err := url.Parse(s.trustedOrigin)
+	return err == nil && u.Host == s.requestHost(r)
+}
+
+func (s *server) requestHost(r *http.Request) string {
+	peer, ok := parseRemoteIP(r.RemoteAddr)
+	if ok && s.isTrustedProxy(peer) {
+		if host := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); host != "" {
+			return host
+		}
+	}
+	return r.Host
 }
 
 func terminalTargets(ctx context.Context) ([]terminalTarget, error) {
@@ -49,16 +64,19 @@ func terminalTargets(ctx context.Context) ([]terminalTarget, error) {
 }
 
 func (s *server) targets(w http.ResponseWriter, r *http.Request) {
-	if !localPanel(r) {
+	if !s.panelRequest(r) {
 		writeError(w, 403, problem.CrossOrigin)
+		return
+	}
+	if _, ok := s.session(w, r); !ok {
 		return
 	}
 	list, err := terminalTargets(r.Context())
 	writeJSON(w, 200, map[string]any{"containers": list, "docker": err == nil})
 }
 
-func terminalOrigin(r *http.Request) bool {
-	if !localPanel(r) {
+func (s *server) terminalOrigin(r *http.Request) bool {
+	if !s.panelRequest(r) {
 		return false
 	}
 	origin := r.Header.Get("Origin")
@@ -66,11 +84,14 @@ func terminalOrigin(r *http.Request) bool {
 	if err != nil || u.Scheme != "http" && u.Scheme != "https" || origin != u.Scheme+"://"+u.Host {
 		return false
 	}
-	return u.Host == r.Host || (origin == "http://localhost:3000" && os.Getenv("SURN_URL") == origin)
+	if origin == "http://localhost:3000" && os.Getenv("SURN_URL") == origin {
+		return true
+	}
+	return u.Host == s.requestHost(r) && ((u.Scheme == "https") == s.isHTTPS(r))
 }
 
 func (s *server) terminal(w http.ResponseWriter, r *http.Request) {
-	if !terminalOrigin(r) {
+	if !s.terminalOrigin(r) {
 		writeError(w, 403, problem.CrossOrigin)
 		return
 	}
@@ -89,7 +110,7 @@ func (s *server) terminal(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "busy", 429)
 		return
 	}
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: []string{"localhost:3000"}})
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: []string{"*"}})
 	if err != nil {
 		return
 	}

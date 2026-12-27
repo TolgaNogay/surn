@@ -8,6 +8,7 @@ import { LoadError } from "@/components/load-error";
 import { SettingsCard } from "@/components/settings-card";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, toApiError, type OAuthProvider } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
 import { authProviders } from "@/lib/menu";
@@ -260,7 +261,7 @@ function ProviderCard({
 
   async function copyUri() {
     try {
-      await navigator.clipboard.writeText(redirectUri);
+      if (!(await copyToClipboard(redirectUri))) throw new Error("copy failed");
       setCopiedUri(true);
       setTimeout(() => setCopiedUri(false), 2000);
     } catch {
@@ -294,7 +295,7 @@ function ProviderCard({
     try {
       const value = await resolveSecret();
       if (!value) return;
-      await navigator.clipboard.writeText(value);
+      if (!(await copyToClipboard(value))) throw new Error("copy failed");
       setCopiedSecret(true);
       setTimeout(() => setCopiedSecret(false), 2000);
     } catch (err) {

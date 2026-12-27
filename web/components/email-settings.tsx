@@ -10,6 +10,7 @@ import { SettingsCard } from "@/components/settings-card";
 import { Button } from "@/components/ui/button";
 import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { api, ApiError, toApiError, type SMTPServer } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
 import { fieldTexts } from "@/lib/text";
@@ -205,7 +206,7 @@ export function EmailSettings() {
     try {
       const value = await revealSecret(kind);
       if (!value) return;
-      await navigator.clipboard.writeText(value);
+      if (!(await copyToClipboard(value))) throw new Error("copy failed");
       setCopiedKey(kind);
       setTimeout(() => setCopiedKey((cur) => (cur === kind ? null : cur)), 2000);
     } catch (err) {

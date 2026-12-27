@@ -89,11 +89,11 @@ func (d *Deployer) deployRemote(ctx context.Context, dep store.Deployment, app s
 	default:
 		repoURL := app.Repo
 		gitEnv := ""
-		if tok := d.githubAccessToken(ctx, app.Repo); tok != "" {
+		if username, tok := d.gitCredentials(ctx, app.Repo); tok != "" {
 			if u, err := url.Parse(repoURL); err == nil && u.Scheme == "https" {
 				// Configuration through the environment never persists the token in
 				// .git/config or the image build context.
-				basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + tok))
+				basic := base64.StdEncoding.EncodeToString([]byte(username + ":" + tok))
 				gitEnv = "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=" + shellLiteral("http.https://"+u.Host+"/.extraheader") + " GIT_CONFIG_VALUE_0=" + shellLiteral("Authorization: Basic "+basic) + " "
 			}
 		}

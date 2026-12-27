@@ -12,6 +12,7 @@ import { RichText } from "@/components/rich-text";
 import { SessionGate } from "@/components/session-gate";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api, ApiError, toApiError, type PublicAuthProvider } from "@/lib/api";
+import { addonReturnPath } from "@/lib/addon-return";
 import { useText } from "@/lib/language";
 
 export default function LoginPage() {
@@ -25,6 +26,16 @@ export default function LoginPage() {
 function LoginForm() {
   const t = useText();
   const router = useRouter();
+  const [returnTo] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return addonReturnPath(new URLSearchParams(window.location.search).get("redirect") ?? "");
+  });
+
+  function finishLogin() {
+    if (returnTo) window.location.replace(returnTo);
+    else router.replace("/");
+  }
+
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<ApiError | null>(() => {
@@ -60,7 +71,7 @@ function LoginForm() {
     setBusy(true);
     try {
       await api.login(login, password, code);
-      router.replace("/");
+      finishLogin();
     } catch (e) {
       setBusy(false);
       const codeNeeded = e instanceof ApiError && e.codeNeeded;
@@ -242,7 +253,7 @@ function LoginForm() {
             {providers.map((p) => (
               <a
                 key={p.provider}
-                href={`/auth/${p.provider}`}
+                href={`/auth/${p.provider}${returnTo ? "?redirect=" + encodeURIComponent(returnTo) : ""}`}
                 className={buttonVariants({
                   variant: "secondary",
                   size: "lg",
@@ -256,7 +267,7 @@ function LoginForm() {
           </div>
         </div>
       )}
-      <PasskeyLogin disabled={busy} onBusy={setBusy} onSuccess={() => router.replace("/")} />
+      <PasskeyLogin disabled={busy} onBusy={setBusy} onSuccess={finishLogin} />
       <p className="mt-6 rounded-xl border border-dashed bg-muted/20 p-3 text-xs leading-relaxed text-muted-foreground">
         <RichText text={t("login.forgot")} />
       </p>

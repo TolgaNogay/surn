@@ -12,6 +12,7 @@ import { SettingsCard } from "@/components/settings-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { api, ApiError, toApiError, type MailOverview } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
 
@@ -121,7 +122,7 @@ export function MailPage() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [infoDomainId, setInfoDomainId] = useState<number | null>(null);
   const [expandedDns, setExpandedDns] = useState<Record<number, boolean>>({});
-  const [serviceConfigOpen, setServiceConfigOpen] = useState<boolean | null>(null);
+  const [isServiceConfigOpen, setServiceConfigOpen] = useState(false);
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [creatingBoxDomainId, setCreatingBoxDomainId] = useState<number | null>(null);
   const [editingBox, setEditingBox] = useState<MailOverview["mailboxes"][number] | null>(null);
@@ -185,14 +186,13 @@ export function MailPage() {
   }
 
   const { service, disk, availableDomains, domains, mailboxes, port25Open } = data;
-  const isServiceConfigOpen = serviceConfigOpen ?? !service.enabled;
   const hostname = hostnameDraft ?? (service.hostname || (availableDomains[0] ? `mail.${availableDomains[0]}` : ""));
   const rcEnabled = rcEnabledDraft ?? service.roundcubeEnabled;
   const rcDomain = rcDomainDraft ?? service.roundcubeDomain;
 
   async function copy(key: string, value: string) {
     try {
-      await navigator.clipboard.writeText(value);
+      if (!(await copyToClipboard(value))) throw new Error("copy failed");
       setCopiedKey(key);
       setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1500);
     } catch {
@@ -211,7 +211,9 @@ export function MailPage() {
         roundcubeEnabled: rcEnabled,
         roundcubeDomain: rcDomain.trim(),
       });
+      window.dispatchEvent(new Event("surn:mail-changed"));
       await reload();
+      setServiceConfigOpen(false);
       setInstalledNote(true);
     } catch (e) {
       setFailure(toApiError(e));
@@ -230,6 +232,9 @@ export function MailPage() {
     setFailure(null);
     try {
       await api.disableMail(purge);
+      window.dispatchEvent(new Event("surn:mail-changed"));
+      setServiceConfigOpen(false);
+      setInstalledNote(false);
       setConfirmPurge(false);
       await reload();
     } catch (e) {
@@ -276,10 +281,9 @@ export function MailPage() {
   }
 
   const unaddedDomains = availableDomains.filter((h) => !domains.some((d) => d.domain === h));
-  const roundcubeUrl =
-    typeof window !== "undefined"
-      ? `http://${service.roundcubeDomain || window.location.hostname}:18081`
-      : "http://localhost:18081";
+  const roundcubeUrl = service.roundcubeDomain
+    ? `${service.roundcubeDomain.endsWith(".localhost") ? "http" : "https"}://${service.roundcubeDomain}`
+    : "";
   const hasVerifiedDomain = domains.some((d) => d.dnsVerified);
 
   return (
@@ -339,22 +343,30 @@ export function MailPage() {
               <span className="rounded-md border border-border bg-muted/60 px-2 py-0.5 font-mono text-xs text-muted-foreground">
                 {t("mail.diskFree", { free: formatMB(disk.freeMb), total: formatMB(disk.totalMb) })}
               </span>
-              <span
-                className={
-                  port25Open
-                    ? "rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-700 dark:text-emerald-300"
-                    : "rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300"
-                }
-              >
-                {t(port25Open ? "mail.port25Open" : "mail.port25Closed")}
-              </span>
+              {service.enabled && (
+                <span
+                  className={
+                    port25Open
+                      ? "rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-700 dark:text-emerald-300"
+                      : "rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300"
+                  }
+                >
+                  {t(port25Open ? "mail.port25Open" : "mail.port25Closed")}
+                </span>
+              )}
             </div>
-            <p className="text-xs text-muted-foreground">{t("mail.serviceHint")}</p>
+            <p className="text-xs text-muted-foreground">{t(service.enabled ? "mail.serviceHint" : "mail.disabledHint")}</p>
           </div>
 
+          {!service.enabled && !isServiceConfigOpen && (
+            <Button type="button" onClick={() => setServiceConfigOpen(true)}>
+              <DIconMail className="size-4" />
+              {t("mail.openSetup")}
+            </Button>
+          )}
           {service.enabled && (
             <div className="flex flex-wrap items-center gap-2">
-              {service.roundcubeEnabled && (
+              {service.roundcubeEnabled && roundcubeUrl && (
                 <a
                   href={roundcubeUrl}
                   target="_blank"
@@ -440,8 +452,8 @@ export function MailPage() {
                   {t(confirmPurge ? "mail.confirmPurge" : "mail.purge")}
                 </Button>
               )}
-              {confirmPurge && (
-                <Button type="button" variant="ghost" disabled={busy} onClick={() => setConfirmPurge(false)}>
+              {(!service.enabled || confirmPurge) && (
+                <Button type="button" variant="ghost" disabled={busy} onClick={() => service.enabled ? setConfirmPurge(false) : setServiceConfigOpen(false)}>
                   {t("action.cancel")}
                 </Button>
               )}
@@ -464,7 +476,7 @@ export function MailPage() {
         )}
       </SettingsCard>
 
-      {!service.enabled ? (
+      {!service.enabled ? isServiceConfigOpen && (
         <SettingsCard title={t("mail.setupGuideTitle")}>
           <ol className="space-y-2.5 text-sm text-muted-foreground">
             <li>{`1. ${t("mail.setupGuide1")}`}</li>
@@ -751,7 +763,7 @@ export function MailPage() {
                               <p className="text-xs text-muted-foreground">{mb.fullName}</p>
                             </div>
                             <div className="flex items-center gap-2">
-                              {service.roundcubeEnabled && (
+                              {service.roundcubeEnabled && roundcubeUrl && (
                                 <a
                                   href={`${roundcubeUrl}?_user=${encodeURIComponent(mb.email)}`}
                                   target="_blank"
@@ -939,7 +951,7 @@ function MailboxPasswordField({
   async function copyGenerated() {
     if (!value) return;
     try {
-      await navigator.clipboard.writeText(value);
+      if (!(await copyToClipboard(value))) throw new Error("copy failed");
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {

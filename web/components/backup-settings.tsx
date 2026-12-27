@@ -15,6 +15,7 @@ import {
 } from "@dokedu/icons/react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { FormError } from "@/components/auth-shell";
+import { copyToClipboard } from "@/lib/clipboard";
 import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
 import { FullBackupPanel } from "@/components/full-backup-panel";
@@ -270,7 +271,7 @@ export function BackupSettings() {
   async function copyText(key: string, text: string) {
     if (!text) return;
     try {
-      await navigator.clipboard.writeText(text);
+      if (!(await copyToClipboard(text))) throw new Error("copy failed");
       setCopiedId(key);
       setTimeout(() => setCopiedId((prev) => (prev === key ? null : prev)), 1800);
     } catch {
@@ -284,7 +285,10 @@ export function BackupSettings() {
 
   return (
     <div className="space-y-6">
-      <FullBackupPanel />
+      <FullBackupPanel
+        onConfigureS3={() => setS3Open(true)}
+        s3Configured={data.s3.enabled && data.s3.validated}
+      />
 
       <SettingsCard title={t("backupSettings.instanceTitle")}>
         <div className="space-y-5">
@@ -946,7 +950,7 @@ function S3StorageDialog({
       val = res;
     }
     if (!val) return;
-    await navigator.clipboard.writeText(val);
+    if (!(await copyToClipboard(val))) throw new Error("copy failed");
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   }

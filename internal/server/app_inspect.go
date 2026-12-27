@@ -16,8 +16,11 @@ import (
 const maxFileDownloadBytes = 25 << 20
 
 func (s *server) appTerminal(w http.ResponseWriter, r *http.Request) {
-	if !localPanel(r) {
+	if !s.panelRequest(r) {
 		writeError(w, http.StatusForbidden, problem.CrossOrigin)
+		return
+	}
+	if _, ok := s.session(w, r); !ok {
 		return
 	}
 	a, err := s.store.App(r.Context(), pathID(r))

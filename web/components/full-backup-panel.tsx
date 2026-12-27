@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  DIconBox, DIconFolder, DIconGlobe, DIconMail, DIconServer, DIconDatabase, DIconHistory,
   DIconCheck,
   DIconChevronLeft,
   DIconChevronRight,
@@ -56,11 +57,14 @@ function parseManifest(raw: string): FullBackupManifest | null {
   }
 }
 
-export function FullBackupPanel() {
+export function FullBackupPanel({ onConfigureS3, s3Configured }: { onConfigureS3: () => void; s3Configured: boolean }) {
   const t = useText();
   const { language } = useLanguage();
   const [offset, setOffset] = useState(0);
-  const loader = useCallback(() => api.fullBackups(fullPageSize, offset), [offset]);
+  const loader = useCallback(async () => {
+    const page = await api.fullBackups(fullPageSize, offset);
+    return { ...page, s3Ready: s3Configured && page.s3Ready };
+  }, [offset, s3Configured]);
   const { data, reload } = useLoaded(loader);
 
   const [includeDb, setIncludeDb] = useState(true);
@@ -162,6 +166,7 @@ export function FullBackupPanel() {
     }
   }
 
+  const latest = offset === 0 ? data.executions.find((item) => item.status === "success") : undefined;
   const total = data.totalExecutions;
   const pageStart = total === 0 ? 0 : offset + 1;
   const pageEnd = Math.min(offset + data.executions.length, total);
@@ -170,48 +175,21 @@ export function FullBackupPanel() {
   return (
     <SettingsCard
       title={t("fullBackup.title")}
-      action={
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".tar.gz,.tgz,application/gzip"
-            className="hidden"
-            onChange={(e) => void handleArchiveUpload(e)}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            disabled={running}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {t("fullBackup.uploadRestore")}
-          </Button>
-          <Button
-            type="button"
-            disabled={running || noneSelected}
-            onClick={() => void runFullBackup()}
-          >
-            <DIconPlus className="size-4" />
-            {running ? t("fullBackup.running") : t("fullBackup.runNow")}
-          </Button>
-        </div>
-      }
     >
       <div className="space-y-5">
         <p className="text-sm text-muted-foreground">{t("fullBackup.description")}</p>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-          <SummaryPill label={t("fullBackup.statProjects")} value={data.summary.projects} />
-          <SummaryPill label={t("fullBackup.statApps")} value={data.summary.apps} />
-          <SummaryPill label={t("fullBackup.statDomains")} value={data.summary.domains} />
-          <SummaryPill label={t("fullBackup.statMailDomains")} value={data.summary.mailDomains} />
-          <SummaryPill label={t("fullBackup.statMailboxes")} value={data.summary.mailboxes} />
-          <SummaryPill label={t("fullBackup.statVolumes")} value={data.summary.volumes} />
+        <div className="flex flex-wrap gap-2">
+          <SummaryPill icon={DIconFolder} label={t("fullBackup.statProjects")} value={data.summary.projects} />
+          <SummaryPill icon={DIconBox} label={t("fullBackup.statApps")} value={data.summary.apps} />
+          <SummaryPill icon={DIconGlobe} label={t("fullBackup.statDomains")} value={data.summary.domains} />
+          <SummaryPill icon={DIconMail} label={t("fullBackup.statMailDomains")} value={data.summary.mailDomains} />
+          <SummaryPill icon={DIconServer} label={t("fullBackup.statMailboxes")} value={data.summary.mailboxes} />
+          <SummaryPill icon={DIconDatabase} label={t("fullBackup.statVolumes")} value={data.summary.volumes} />
         </div>
 
         <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">{t("fullBackup.scopesTitle")}</p>
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <h3 className="text-sm font-semibold">{t("fullBackup.scopesTitle")}</h3>
+          <div className="grid gap-2.5 sm:grid-cols-2">
             <ScopeCheckbox
               checked={includeDb}
               onChange={setIncludeDb}
@@ -236,13 +214,45 @@ export function FullBackupPanel() {
               title={t("fullBackup.scopeVolumes")}
               hint={t("fullBackup.scopeVolumesHint")}
             />
-            <ScopeCheckbox
-              checked={uploadToS3 && data.s3Ready}
-              disabled={!data.s3Ready}
-              onChange={setUploadToS3}
-              title={t("fullBackup.scopeS3")}
-              hint={data.s3Ready ? t("fullBackup.scopeS3Hint") : t("fullBackup.scopeS3Unavailable")}
-            />
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold">{t("fullBackup.destination")}</h3>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <div className="flex items-start gap-2.5 rounded-lg border bg-muted/30 p-3">
+              <DIconServer className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              <div>
+                <p className="text-sm font-medium">{t("fullBackup.local")}</p>
+                <p className="text-xs text-muted-foreground">{t("fullBackup.localHint")}</p>
+              </div>
+            </div>
+            {data.s3Ready ? (
+              <ScopeCheckbox
+                checked={uploadToS3}
+                onChange={setUploadToS3}
+                title={t("fullBackup.scopeS3")}
+                hint={t("fullBackup.scopeS3Hint")}
+              />
+            ) : (
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
+                <DIconCloud className="size-4 text-muted-foreground" />
+                <p className="min-w-32 flex-1 text-xs text-muted-foreground">{t("fullBackup.scopeS3Unavailable")}</p>
+                <Button type="button" variant="outline" size="sm" onClick={onConfigureS3}>
+                  {t("backupSettings.openS3")}
+                </Button>
+              </div>
+            )}
+          </div>
+          <div className="flex justify-end pt-2">
+            <Button
+              type="button"
+              disabled={running || noneSelected}
+              onClick={() => void runFullBackup()}
+            >
+              <DIconPlus className="size-4" />
+              {running ? t("fullBackup.running") : t("fullBackup.runNow")}
+            </Button>
           </div>
         </div>
 
@@ -260,8 +270,38 @@ export function FullBackupPanel() {
 
         <FormError problem={failure} />
 
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-5">
+          <div>
+            <h3 className="text-sm font-semibold">{t("fullBackup.history")}</h3>
+            {latest && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {t("fullBackup.latest")} · {new Date((latest.finishedAt || latest.startedAt) * 1000).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })} · {formatBytes(latest.sizeBytes)}
+              </p>
+            )}
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".tar.gz,.tgz,application/gzip"
+            className="hidden"
+            onChange={(e) => void handleArchiveUpload(e)}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            disabled={running}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <DIconHistory className="size-4" />
+            {t("fullBackup.uploadRestore")}
+          </Button>
+        </div>
         {data.executions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("fullBackup.noBackups")}</p>
+          <div className="flex flex-col items-center rounded-xl border border-dashed bg-muted/20 px-4 py-8 text-center">
+            <DIconHistory className="mb-3 size-6 text-muted-foreground" />
+            <p className="text-sm font-medium">{t("fullBackup.noBackups")}</p>
+            <p className="mt-1 max-w-md text-xs text-muted-foreground">{t("fullBackup.emptyHint")}</p>
+          </div>
         ) : (
           <div className="space-y-2.5">
             {data.executions.map((exec) => {
@@ -410,11 +450,12 @@ export function FullBackupPanel() {
   );
 }
 
-function SummaryPill({ label, value }: { label: string; value: number }) {
+function SummaryPill({ icon: Icon, label, value }: { icon: typeof DIconFolder; label: string; value: number }) {
   return (
-    <div className="rounded-lg border bg-muted/30 px-3 py-2">
-      <p className="text-[11px] text-muted-foreground">{label}</p>
-      <p className="text-base font-semibold tabular-nums">{value}</p>
+    <div className="inline-flex items-center gap-2 rounded-full border bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
+      <Icon aria-hidden className="size-3.5" />
+      {label}
+      <span className="font-semibold tabular-nums text-foreground">{value}</span>
     </div>
   );
 }

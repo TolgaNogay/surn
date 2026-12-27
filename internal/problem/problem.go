@@ -7,13 +7,16 @@ type Code string
 
 const (
 	// Requests
-	Internal          Code = "internal"
-	UnknownAddress    Code = "unknown_address"
-	CrossOrigin       Code = "cross_origin"
-	JSONNeeded        Code = "json_needed"
-	RequestUnreadable Code = "request_unreadable"
-	FormInvalid       Code = "form_invalid" // the fields say what is wrong
-	NotFound          Code = "not_found"
+	MailStartFailed    Code = "mail_start_failed"
+	MailConfigFailed   Code = "mail_config_failed"
+	AddonInstallFailed Code = "addon_install_failed"
+	Internal           Code = "internal"
+	UnknownAddress     Code = "unknown_address"
+	CrossOrigin        Code = "cross_origin"
+	JSONNeeded         Code = "json_needed"
+	RequestUnreadable  Code = "request_unreadable"
+	FormInvalid        Code = "form_invalid" // the fields say what is wrong
+	NotFound           Code = "not_found"
 
 	// Signing up and in
 	RegistrationClosed Code = "registration_closed"

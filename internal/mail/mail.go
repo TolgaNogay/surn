@@ -215,19 +215,25 @@ func runDocker(ctx context.Context, args ...string) (string, error) {
 	return strings.TrimSpace(out.String()), nil
 }
 
+func dockerObjectMissing(message, kind, name string) bool {
+	return strings.Contains(message, "No such "+kind+": "+name) ||
+		strings.Contains(message, "No such object: "+name) ||
+		strings.HasSuffix(message, kind+" "+name+" not found")
+}
+
 func dockerObjectExists(ctx context.Context, kind, name string) (bool, error) {
 	_, err := runDocker(ctx, kind, "inspect", name)
 	if err == nil {
 		return true, nil
 	}
-	if strings.Contains(err.Error(), "No such ") {
+	if dockerObjectMissing(err.Error(), kind, name) {
 		return false, nil
 	}
 	return false, err
 }
 
 // StartContainers starts Stalwart Mail (and optionally Roundcube) in Docker.
-func StartContainers(ctx context.Context, prefix, hostname, adminPass string, roundcube bool) error {
+func StartContainers(ctx context.Context, prefix, hostname, adminPass string, roundcube bool) (err error) {
 	netName := mailNetwork(prefix)
 	if exists, err := dockerObjectExists(ctx, "network", netName); err != nil {
 		return err
@@ -238,6 +244,17 @@ func StartContainers(ctx context.Context, prefix, hostname, adminPass string, ro
 	}
 
 	mName := mailContainer(prefix)
+	rcName := roundcubeContainer(prefix)
+	// A failed reconfiguration must not leave a half-working mail stack behind.
+	// The persistent Stalwart volume is deliberately preserved for the next try.
+	defer func() {
+		if err == nil {
+			return
+		}
+		for _, name := range []string{mName, rcName} {
+			_, _ = runDocker(context.WithoutCancel(ctx), "rm", "-f", name)
+		}
+	}()
 	if exists, err := dockerObjectExists(ctx, "container", mName); err != nil {
 		return err
 	} else if exists {
@@ -374,7 +391,6 @@ secret = %q
 		return err
 	}
 
-	rcName := roundcubeContainer(prefix)
 	if exists, err := dockerObjectExists(ctx, "container", rcName); err != nil {
 		return err
 	} else if exists {
@@ -402,7 +418,6 @@ exec /docker-entrypoint.sh apache2-foreground`
 			"--network", netName,
 			"--restart", "unless-stopped",
 			"--entrypoint", "sh",
-			"-p", "18081:80",
 			"-e", "ROUNDCUBEMAIL_DEFAULT_HOST=mail",
 			"-e", "ROUNDCUBEMAIL_DEFAULT_PORT=143",
 			"-e", "ROUNDCUBEMAIL_SMTP_SERVER=tls://mail",

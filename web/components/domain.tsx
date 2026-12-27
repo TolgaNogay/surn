@@ -15,6 +15,7 @@ import { SearchInput } from "@/components/search-input";
 import { SettingsCard } from "@/components/settings-card";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, toApiError, type DnsCheckRecord, type DnsCheckResult, type DomainRecord } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useText } from "@/lib/language";
 import { cn } from "@/lib/utils";
 
@@ -262,7 +263,7 @@ function DomainDialog({index, save, close}: {index:number; save:(rows:DomainReco
   async function copyValue(key: string, val: string) {
     if (!val) return;
     try {
-      await navigator.clipboard.writeText(val);
+      if (!(await copyToClipboard(val))) throw new Error("copy failed");
       setCopiedKey(key);
       setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1500);
     } catch {

@@ -64,11 +64,13 @@ func TestUpdateNoticeCachesAndKeepsLastResult(t *testing.T) {
 	c, _ := newSite(t)
 	s := newServer(c.st, c.deploys, c.dir, 10*time.Second)
 	calls := 0
-	s.versionChecker = func(context.Context, string) (string, error) { calls++; return "0.4.3", nil }
+	// Keep the fixture ahead of the current panel version so this remains an
+	// update-notice test after each release bump.
+	s.versionChecker = func(context.Context, string) (string, error) { calls++; return "0.4.4", nil }
 	c.serve(s)
 	first := c.do("GET", "/api/updates", "", nil)
 	c.wantStatus(first, 200)
-	if first.body["upToDate"] != false || first.body["latestVersion"] != "0.4.3" {
+	if first.body["upToDate"] != false || first.body["latestVersion"] != "0.4.4" {
 		t.Fatalf("unexpected notice: %s", first.raw)
 	}
 	c.wantStatus(c.do("GET", "/api/updates", "", nil), 200)
@@ -87,7 +89,7 @@ func TestUpdateNoticeCachesAndKeepsLastResult(t *testing.T) {
 	s.updateMu.Unlock()
 	failed := c.do("GET", "/api/updates", "", nil)
 	c.wantStatus(failed, 200)
-	if failed.body["latestVersion"] != "0.4.3" {
+	if failed.body["latestVersion"] != "0.4.4" {
 		t.Fatalf("lost cached release: %s", failed.raw)
 	}
 	c.wantStatus(c.do("GET", "/api/updates", "", nil), 200)

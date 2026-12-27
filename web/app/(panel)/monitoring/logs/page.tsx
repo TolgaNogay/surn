@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/page-header";
 import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
 import { matches } from "@/lib/search";
@@ -72,7 +73,7 @@ export default function LogsPage() {
     return rows.map(r=>[r.time,r.level,r.Source,r.Text].join("  ")).join("\n");
   }
   async function copy(){
-    try { await navigator.clipboard.writeText(output()); setNotice(t("twoFactor.copied")); }
+    try { if (!(await copyToClipboard(output()))) throw new Error("copy failed"); setNotice(t("twoFactor.copied")); }
     catch { setNotice(t("monitor.copyError")); }
     setTimeout(()=>setNotice(""),2000);
   }

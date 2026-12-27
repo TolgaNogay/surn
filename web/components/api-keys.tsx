@@ -12,6 +12,7 @@ import { SettingsCard } from "@/components/settings-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { api, ApiError, CreateAPIKeyResponse, toApiError } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useLanguage, useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
 
@@ -52,7 +53,7 @@ export function APIKeysPage() {
 
   async function copyToken(token: string) {
     try {
-      await navigator.clipboard.writeText(token);
+      if (!(await copyToClipboard(token))) throw new Error("copy failed");
       setCopiedToken(true);
       setTimeout(() => setCopiedToken(false), 2000);
     } catch {

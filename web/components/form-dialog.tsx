@@ -8,10 +8,12 @@ import { RichText } from "@/components/rich-text";
 import { Button } from "@/components/ui/button";
 import { toApiError, type ApiError } from "@/lib/api";
 import { useText } from "@/lib/language";
+import { cn } from "@/lib/utils";
 import { fieldTexts } from "@/lib/text";
 
 type Props = {
   wide?: boolean;
+  compact?: boolean;
   footerAction?: ReactNode;
   icon: Icon;
   headerIcon?: ReactNode;
@@ -30,7 +32,7 @@ type Props = {
 };
 
 /** A form in a window. Show it by rendering it, and stop rendering it in onClose. */
-export function FormDialog({ wide, footerAction, icon: TitleIcon, headerIcon, title, text, submitLabel, submitVariant = "default", submitDisabled = false, onSubmit, onClose, deletion, children }: Props) {
+export function FormDialog({ wide, compact, footerAction, icon: TitleIcon, headerIcon, title, text, submitLabel, submitVariant = "default", submitDisabled = false, onSubmit, onClose, deletion, children }: Props) {
   const t = useText();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -63,7 +65,7 @@ export function FormDialog({ wide, footerAction, icon: TitleIcon, headerIcon, ti
               )}
               <div className="min-w-0 flex-1">
                 <Dialog.Title className="text-lg leading-6 font-semibold tracking-tight">{title}</Dialog.Title>
-                <Dialog.Description className="mt-0.5 text-sm break-words text-muted-foreground">
+                <Dialog.Description className={cn("text-sm break-words text-muted-foreground", compact ? "mt-1.5 leading-relaxed" : "mt-0.5")}>
                   <RichText text={text} />
                 </Dialog.Description>
               </div>
@@ -75,11 +77,14 @@ export function FormDialog({ wide, footerAction, icon: TitleIcon, headerIcon, ti
               }}
               className="flex min-h-0 flex-col"
             >
-              <div className="min-h-0 space-y-5 overflow-y-auto px-5 py-6 sm:px-6">
+              <div className={cn("min-h-0 space-y-5 overflow-y-auto px-5 sm:px-6", compact ? "py-4 empty:py-2.5" : "py-6")}>
                 {children(fields)}
                 <FormError problem={Object.keys(fields).length === 0 ? error : null} />
               </div>
-              <footer className="flex flex-wrap items-center justify-end gap-2 border-t bg-muted/50 px-5 py-4 sm:px-6">
+              <footer className={cn(
+                "flex flex-wrap items-center justify-end gap-2 border-t bg-muted/50 px-5 sm:px-6",
+                compact ? "py-3.5 max-sm:grid max-sm:grid-cols-2" : "py-4",
+              )}>
                 {footerAction}
                 {deletion && (
                   <Button

@@ -10,6 +10,7 @@ import { SettingsCard } from "@/components/settings-card";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, toApiError, type WebhookConfig } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useLanguage, useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
 import { fieldTexts, type Key } from "@/lib/text";
@@ -74,7 +75,7 @@ export function Webhooks() {
 
   async function copy(kind: "url" | "secret" | "curl", value: string) {
     try {
-      await navigator.clipboard.writeText(value);
+      if (!(await copyToClipboard(value))) throw new Error("copy failed");
       setCopied(kind);
       setTimeout(() => setCopied(null), 2000);
     } catch {

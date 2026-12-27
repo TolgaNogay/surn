@@ -11,6 +11,7 @@ import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, ApiError, toApiError } from "@/lib/api";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
 import { fieldTexts } from "@/lib/text";
@@ -136,7 +137,7 @@ export function ServerSettings() {
         val = res;
       }
       if (!val) return;
-      await navigator.clipboard.writeText(val);
+      if (!(await copyToClipboard(val))) throw new Error("copy failed");
       setCopiedAddr(true);
       setTimeout(() => setCopiedAddr(false), 1800);
     } catch (err) {

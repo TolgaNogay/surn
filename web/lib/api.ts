@@ -261,6 +261,9 @@ export type APIKey = {
 };
 export type APIKeysResponse = { keys: APIKey[]; apiAccess: boolean };
 export type CreateAPIKeyResponse = { key: APIKey; token: string };
+export type GitProvider = "gitlab" | "gitea";
+export type GitConnection = { provider: GitProvider; origin: string; account: string };
+
 export type GitHubIntegration = {
   id: number;
   name: string;
@@ -911,6 +914,11 @@ export const api = {
   createAPIKey: (name: string, scopes: string, expiresInDays: number) =>
     request<CreateAPIKeyResponse>("POST", "/api/api-keys", { name, scopes, expiresInDays }),
   deleteAPIKey: (id: number) => request<void>("DELETE", `/api/api-keys/${id}`),
+  gitConnection: (provider: GitProvider) =>
+    request<{ connection: GitConnection | null }>("GET", `/api/integrations/git/${provider}`),
+  connectGit: (provider: GitProvider, origin: string, token: string) =>
+    request<GitConnection>("POST", `/api/integrations/git/${provider}`, { origin, token }),
+  disconnectGit: (provider: GitProvider) => request<void>("DELETE", `/api/integrations/git/${provider}`),
   githubIntegrations: () => request<GitHubIntegrationsResponse>("GET", "/api/integrations/github"),
   prepareGitHubManifest: (name: string, organization = "") =>
     request<{ actionUrl: string; manifest: string }>("POST", "/api/integrations/github/manifest/prepare", {
@@ -1219,6 +1227,7 @@ export const api = {
       "POST",
       `/api/mail/domains/${id}/cloudflare`,
     ),
+  mailStatus: () => request<{ enabled: boolean }>("GET", "/api/mail/status"),
   mail: (checkPort25 = false) => request<MailOverview>("GET", checkPort25 ? "/api/mail?checkPort25=1" : "/api/mail"),
   enableMail: (input: { hostname: string; roundcubeEnabled: boolean; roundcubeDomain: string }) =>
     request<MailService>("POST", "/api/mail/enable", input),
