@@ -66,7 +66,15 @@ func New(dataDir, current string, backup func(context.Context, string) error) (*
 	m.executable, _ = filepath.EvalSymlinks(m.executable)
 	m.supported = managedService()
 	m.restart = func(ctx context.Context) error {
-		return exec.CommandContext(ctx, "systemctl", "--no-block", "restart", "surn.service").Run()
+		// Do not wait for systemctl after requesting the restart. The service
+		// manager will terminate this process as part of the restart, so waiting
+		// here makes a successful restart look like a failure and triggers a
+		// rollback of the newly installed binary.
+		cmd := exec.Command("systemctl", "--no-block", "restart", "surn.service")
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		return cmd.Process.Release()
 	}
 	m.probe = func(ctx context.Context, path, expected string) error {
 		probeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
