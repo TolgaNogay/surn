@@ -671,6 +671,8 @@ func (s *server) githubReposHandler(w http.ResponseWriter, r *http.Request) {
 		CloneURL      string `json:"clone_url"`
 		SSHURL        string `json:"ssh_url"`
 	}
+	const githubRepoPageSize = 100
+	const githubRepoMaxPages = 100
 
 	var repos []rawRepo
 	if isGitHubAppKey(cur, tokenBytes) {
@@ -679,52 +681,68 @@ func (s *server) githubReposHandler(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadGateway, errorBody{Error: problem.Internal})
 			return
 		}
-		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, cur.APIURL+"/installation/repositories?per_page=30", nil)
-		if err != nil {
-			internalError(w, r, err)
-			return
-		}
-		req.Header.Set("Authorization", "Bearer "+instToken)
-		req.Header.Set("Accept", "application/vnd.github+json")
-		req.Header.Set("User-Agent", "Surn-Panel")
-		resp, err := client.Do(req)
-		if err != nil || resp.StatusCode >= 300 {
-			if resp != nil {
-				_ = resp.Body.Close()
+		for page := 1; page <= githubRepoMaxPages; page++ {
+			req, err := http.NewRequestWithContext(r.Context(), http.MethodGet,
+				fmt.Sprintf("%s/installation/repositories?per_page=%d&page=%d", cur.APIURL, githubRepoPageSize, page), nil)
+			if err != nil {
+				internalError(w, r, err)
+				return
 			}
-			writeJSON(w, http.StatusBadGateway, errorBody{Error: problem.Internal})
-			return
+			req.Header.Set("Authorization", "Bearer "+instToken)
+			req.Header.Set("Accept", "application/vnd.github+json")
+			req.Header.Set("User-Agent", "Surn-Panel")
+			resp, err := client.Do(req)
+			if err != nil || resp.StatusCode >= 300 {
+				if resp != nil {
+					_ = resp.Body.Close()
+				}
+				writeJSON(w, http.StatusBadGateway, errorBody{Error: problem.Internal})
+				return
+			}
+			var payload struct {
+				Repositories []rawRepo `json:"repositories"`
+			}
+			err = json.NewDecoder(resp.Body).Decode(&payload)
+			_ = resp.Body.Close()
+			if err != nil {
+				writeJSON(w, http.StatusBadGateway, errorBody{Error: problem.Internal})
+				return
+			}
+			repos = append(repos, payload.Repositories...)
+			if len(payload.Repositories) < githubRepoPageSize {
+				break
+			}
 		}
-		defer func() { _ = resp.Body.Close() }()
-		var payload struct {
-			Repositories []rawRepo `json:"repositories"`
-		}
-		if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-			writeJSON(w, http.StatusBadGateway, errorBody{Error: problem.Internal})
-			return
-		}
-		repos = payload.Repositories
 	} else {
-		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, cur.APIURL+"/user/repos?per_page=30&sort=updated", nil)
-		if err != nil {
-			internalError(w, r, err)
-			return
-		}
-		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(tokenBytes)))
-		req.Header.Set("Accept", "application/vnd.github+json")
-		req.Header.Set("User-Agent", "Surn-Panel")
-		resp, err := client.Do(req)
-		if err != nil || resp.StatusCode >= 300 {
-			if resp != nil {
-				_ = resp.Body.Close()
+		for page := 1; page <= githubRepoMaxPages; page++ {
+			req, err := http.NewRequestWithContext(r.Context(), http.MethodGet,
+				fmt.Sprintf("%s/user/repos?per_page=%d&sort=updated&page=%d", cur.APIURL, githubRepoPageSize, page), nil)
+			if err != nil {
+				internalError(w, r, err)
+				return
 			}
-			writeJSON(w, http.StatusBadGateway, errorBody{Error: problem.Internal})
-			return
-		}
-		defer func() { _ = resp.Body.Close() }()
-		if err := json.NewDecoder(resp.Body).Decode(&repos); err != nil {
-			writeJSON(w, http.StatusBadGateway, errorBody{Error: problem.Internal})
-			return
+			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(tokenBytes)))
+			req.Header.Set("Accept", "application/vnd.github+json")
+			req.Header.Set("User-Agent", "Surn-Panel")
+			resp, err := client.Do(req)
+			if err != nil || resp.StatusCode >= 300 {
+				if resp != nil {
+					_ = resp.Body.Close()
+				}
+				writeJSON(w, http.StatusBadGateway, errorBody{Error: problem.Internal})
+				return
+			}
+			var pageRepos []rawRepo
+			err = json.NewDecoder(resp.Body).Decode(&pageRepos)
+			_ = resp.Body.Close()
+			if err != nil {
+				writeJSON(w, http.StatusBadGateway, errorBody{Error: problem.Internal})
+				return
+			}
+			repos = append(repos, pageRepos...)
+			if len(pageRepos) < githubRepoPageSize {
+				break
+			}
 		}
 	}
 
