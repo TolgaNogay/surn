@@ -967,6 +967,7 @@
   "overview.resourcesCount": "Kaynaklar",
   "overview.runningCount": "Çalışan uygulamalar",
   "overview.attentionCount": "İlgi gereken",
+  "overview.attentionHint": "Başarısız veya durmuş kaynaklar",
   "overview.hostResources": "Sunucu kaynak kullanımı",
   "news.6.title": "Beş dil",
   "news.6.text": "Panel artık Türkçe, İngilizce, Almanca, Fransızca ve Korece. Ayarlar altındaki Dil sayfasından seçilir.",

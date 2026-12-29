@@ -967,6 +967,7 @@
   "overview.resourcesCount": "Ressourcen",
   "overview.runningCount": "Laufende Apps",
   "overview.attentionCount": "Benötigt Aufmerksamkeit",
+  "overview.attentionHint": "Fehlgeschlagene oder gestoppte Ressourcen",
   "overview.hostResources": "Serverressourcennutzung",
   "news.6.title": "Fünf Sprachen",
   "news.6.text": "Das Panel gibt es jetzt auf Türkisch, Englisch, Deutsch, Französisch und Koreanisch. Auswahl unter Einstellungen, Sprache.",

@@ -115,10 +115,10 @@ function HostResources() {
 function OverviewStatus({ projects, resources, running, attention }: { projects: number; resources: number; running?: number; attention?: number }) {
   const t = useText();
   const cards = [
-    { label: t("overview.projectsCount"), value: projects, icon: DIconFolderGit, href: "/projects", tone: "text-sky-700 bg-sky-500/10 dark:text-sky-300" },
-    { label: t("overview.resourcesCount"), value: resources, icon: DIconBox, href: "/projects", tone: "text-violet-700 bg-violet-500/10 dark:text-violet-300" },
-    { label: t("overview.runningCount"), value: running ?? "—", icon: DIconActivity, href: "/projects", tone: "text-emerald-700 bg-emerald-500/10 dark:text-emerald-300" },
-    { label: t("overview.attentionCount"), value: attention ?? "—", icon: DIconShieldAlert, href: "/monitoring/logs", tone: "text-amber-700 bg-amber-500/10 dark:text-amber-300" },
+    { label: t("overview.projectsCount"), value: projects, icon: DIconFolderGit, href: "/projects", tone: "text-sky-700 bg-sky-500/10 dark:text-sky-300", hint: "" },
+    { label: t("overview.resourcesCount"), value: resources, icon: DIconBox, href: "/projects", tone: "text-violet-700 bg-violet-500/10 dark:text-violet-300", hint: "" },
+    { label: t("overview.runningCount"), value: running ?? "—", icon: DIconActivity, href: "/projects", tone: "text-emerald-700 bg-emerald-500/10 dark:text-emerald-300", hint: "" },
+    { label: t("overview.attentionCount"), value: attention ?? "—", icon: DIconShieldAlert, href: "/monitoring/logs", tone: "text-amber-700 bg-amber-500/10 dark:text-amber-300", hint: t("overview.attentionHint") },
   ];
   return (
     <section aria-label={t("overview.systemStatus")} className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
@@ -128,6 +128,7 @@ function OverviewStatus({ projects, resources, running, attention }: { projects:
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm text-muted-foreground">{card.label}</span>
             <span className="mt-1 block text-2xl leading-none font-semibold tracking-tight">{card.value}</span>
+            {card.hint && <span className="mt-1 block truncate text-[11px] text-muted-foreground">{card.hint}</span>}
           </span>
         </Link>
       ))}

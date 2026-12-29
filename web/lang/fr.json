@@ -967,6 +967,7 @@
   "overview.resourcesCount": "Ressources",
   "overview.runningCount": "Applications actives",
   "overview.attentionCount": "À surveiller",
+  "overview.attentionHint": "Ressources échouées ou arrêtées",
   "overview.hostResources": "Utilisation des ressources du serveur",
   "news.6.title": "Cinq langues",
   "news.6.text": "Le panneau est disponible en turc, anglais, allemand, français et coréen. À choisir dans Paramètres, Langue.",

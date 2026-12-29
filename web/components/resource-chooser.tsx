@@ -495,6 +495,7 @@ function CatalogSection({
 
   const subtitleFor = (item: ResourceCatalogItem) => {
     if (item.subtitle) {
+      if (item.id === "pursae") return item.subtitle;
       return item.sourceType === "git" ? t("resource.cat.git") : t("resource.cat.docker");
     }
     if (item.kind === "database") {
@@ -532,6 +533,7 @@ function CatalogSection({
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="truncate text-sm font-semibold">{item.name}</span>
+                      {item.id === "pursae" && <span className="shrink-0 rounded-md border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[10px] font-semibold text-red-600 dark:border-red-400/30 dark:bg-red-400/10 dark:text-red-300">{"Türk Yapımı"}</span>}
                       {item.beta && (
                         <span className="rounded bg-violet-500/10 px-1.5 py-0.5 text-[11px] font-medium text-violet-600 dark:text-violet-400">
                           {t("resource.beta")}

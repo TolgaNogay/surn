@@ -92,6 +92,7 @@ export type ResourceCatalogItem = {
   sourceType: "git" | "dockerfile" | "compose" | "image";
   subtitle?: string;
   description: string;
+  repository?: string;
   image?: string;
   command?: string;
   composeYaml?: string;

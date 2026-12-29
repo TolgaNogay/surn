@@ -145,6 +145,10 @@ download_binary() {
 
 setup_systemd() {
   $SUDO mkdir -p "$DATA_DIR"
+  local bind_addr="127.0.0.1:${PORT}"
+  if [ -n "${SURN_URL:-}" ]; then
+    bind_addr="0.0.0.0:${PORT}"
+  fi
   if [ "$OS" != "linux" ] || ! command -v systemctl >/dev/null 2>&1; then
     warn "systemd not available; start manually with: SURN_ADDR=127.0.0.1:${PORT} SURN_DATA_DIR=${DATA_DIR} SURN_URL=${PANEL_URL} surn serve"
     return
@@ -159,7 +163,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-Environment=SURN_ADDR=127.0.0.1:${PORT}
+Environment=SURN_ADDR=${bind_addr}
 Environment=SURN_DATA_DIR=${DATA_DIR}
 Environment=SURN_URL=${PANEL_URL}
 ExecStart=${INSTALL_BIN} serve

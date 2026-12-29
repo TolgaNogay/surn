@@ -37,6 +37,8 @@ type Caddy struct {
 	Dir                 string // holds the Caddyfile
 	BindIP              string // empty for every address
 	HTTPPort, HTTPSPort int
+	PanelDomain         string
+	PanelUpstream       string
 }
 
 func (c *Caddy) name() string { return c.Docker.Prefix + "-caddy" }
@@ -60,6 +62,9 @@ func isLocal(domain string) bool { return strings.HasSuffix(domain, ".localhost"
 // render gives the same text for the same routes. Domains were validated when they were typed.
 func (c *Caddy) render(routes []Route) string {
 	routes = slices.Clone(routes)
+	if c.PanelDomain != "" && c.PanelUpstream != "" {
+		routes = append(routes, Route{Domain: c.PanelDomain, Upstream: c.PanelUpstream, Network: c.name(), NoIndex: true})
+	}
 	slices.SortFunc(routes, func(a, b Route) int { return strings.Compare(a.Domain, b.Domain) })
 	var b strings.Builder
 	b.WriteString("# Written by Surn, changes are lost.\n{\n\tadmin localhost:2019\n}\n")
@@ -93,11 +98,11 @@ func (c *Caddy) render(routes []Route) string {
 // Apply makes Caddy serve exactly these routes, without dropping a visitor. When it
 // fails, the routes from before stay in use.
 func (c *Caddy) Apply(ctx context.Context, routes []Route) error {
-	running, exists, err := c.state(ctx)
+	running, exists, hasHostGateway, err := c.state(ctx)
 	if err != nil {
 		return err
 	}
-	if len(routes) == 0 && !exists {
+	if len(routes) == 0 && !exists && c.PanelDomain == "" {
 		return nil // nobody needs it yet
 	}
 	// Readable for all: root in the container is not allowed to read what belongs to
@@ -111,7 +116,7 @@ func (c *Caddy) Apply(ctx context.Context, routes []Route) error {
 			return err
 		}
 	}
-	if !running {
+	if !running || (c.PanelDomain != "" && !hasHostGateway) {
 		if err := c.start(ctx, exists); err != nil {
 			return err
 		}
@@ -171,13 +176,14 @@ func (c *Caddy) reload(ctx context.Context, file string) (err error) {
 
 func (c *Caddy) ports() string { return fmt.Sprintf("%s:%d:%d", c.BindIP, c.HTTPPort, c.HTTPSPort) }
 
-func (c *Caddy) state(ctx context.Context) (running, exists bool, err error) {
-	out, err := c.Docker.run(ctx, nil, "ps", "--all", "--filter", "label=surn.proxy="+c.Docker.Prefix, "--format", `{{.State}} {{.Label "surn.ports"}}`)
+func (c *Caddy) state(ctx context.Context) (running, exists, hasHostGateway bool, err error) {
+	out, err := c.Docker.run(ctx, nil, "ps", "--all", "--filter", "label=surn.proxy="+c.Docker.Prefix, "--format", `{{.State}} {{.Label "surn.ports"}} {{.Label "surn.host-gateway"}}`)
 	if err != nil || out == "" {
-		return false, false, err
+		return false, false, false, err
 	}
 	// With other ports it has to be made again.
-	return out == "running "+c.ports(), true, nil
+	parts := strings.Fields(out)
+	return len(parts) >= 2 && parts[0] == "running" && parts[1] == c.ports(), true, len(parts) >= 3 && parts[2] == "true", nil
 }
 
 func (c *Caddy) start(ctx context.Context, exists bool) error {
@@ -201,7 +207,7 @@ func (c *Caddy) start(ctx context.Context, exists bool) error {
 		return address
 	}
 	_, err := c.Docker.run(ctx, nil, "run", "--detach", "--name", c.name(), "--network", c.name(), "--restart", "unless-stopped",
-		"--label", "surn.proxy="+c.Docker.Prefix, "--label", "surn.ports="+c.ports(),
+		"--label", "surn.proxy="+c.Docker.Prefix, "--label", "surn.ports="+c.ports(), "--label", "surn.host-gateway=true", "--add-host", "host.docker.internal:host-gateway",
 		"--publish", publish(c.HTTPPort, 80, "tcp"), "--publish", publish(c.HTTPSPort, 443, "tcp"), "--publish", publish(c.HTTPSPort, 443, "udp"),
 		"--volume", c.Dir+":/etc/caddy:ro", "--volume", c.name()+"-data:/data", "--volume", c.name()+"-config:/config",
 		"--log-driver", "json-file", "--log-opt", "max-size=10m", "--log-opt", "max-file=3",

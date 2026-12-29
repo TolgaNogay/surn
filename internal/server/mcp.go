@@ -388,7 +388,7 @@ func (s *server) mcpHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, mcpResponse{
 			JSONRPC: "2.0",
 			ID:      req.ID,
-			Result:  mcpCallResult{Content: []map[string]any{{"type": "text", "text": string(raw)}}, StructuredContent: payload},
+			Result:  mcpCallResult{Content: []map[string]any{{"type": "text", "text": string(raw)}}, StructuredContent: mcpStructuredContent(call.Name, payload)},
 		})
 	default:
 		writeJSON(w, http.StatusOK, mcpResponse{
@@ -396,6 +396,15 @@ func (s *server) mcpHandler(w http.ResponseWriter, r *http.Request) {
 			ID:      req.ID,
 			Error:   &mcpRPCError{Code: -32601, Message: "method not found"},
 		})
+	}
+}
+
+func mcpStructuredContent(tool string, payload any) any {
+	switch tool {
+	case "list_projects", "list_resources", "list_recent_deployments", "list_backup_executions", "list_containers", "list_addons", "list_mail_domains", "list_mailboxes":
+		return map[string]any{"items": payload}
+	default:
+		return payload
 	}
 }
 
