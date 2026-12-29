@@ -1030,6 +1030,7 @@
   "error.registration_closed": "Registration is closed, the admin account already exists.",
   "error.link_invalid": "The registration link is not valid.",
   "error.session_needed": "You need to sign in.",
+  "error.forbidden": "You do not have permission to do this.",
   "error.too_many_attempts": "Too many failed attempts. Minutes to wait: {minutes}.",
   "error.login_wrong": "Wrong username or password.",
   "error.code_needed": "A verification code is needed.",

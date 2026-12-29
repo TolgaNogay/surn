@@ -22,6 +22,7 @@ const (
 	RegistrationClosed Code = "registration_closed"
 	LinkInvalid        Code = "link_invalid"
 	SessionNeeded      Code = "session_needed"
+	Forbidden          Code = "forbidden"
 	TooManyAttempts    Code = "too_many_attempts" // comes with minutes
 	LoginWrong         Code = "login_wrong"
 	CodeNeeded         Code = "code_needed"
