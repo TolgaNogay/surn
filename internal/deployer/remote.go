@@ -68,25 +68,7 @@ func (d *Deployer) deployRemote(ctx context.Context, dep store.Deployment, app s
 	script.WriteString(fmt.Sprintf("chmod 700 %s\n", appDir))
 	script.WriteString(fmt.Sprintf("printf '%%s' %q | base64 -d > .env.next\nmv -f .env.next .env\n", envB64))
 
-	switch app.SourceType {
-	case "image":
-		script.WriteString(fmt.Sprintf("docker pull %s\n", shellLiteral(app.Image)))
-		script.WriteString(fmt.Sprintf("docker rm -f %s >/dev/null 2>&1 || true\n", containerName))
-		script.WriteString(fmt.Sprintf("docker run -d --name %s --restart unless-stopped --env-file .env -p %d:%d %s\n",
-			containerName, port, port, shellLiteral(app.Image)))
-	case "compose":
-		composeB64 := base64.StdEncoding.EncodeToString([]byte(app.ComposeYAML))
-		script.WriteString(fmt.Sprintf("printf '%%s' %q | base64 -d > compose.yaml\n", composeB64))
-		script.WriteString(fmt.Sprintf("docker compose -p %s up -d --remove-orphans\n", containerName))
-	case "dockerfile":
-		dfB64 := base64.StdEncoding.EncodeToString([]byte(app.ComposeYAML))
-		imgTag := fmt.Sprintf("%s:%d", containerName, dep.ID)
-		script.WriteString(fmt.Sprintf("printf '%%s' %q | base64 -d > Dockerfile\n", dfB64))
-		script.WriteString(fmt.Sprintf("docker build -t %s .\n", imgTag))
-		script.WriteString(fmt.Sprintf("docker rm -f %s >/dev/null 2>&1 || true\n", containerName))
-		script.WriteString(fmt.Sprintf("docker run -d --name %s --restart unless-stopped --env-file .env -p %d:%d %s\n",
-			containerName, port, port, imgTag))
-	default:
+	writeGitBuild := func() {
 		repoURL := app.Repo
 		gitEnv := ""
 		if username, tok := d.gitCredentials(ctx, app.Repo); tok != "" {
@@ -118,6 +100,32 @@ func (d *Deployer) deployRemote(ctx context.Context, dep store.Deployment, app s
 		script.WriteString(fmt.Sprintf("docker rm -f %s >/dev/null 2>&1 || true\n", containerName))
 		script.WriteString(fmt.Sprintf("docker run -d --name %s --restart unless-stopped --env-file %s/.env -p %d:%d %s\n",
 			containerName, appDir, port, port, imgTag))
+	}
+
+	switch app.SourceType {
+	case "image":
+		script.WriteString(fmt.Sprintf("docker pull %s\n", shellLiteral(app.Image)))
+		script.WriteString(fmt.Sprintf("docker rm -f %s >/dev/null 2>&1 || true\n", containerName))
+		script.WriteString(fmt.Sprintf("docker run -d --name %s --restart unless-stopped --env-file .env -p %d:%d %s\n",
+			containerName, port, port, shellLiteral(app.Image)))
+	case "compose":
+		composeB64 := base64.StdEncoding.EncodeToString([]byte(app.ComposeYAML))
+		script.WriteString(fmt.Sprintf("printf '%%s' %q | base64 -d > compose.yaml\n", composeB64))
+		script.WriteString(fmt.Sprintf("docker compose -p %s up -d --remove-orphans\n", containerName))
+	case "dockerfile":
+		if app.Repo != "" {
+			writeGitBuild()
+			break
+		}
+		dfB64 := base64.StdEncoding.EncodeToString([]byte(app.ComposeYAML))
+		imgTag := fmt.Sprintf("%s:%d", containerName, dep.ID)
+		script.WriteString(fmt.Sprintf("printf '%%s' %q | base64 -d > Dockerfile\n", dfB64))
+		script.WriteString(fmt.Sprintf("docker build -t %s .\n", imgTag))
+		script.WriteString(fmt.Sprintf("docker rm -f %s >/dev/null 2>&1 || true\n", containerName))
+		script.WriteString(fmt.Sprintf("docker run -d --name %s --restart unless-stopped --env-file .env -p %d:%d %s\n",
+			containerName, port, port, imgTag))
+	default:
+		writeGitBuild()
 	}
 
 	if err := d.store.SetStatus(ctx, dep.ID, store.Starting); err != nil {
