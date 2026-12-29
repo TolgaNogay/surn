@@ -36,6 +36,7 @@ type Template struct {
 	SourceType     string   `json:"sourceType"` // git, dockerfile, compose, image
 	Subtitle       string   `json:"subtitle,omitempty"`
 	Description    string   `json:"description"`
+	Repository     string   `json:"repository,omitempty"`
 	Image          string   `json:"image,omitempty"`
 	Command        string   `json:"command,omitempty"`
 	ComposeYAML    string   `json:"composeYaml,omitempty"`
@@ -362,6 +363,21 @@ var templates = []Template{
 	},
 
 	// Services (1-Click Self-Hosted Catalog)
+	{
+		ID:          "pursae",
+		Name:        "Pursae",
+		Kind:        KindService,
+		Category:    "cms",
+		SourceType:  "git",
+		Subtitle:    "Go tabanlı CMS",
+		Description: "A 1:1 WordPress clone rewritten in Go.",
+		Repository:  "https://github.com/pursae/pursae",
+		DefaultPort: 8080,
+		HealthMode:  "http",
+		HealthPath:  "/",
+		DocsURL:     "https://github.com/pursae/pursae",
+		WebsiteURL:  "https://pursae.com/",
+	},
 	{
 		ID:          "activepieces",
 		Name:        "Activepieces",

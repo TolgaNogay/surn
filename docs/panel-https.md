@@ -1,6 +1,6 @@
 # Paneli HTTPS üzerinden açma
 
-Yeni kurulumlarda panel yalnızca `127.0.0.1:8000` üzerinde dinler. İlk kayıt için kendi bilgisayarında `ssh -N -L 127.0.0.1:8000:127.0.0.1:8000 kullanıcı@sunucu` çalıştırıp kurulum bağlantısını aç. Tüneli işlem bitene kadar açık tut.
+Yeni kurulumlarda alan adı verilmezse panel yalnızca `127.0.0.1:8000` üzerinde dinler. `SURN_URL=https://panel.example.com` verildiğinde kurulum paneli host üzerinde dinler ve Surn Caddy’si panel alan adını otomatik olarak panele yönlendirir; ayrıca `panel-proxy` veya `socat` gerekmez.
 
 ## Alan adıyla erişim
 

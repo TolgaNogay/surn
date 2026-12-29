@@ -1,6 +1,9 @@
 package docker
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestCaddyfile(t *testing.T) {
 	c := &Caddy{Docker: &Docker{Prefix: "surn-ab"}, HTTPPort: 80, HTTPSPort: 443}
@@ -20,6 +23,14 @@ blog.com {
 `
 	if got != want {
 		t.Errorf("got:\n%s", got)
+	}
+}
+
+func TestCaddyfileIncludesPanelRoute(t *testing.T) {
+	c := &Caddy{Docker: &Docker{Prefix: "surn-ab"}, PanelDomain: "panel.example.com", PanelUpstream: "host.docker.internal:8000", HTTPPort: 80, HTTPSPort: 443}
+	got := c.render(nil)
+	if !strings.Contains(got, "panel.example.com") || !strings.Contains(got, "reverse_proxy host.docker.internal:8000") {
+		t.Fatalf("panel route missing from Caddyfile:\n%s", got)
 	}
 }
 

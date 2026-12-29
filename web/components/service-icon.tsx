@@ -1,4 +1,5 @@
 import { DIconBox, DIconFolderGit, DIconKey } from "@dokedu/icons/react";
+import Image from "next/image";
 import { ProviderIcon } from "@/components/provider-icon";
 
 const DOCKERFILE_TAG = "DF";
@@ -29,6 +30,12 @@ function BrandTile({ children }: { children: React.ReactNode }) {
 
 export function ServiceIcon({ id, category }: { id?: string; category?: string }) {
   switch (id) {
+    case "pursae":
+      return (
+        <BrandTile>
+          <Image src="/pursae.svg" alt="Pursae" width={24} height={24} unoptimized className="size-6" />
+        </BrandTile>
+      );
     case "github-app":
       return (
         <BrandTile>

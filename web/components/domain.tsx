@@ -143,7 +143,7 @@ export function Domain() {
                     {t("domain.statusVerified")}
                   </span>
                 ) : check?.status === "proxied" ? (
-                  <span className="inline-flex items-center gap-1 font-medium text-orange-600 dark:text-orange-400" title={check.resolved.join(", ")}>
+                  <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400" title={check.resolved.join(", ")}>
                     <DIconCheck className="size-3.5" />
                     {t("domain.statusProxied")}
                   </span>
@@ -382,7 +382,7 @@ function DomainDialog({index, save, close}: {index:number; save:(rows:DomainReco
                     rec.status === "verified"
                       ? "bg-emerald-500"
                       : rec.status === "proxied"
-                        ? "bg-orange-500"
+                        ? "bg-emerald-500"
                         : rec.status === "rejected"
                           ? "bg-destructive"
                           : "bg-amber-500";
@@ -390,7 +390,7 @@ function DomainDialog({index, save, close}: {index:number; save:(rows:DomainReco
                     rec.status === "verified"
                       ? "text-emerald-600 dark:text-emerald-400"
                       : rec.status === "proxied"
-                        ? "text-orange-600 dark:text-orange-400"
+                        ? "text-emerald-600 dark:text-emerald-400"
                         : rec.status === "rejected"
                           ? "text-destructive"
                           : "text-amber-600 dark:text-amber-400";

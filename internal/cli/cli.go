@@ -296,6 +296,10 @@ func (a *app) deployer(ctx context.Context, st *store.Store) (*deployer.Deployer
 	}
 	engine := docker.New(id)
 	caddy := &docker.Caddy{Docker: engine, Dir: filepath.Join(dir, "caddy")}
+	if domain := panelDomain(a.url); domain != "" {
+		caddy.PanelDomain = domain
+		caddy.PanelUpstream = "host.docker.internal:" + panelPort(a.addr)
+	}
 	if runtime.GOOS == "darwin" {
 		caddy.BindIP = "127.0.0.1" // a computer for trying things out, not a server
 	}
@@ -306,6 +310,22 @@ func (a *app) deployer(ctx context.Context, st *store.Store) (*deployer.Deployer
 		return nil, err
 	}
 	return deployer.New(st, engine, caddy, dir, deployer.Usual), nil
+}
+
+func panelDomain(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || net.ParseIP(u.Hostname()) != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
+func panelPort(addr string) string {
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil || port == "" {
+		return "8000"
+	}
+	return port
 }
 
 func (a *app) port(name string, usual int) (int, error) {

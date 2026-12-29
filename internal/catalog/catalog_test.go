@@ -82,3 +82,16 @@ func TestCatalogTemplatesValid(t *testing.T) {
 		})
 	}
 }
+
+func TestPursaeCatalogEntry(t *testing.T) {
+	tpl, ok := catalog.Find("pursae")
+	if !ok {
+		t.Fatal("pursae template missing")
+	}
+	if tpl.Kind != catalog.KindService || tpl.SourceType != "git" {
+		t.Fatalf("unexpected pursae source: kind=%q source=%q", tpl.Kind, tpl.SourceType)
+	}
+	if tpl.Repository != "https://github.com/pursae/pursae" {
+		t.Fatalf("unexpected pursae repository %q", tpl.Repository)
+	}
+}

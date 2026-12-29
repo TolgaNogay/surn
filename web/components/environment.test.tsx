@@ -59,6 +59,7 @@ it("adds a resource", async () => {
   const postCall = fetchMock.mock.calls.find(([url, init]) => url === "/api/environments/10/apps" && init?.method === "POST");
   expect(JSON.parse(String(postCall?.[1]?.body))).toEqual({
     name: "yeni-site", description: "", repo: "https://github.com/ada/Yeni_Site.git", branch: "", domain: "example.com", port: 3000,
+    kind: "application", sourceType: "git", templateId: "public-git", healthMode: "http",
   });
 }, 15000);
 

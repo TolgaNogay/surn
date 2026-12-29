@@ -92,7 +92,7 @@ export function AppDialog({ environmentId, template, connection, publicIpv4 = ""
     };
   }, [effectiveGithubId]);
 
-  const [repo, setRepo] = useState("");
+  const [repo, setRepo] = useState(template?.repository ?? "");
   const [typedName, setTypedName] = useState<string>();
   const [description, setDescription] = useState("");
   const [branch, setBranch] = useState("");
@@ -151,6 +151,12 @@ export function AppDialog({ environmentId, template, connection, publicIpv4 = ""
         domain,
         port: parsedPort,
       };
+      if (template) {
+        input.kind = template.kind;
+        input.sourceType = template.sourceType;
+        input.templateId = template.id;
+        input.healthMode = template.healthMode;
+      }
       if (Number(sshKeyId) > 0) input.sshKeyId = Number(sshKeyId);
       if (Number(serverId) > 0) input.serverId = Number(serverId);
       if (deployNow) input.deployNow = true;

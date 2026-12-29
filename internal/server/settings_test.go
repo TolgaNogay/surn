@@ -246,6 +246,16 @@ func TestMCPEndpointGateAndTools(t *testing.T) {
 	if callRes.body["result"] == nil {
 		t.Fatalf("expected MCP tool result, got: %s", callRes.raw)
 	}
+	for id, name := range map[int]string{4: "list_resources", 5: "list_recent_deployments"} {
+		result := c.send("POST", "/mcp", values{"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": values{"name": name}})
+		c.wantStatus(result, 200)
+		resultBody, ok := result.body["result"].(map[string]any)
+		structured, structuredOK := resultBody["structuredContent"].(map[string]any)
+		_, itemsOK := structured["items"]
+		if !ok || !structuredOK || !itemsOK {
+			t.Errorf("%s returned non-object structured content: %s", name, result.raw)
+		}
+	}
 }
 
 func TestScanningSettings(t *testing.T) {

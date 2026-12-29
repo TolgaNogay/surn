@@ -50,6 +50,7 @@ export const catalogDescriptionsTr: Record<string, string> = {
   vaultwarden: "Rust ile yazılmış, Bitwarden istemcileriyle uyumlu parola kasası sunucusu.",
   "wg-easy": "Web tabanlı yönetim paneli ve QR kod desteği sunan kolay WireGuard VPN sunucusu.",
   wordpress: "PHP ve MariaDB ile çalışan dünyanın en yaygın açık kaynaklı CMS ve site kurucusu.",
+  pursae: "Go ile yeniden yazılmış, WordPress ile birebir uyumlu açık kaynaklı CMS.",
 };
 
 export const defaultResourceCatalog: ResourceCatalogItem[] = [
@@ -298,6 +299,21 @@ export const defaultResourceCatalog: ResourceCatalogItem[] = [
   },
 
   // Services
+  {
+    id: "pursae",
+    name: "Pursae",
+    kind: "service",
+    category: "cms",
+    sourceType: "git",
+    subtitle: "Go tabanlı CMS",
+    description: "A 1:1 WordPress clone rewritten in Go.",
+    repository: "https://github.com/pursae/pursae",
+    defaultPort: 8080,
+    healthMode: "http",
+    healthPath: "/",
+    docsUrl: "https://github.com/pursae/pursae",
+    websiteUrl: "https://pursae.com/",
+  },
   {
     id: "activepieces",
     name: "Activepieces",

@@ -34,7 +34,7 @@ type releaseTransport func(*http.Request) (*http.Response, error)
 
 // Keep update fixtures ahead of the panel version so these tests continue to
 // exercise the update path after a release bump.
-const testFutureRelease = "0.4.6"
+const testFutureRelease = "0.4.8"
 
 func (f releaseTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 

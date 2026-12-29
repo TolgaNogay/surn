@@ -967,6 +967,7 @@
   "overview.resourcesCount": "Resources",
   "overview.runningCount": "Running apps",
   "overview.attentionCount": "Needs attention",
+  "overview.attentionHint": "Failed or stopped resources",
   "overview.hostResources": "Server resource usage",
   "news.6.title": "Five languages",
   "news.6.text": "The panel now speaks Turkish, English, German, French and Korean. Choose under Settings, Language.",
