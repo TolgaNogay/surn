@@ -119,6 +119,10 @@ func (d *Deployer) deployRemote(ctx context.Context, dep store.Deployment, app s
 	if runErr != nil {
 		return 0, &failure{problem.DeployStart, withoutOutput(runErr)}
 	}
+	if err := d.store.Promote(ctx, dep.ID, port); err != nil {
+		return 0, err
+	}
+	out.step("Live")
 	return 0, nil
 }
 

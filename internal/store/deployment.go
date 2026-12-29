@@ -205,6 +205,7 @@ func (s *Store) PruneDeployments(ctx context.Context, appID int64, keep int) ([]
 // LiveDeployment is what should be running, and where its visitors come in.
 type LiveDeployment struct {
 	ID, AppID, ProjectID int64
+	ServerID             int64  // non-zero for apps deployed on a remote server
 	Domain               string // empty without one
 	Port                 int
 }
@@ -213,10 +214,10 @@ func (s *Store) LiveDeployments(ctx context.Context) ([]LiveDeployment, error) {
 	var list []LiveDeployment
 	err := s.eachRow(ctx, func(rows *sql.Rows) error {
 		var d LiveDeployment
-		err := rows.Scan(&d.ID, &d.AppID, &d.ProjectID, &d.Domain, &d.Port)
+		err := rows.Scan(&d.ID, &d.AppID, &d.ProjectID, &d.ServerID, &d.Domain, &d.Port)
 		list = append(list, d)
 		return err
-	}, `SELECT d.id, a.id, e.project_id, a.domain, d.port
+	}, `SELECT d.id, a.id, e.project_id, a.server_id, a.domain, d.port
 		FROM deployment d JOIN app a ON a.id = d.app_id JOIN environment e ON e.id = a.environment_id
 		WHERE d.status = 'live' ORDER BY a.id`)
 	return list, err
