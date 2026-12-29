@@ -1030,6 +1030,7 @@
   "error.registration_closed": "Die Registrierung ist geschlossen, das Admin-Konto existiert bereits.",
   "error.link_invalid": "Der Registrierungslink ist ungültig.",
   "error.session_needed": "Du musst dich anmelden.",
+  "error.forbidden": "Du hast keine Berechtigung dafür.",
   "error.too_many_attempts": "Zu viele Fehlversuche. Wartezeit in Minuten: {minutes}.",
   "error.login_wrong": "Benutzername oder Passwort ist falsch.",
   "error.code_needed": "Ein Bestätigungscode ist nötig.",

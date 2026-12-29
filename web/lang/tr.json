@@ -1030,6 +1030,7 @@
   "error.registration_closed": "Kayıt kapalı, admin hesabı zaten var.",
   "error.link_invalid": "Kayıt linki geçersiz.",
   "error.session_needed": "Oturum açman gerekiyor.",
+  "error.forbidden": "Bunu yapma iznin yok.",
   "error.too_many_attempts": "Çok fazla hatalı deneme. {minutes} dakika sonra tekrar dene.",
   "error.login_wrong": "Kullanıcı adı veya şifre yanlış.",
   "error.code_needed": "Doğrulama kodu gerekli.",

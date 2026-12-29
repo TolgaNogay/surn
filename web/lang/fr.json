@@ -1030,6 +1030,7 @@
   "error.registration_closed": "Les inscriptions sont fermées, le compte admin existe déjà.",
   "error.link_invalid": "Le lien d’inscription n’est pas valide.",
   "error.session_needed": "Tu dois te connecter.",
+  "error.forbidden": "Tu n’as pas la permission de faire cela.",
   "error.too_many_attempts": "Trop de tentatives échouées. Minutes à attendre : {minutes}.",
   "error.login_wrong": "Nom d’utilisateur ou mot de passe incorrect.",
   "error.code_needed": "Un code de vérification est requis.",

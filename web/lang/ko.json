@@ -1030,6 +1030,7 @@
   "error.registration_closed": "가입이 닫혔습니다. 관리자 계정이 이미 있습니다.",
   "error.link_invalid": "가입 링크가 올바르지 않습니다.",
   "error.session_needed": "로그인이 필요합니다.",
+  "error.forbidden": "이 작업을 수행할 권한이 없습니다.",
   "error.too_many_attempts": "실패한 시도가 너무 많습니다. {minutes}분 후에 다시 시도하세요.",
   "error.login_wrong": "사용자 이름 또는 비밀번호가 올바르지 않습니다.",
   "error.code_needed": "인증 코드가 필요합니다.",
