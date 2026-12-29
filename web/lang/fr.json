@@ -564,6 +564,8 @@
   "app.open": "Ouvrir le site",
   "app.stop": "Arrêter",
   "app.start": "Démarrer",
+  "app.restart": "Redémarrer",
+  "app.restartNeeded": "Redémarre ou déploie l’application pour appliquer les modifications.",
   "app.deployments": "Déploiements",
   "app.emptyTitle": "Pas encore déployée",
   "app.emptyText": "Le déploiement télécharge le dépôt, le construit et le lance. Il faut un Dockerfile à sa racine.",

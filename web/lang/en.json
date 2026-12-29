@@ -564,6 +564,8 @@
   "app.open": "Open site",
   "app.stop": "Stop",
   "app.start": "Start",
+  "app.restart": "Restart",
+  "app.restartNeeded": "Restart or deploy to apply the changes.",
   "app.deployments": "Deployments",
   "app.emptyTitle": "Not deployed yet",
   "app.emptyText": "Deploying downloads the repository, builds it and runs it. It needs a Dockerfile in its root directory.",

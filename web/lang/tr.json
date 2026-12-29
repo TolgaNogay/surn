@@ -564,6 +564,8 @@
   "app.open": "Siteyi aç",
   "app.stop": "Durdur",
   "app.start": "Başlat",
+  "app.restart": "Yeniden başlat",
+  "app.restartNeeded": "Değişikliklerin uygulanması için Yeniden başlat veya Yayınla seçeneğini kullan.",
   "app.deployments": "Yayınlar",
   "app.emptyTitle": "Henüz yayınlanmadı",
   "app.emptyText": "Yayınla deyince repo indirilir, derlenir ve çalıştırılır. Reponun ana klasöründe bir Dockerfile olmalı.",

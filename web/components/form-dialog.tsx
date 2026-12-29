@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import { DIconClose, type Icon } from "@dokedu/icons/react";
+import { DIconClose, DIconLoader, type Icon } from "@dokedu/icons/react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { FormError } from "@/components/auth-shell";
 import { RichText } from "@/components/rich-text";
@@ -71,6 +71,7 @@ export function FormDialog({ wide, compact, footerAction, icon: TitleIcon, heade
               </div>
             </header>
             <form
+              aria-busy={busy}
               onSubmit={(e: FormEvent) => {
                 e.preventDefault();
                 void run(onSubmit);
@@ -94,21 +95,37 @@ export function FormDialog({ wide, compact, footerAction, icon: TitleIcon, heade
                     disabled={busy}
                     onClick={() => (asking ? void run(deletion.run) : setAsking(true))}
                   >
-                    {asking ? t("action.confirmDelete") : deletion.label}
+                    {busy ? (
+                      <>
+                        <DIconLoader className="motion-safe:animate-spin" />
+                        {t("loading")}
+                      </>
+                    ) : asking ? (
+                      t("action.confirmDelete")
+                    ) : (
+                      deletion.label
+                    )}
                   </Button>
                 )}
-                <Button variant="outline" size="lg" className="px-3" onClick={onClose}>
+                <Button variant="outline" size="lg" className="px-3" onClick={onClose} disabled={busy}>
                   {t("action.cancel")}
                 </Button>
                 <Button type="submit" variant={submitVariant} size="lg" className="px-4" disabled={busy || submitDisabled}>
-                  {submitLabel}
+                  {busy ? (
+                    <>
+                      <DIconLoader className="motion-safe:animate-spin" />
+                      {t("loading")}
+                    </>
+                  ) : (
+                    submitLabel
+                  )}
                 </Button>
               </footer>
             </form>
             {/* Last, so that the first field gets the focus. */}
             <Dialog.Close
               aria-label={t("action.close")}
-              render={<Button variant="ghost" size="icon" className="absolute top-4 right-4 text-muted-foreground" />}
+              render={<Button variant="ghost" size="icon" className="absolute top-4 right-4 text-muted-foreground" disabled={busy} />}
             >
               <DIconClose />
             </Dialog.Close>

@@ -1,6 +1,6 @@
 "use client";
 
-import { DIconExternalLink, DIconPlay, DIconRocket, DIconSquareStop } from "@dokedu/icons/react";
+import { DIconExternalLink, DIconPlay, DIconRefreshCw, DIconRocket, DIconSquareStop } from "@dokedu/icons/react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from "react";
@@ -24,6 +24,7 @@ type OpenApp = {
   /** Does something with the app, shows what went wrong above the page, and reloads. */
   run: (action: () => Promise<unknown>) => Promise<void>;
   busy: boolean;
+  markNeedsRestart: (needed: boolean) => void;
 };
 
 const AppContext = createContext<OpenApp | null>(null);
@@ -55,6 +56,8 @@ function Frame({ id, children }: { id: number; children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [preflight, setPreflight] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
+  const [needsRestart, setNeedsRestart] = useState(false);
+  const restartKey = `surn.app.${id}.needsRestart`;
 
   const project = data?.projects.find((p) => p.environments.some((e) => e.id === data.app.environmentId));
   const environment = project?.environments.find((e) => e.id === data?.app.environmentId);
@@ -92,11 +95,22 @@ function Frame({ id, children }: { id: number; children: ReactNode }) {
   }
   async function deploy() {
     await api.deploy(id);
+    markNeedsRestart(false);
     if (slug !== "deployments") router.push(appPath(id, "deployments"));
+  }
+  function markNeedsRestart(needed: boolean) {
+    setNeedsRestart(needed);
+    if (needed) window.localStorage.setItem(restartKey, "1");
+    else window.localStorage.removeItem(restartKey);
+  }
+  async function restart() {
+    await api.stopApp(id);
+    await api.startApp(id);
+    markNeedsRestart(false);
   }
 
   return (
-    <AppContext value={{ app, deployments: data.deployments, reload, run, busy }}>
+    <AppContext value={{ app, deployments: data.deployments, reload, run, busy, markNeedsRestart }}>
       <Breadcrumb
         projects={data.projects}
         project={project}
@@ -131,6 +145,12 @@ function Frame({ id, children }: { id: number; children: ReactNode }) {
                 {t("app.start")}
               </Button>
             )}
+            {app.live === "running" && (
+              <Button variant="outline" disabled={busy} onClick={() => void run(restart)}>
+                <DIconRefreshCw className={busy ? "motion-safe:animate-spin" : ""} />
+                {t("app.restart")}
+              </Button>
+            )}
             <Button disabled={busy} onClick={() => setPreflight(true)}>
               <DIconRocket />
               {t("app.deploy")}
@@ -141,6 +161,21 @@ function Frame({ id, children }: { id: number; children: ReactNode }) {
       <PageHeader title={t(appSections.find((section) => section.slug === slug)!.title)} />
       <div className="flex w-full flex-1 flex-col gap-6">
         <FormError problem={failure} />
+        {needsRestart && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+            <p className="font-medium">{t("app.restartNeeded")}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" disabled={busy || app.live !== "running"} onClick={() => void run(restart)}>
+                <DIconRefreshCw className={busy ? "motion-safe:animate-spin" : ""} />
+                {t("app.restart")}
+              </Button>
+              <Button size="sm" disabled={busy} onClick={() => setPreflight(true)}>
+                <DIconRocket />
+                {t("app.deploy")}
+              </Button>
+            </div>
+          </div>
+        )}
         {children}
       </div>
       {preflight && <DeployPreflight app={app} onClose={() => setPreflight(false)} onDeploy={async () => { await run(deploy); setPreflight(false); }} />}

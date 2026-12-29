@@ -2,7 +2,7 @@
 
 # Surn
 
-**v0.4.4** · [Release notes / Sürüm notları](docs/releases/v0.4.4.md)
+**v0.4.8** · [Release notes / Sürüm notları](docs/releases/v0.4.8.md)
 
 **Kendi sunucunda çalışan, tek binary'li, sıfır kesintili self-hosted dağıtım ve yönetim paneli.**  
 **Self-hosted, single-binary, zero-downtime deployment & infrastructure control panel.**
@@ -53,6 +53,20 @@
 [SSH tüneli, HTTPS ve güvenlik duvarı yapılandırması](docs/panel-https.md)
 
 Derleme için **Go 1.26.12+** ve **Node 24+** (yalnızca derleme aşamasında), dağıtımlar için ise **Git** ve çalışan bir **Docker** motoru (macOS'ta OrbStack / Docker Desktop) gerekir.
+
+Linux'ta tek satır kurulum:
+
+```bash
+curl -fsSL https://surn.dev/install.sh | bash
+```
+
+Alan adıyla güvenli panel kurulumu için DNS kaydını sunucuya yönlendirip:
+
+```bash
+curl -fsSL https://surn.dev/install.sh | SURN_URL=https://panel.example.com bash
+```
+
+Kurulum paneli `8000` portunu public ağ arayüzüne açmaz; HTTPS trafiğini Surn Caddy'si üzerinden alan adına yönlendirir.
 
 ```bash
 git clone https://github.com/TolgaNogay/surn.git

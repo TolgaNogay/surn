@@ -23,7 +23,7 @@ export function LogView({ label, text, empty, className }: { label: string; text
   }
 
   return (
-    <div className="relative min-h-0">
+    <div className="relative h-full min-h-0">
       <pre
         ref={box}
         tabIndex={0}
@@ -33,7 +33,7 @@ export function LogView({ label, text, empty, className }: { label: string; text
           const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
           follow.current = scrollHeight - scrollTop - clientHeight < 24;
         }}
-        className={cn("max-h-96 overflow-y-auto rounded-lg bg-teal-950 px-4 py-3 pr-14 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-teal-50 outline-none focus-visible:ring-3 focus-visible:ring-ring/50", className)}
+        className={cn("h-full min-h-0 max-h-96 overflow-y-auto overscroll-contain rounded-lg bg-teal-950 px-4 py-3 pr-14 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-teal-50 outline-none focus-visible:ring-3 focus-visible:ring-ring/50", className)}
       >
         {text || <span className="text-teal-100/70">{empty}</span>}
       </pre>

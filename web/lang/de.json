@@ -564,6 +564,8 @@
   "app.open": "Seite öffnen",
   "app.stop": "Stoppen",
   "app.start": "Starten",
+  "app.restart": "Neu starten",
+  "app.restartNeeded": "Starte die Anwendung neu oder deploye sie, um die Änderungen anzuwenden.",
   "app.deployments": "Deployments",
   "app.emptyTitle": "Noch nicht deployt",
   "app.emptyText": "Beim Deployen wird das Repository geladen, gebaut und gestartet. Es braucht ein Dockerfile im Hauptverzeichnis.",
