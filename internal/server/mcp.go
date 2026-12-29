@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/netip"
@@ -380,6 +381,88 @@ func (s *server) mcpHandler(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			payload = boxes
+		case "get_deployment":
+			id, ok := mcpInteger(call.Arguments["id"])
+			if !ok || id < 1 {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32602, Message: "a positive deployment id is required"}})
+				return
+			}
+			d, err := s.store.Deployment(r.Context(), id)
+			switch {
+			case errors.Is(err, store.ErrNotFound):
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32004, Message: "deployment not found"}})
+				return
+			case err != nil:
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32603, Message: err.Error()}})
+				return
+			}
+			payload = d
+		case "trigger_deploy":
+			appID, ok := mcpInteger(call.Arguments["app_id"])
+			if !ok || appID < 1 {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32602, Message: "a positive application resource ID is required"}})
+				return
+			}
+			if _, err := s.store.App(r.Context(), appID); errors.Is(err, store.ErrNotFound) {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32004, Message: "application resource not found"}})
+				return
+			} else if err != nil {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32603, Message: err.Error()}})
+				return
+			}
+			d, err := s.deploys.Deploy(r.Context(), appID)
+			if err != nil {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32603, Message: err.Error()}})
+				return
+			}
+			payload = d
+		case "rollback_deployment":
+			appID, appOK := mcpInteger(call.Arguments["app_id"])
+			deploymentID, depOK := mcpInteger(call.Arguments["deployment_id"])
+			if !appOK || !depOK || appID < 1 || deploymentID < 1 {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32602, Message: "positive application resource ID and deployment ID are required"}})
+				return
+			}
+			if _, err := s.store.App(r.Context(), appID); errors.Is(err, store.ErrNotFound) {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32004, Message: "application resource not found"}})
+				return
+			} else if err != nil {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32603, Message: err.Error()}})
+				return
+			}
+			d, err := s.deploys.Rollback(r.Context(), appID, deploymentID)
+			switch {
+			case errors.Is(err, store.ErrNotFound):
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32004, Message: "deployment not found"}})
+				return
+			case errors.Is(err, store.ErrCannotRollback):
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32602, Message: "deployment cannot be rolled back to"}})
+				return
+			case err != nil:
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32603, Message: err.Error()}})
+				return
+			}
+			payload = d
+		case "list_env_keys":
+			appID, ok := mcpInteger(call.Arguments["app_id"])
+			if !ok || appID < 1 {
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32602, Message: "a positive application resource ID is required"}})
+				return
+			}
+			list, err := s.store.AppVariables(r.Context(), appID)
+			switch {
+			case errors.Is(err, store.ErrNotFound):
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32004, Message: "application resource not found"}})
+				return
+			case err != nil:
+				writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32603, Message: err.Error()}})
+				return
+			}
+			names := make([]string, 0, len(list))
+			for _, v := range list {
+				names = append(names, v.Name)
+			}
+			payload = names
 		default:
 			writeJSON(w, http.StatusOK, mcpResponse{JSONRPC: "2.0", ID: req.ID, Error: &mcpRPCError{Code: -32602, Message: "unknown tool"}})
 			return
@@ -401,7 +484,7 @@ func (s *server) mcpHandler(w http.ResponseWriter, r *http.Request) {
 
 func mcpStructuredContent(tool string, payload any) any {
 	switch tool {
-	case "list_projects", "list_resources", "list_recent_deployments", "list_backup_executions", "list_containers", "list_addons", "list_mail_domains", "list_mailboxes":
+	case "list_projects", "list_resources", "list_recent_deployments", "list_backup_executions", "list_env_keys", "list_containers", "list_addons", "list_mail_domains", "list_mailboxes":
 		return map[string]any{"items": payload}
 	default:
 		return payload
