@@ -876,7 +876,7 @@ func (s *server) githubWebhookHandler(w http.ResponseWriter, r *http.Request) {
 				if !candidates[normalizeRepoURL(app.Repo)] {
 					continue
 				}
-				if app.Branch != "" && pushedBranch != "" && app.Branch != pushedBranch {
+				if app.Branch != "" && app.Branch != "*" && pushedBranch != app.Branch {
 					continue
 				}
 				dep, err := s.deploys.Deploy(r.Context(), app.ID)

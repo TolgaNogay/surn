@@ -130,3 +130,57 @@ func TestWebhookConfigAndTriggers(t *testing.T) {
 		t.Fatalf("disabled webhook = %d %s", code, body)
 	}
 }
+
+func TestWebhookRejectsPushWithoutKnownBranch(t *testing.T) {
+	c, app := newSite(t)
+
+	c.wantStatus(c.send("PUT", app+"/webhook", values{"enabled": true, "branch": "main"}), 200)
+	cfg := c.do("GET", app+"/webhook", "", nil)
+	path, _ := cfg.body["path"].(string)
+	secRes := c.do("GET", app+"/webhook/secret", "", nil)
+	secret, _ := secRes.body["secret"].(string)
+
+	postSigned := func(url, body, event, signingSecret string) (int, string) {
+		req, err := http.NewRequest(http.MethodPost, c.url+url, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-GitHub-Event", event)
+		req.Header.Set("X-Hub-Signature-256", signGitHub(signingSecret, body))
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		raw, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(raw)
+	}
+
+	if code, raw := postSigned(path, `{"ref":"refs/heads/main"}`, "push", secret); code != 202 {
+		t.Fatalf("matching push = %d %s", code, raw)
+	}
+	if code, raw := postSigned(path, `{"zen":"no branch"}`, "push", secret); code != 200 || !strings.Contains(raw, "ignored") {
+		t.Fatalf("push without branch = %d %s", code, raw)
+	}
+	c.wantStatus(c.send("PUT", app+"/webhook", values{"enabled": true, "branch": "*"}), 200)
+	if code, raw := postSigned(path, `{"zen":"no branch"}`, "push", secret); code != 202 {
+		t.Fatalf("wildcard push without branch = %d %s", code, raw)
+	}
+
+	const (
+		ghTestToken  = "test-github-token"
+		ghTestSecret = "test-github-webhook-secret"
+	)
+	gh := c.send("POST", "/api/integrations/github", values{
+		"name": "GH", "apiUrl": "https://api.github.com", "token": ghTestToken, "webhookSecret": ghTestSecret,
+	})
+	c.wantStatus(gh, 201)
+	repo := `"repository":{"clone_url":"https://github.com/ada/web.git"}`
+	if code, raw := postSigned("/api/webhooks/github", `{"ref":"refs/heads/main",`+repo+`}`, "push", ghTestSecret); code != 202 || !strings.Contains(raw, `"triggered":1`) {
+		t.Fatalf("github matching push = %d %s", code, raw)
+	}
+	if code, raw := postSigned("/api/webhooks/github", `{`+repo+`}`, "push", ghTestSecret); code != 202 || !strings.Contains(raw, `"triggered":0`) {
+		t.Fatalf("github push without branch = %d %s", code, raw)
+	}
+}

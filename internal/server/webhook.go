@@ -183,7 +183,7 @@ func (s *server) triggerWebhook(w http.ResponseWriter, r *http.Request) {
 	if targetBranch == "" {
 		targetBranch = app.Branch
 	}
-	if targetBranch != "" && targetBranch != "*" && pushedBranch != "" && pushedBranch != targetBranch {
+	if targetBranch != "" && targetBranch != "*" && pushedBranch != targetBranch {
 		_ = s.store.RecordWebhookTrigger(r.Context(), cfg.AppID, "ignored_branch", pushedBranch)
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "status": "ignored"})
 		return
