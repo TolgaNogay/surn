@@ -1,6 +1,6 @@
 # Paneli HTTPS üzerinden açma
 
-Yeni kurulumlarda alan adı verilmezse panel yalnızca `127.0.0.1:8000` üzerinde dinler. `SURN_URL=https://panel.example.com` verildiğinde kurulum paneli host üzerinde dinler ve Surn Caddy’si panel alan adını otomatik olarak panele yönlendirir; ayrıca `panel-proxy` veya `socat` gerekmez.
+Yeni kurulumlarda alan adı verilmezse panel yalnızca `127.0.0.1:8000` üzerinde dinler. `SURN_URL=https://panel.example.com` verildiğinde panel public `0.0.0.0:8000` adresine açılmaz; Linux'ta Docker bridge gateway'ine bağlanır ve Surn Caddy'si panel alan adını otomatik olarak panele yönlendirir. Böylece panel yalnızca HTTPS alan adı üzerinden yayınlanır; ayrıca `panel-proxy` veya `socat` gerekmez.
 
 ## Alan adıyla erişim
 
@@ -8,7 +8,7 @@ Alan adını sunucuya yönlendir. Aşağıdaki [Caddy](https://caddyserver.com/d
 
 ```caddyfile
 panel.example.com {
-    reverse_proxy 127.0.0.1:8000
+    reverse_proxy 172.17.0.1:8000
 }
 ```
 
@@ -23,7 +23,7 @@ Environment=SURN_TRUSTED_PROXIES=127.0.0.1
 
 ## Erişim kontrolü
 
-- `ss -ltn` çıktısında panel portunun yalnızca yerelde dinlediğini kontrol et. Özel port seçtiysen örneklerdeki 8000 değerini değiştir.
+- `ss -ltn` çıktısında panel portunun public `0.0.0.0` veya `[::]` üzerinde dinlemediğini kontrol et. Docker bridge gateway'i (`172.17.0.1`) kurulumdan sunucuya göre değişebilir; özel port seçtiysen örneklerdeki 8000 değerini değiştir.
 - [UFW](https://documentation.ubuntu.com/server/how-to/security/firewalls/) etkinse `sudo ufw status numbered` ile mevcut kuralları incele. SSH farklı bir portta çalışıyorsa ve panel portu yalnızca Surn'a aitse `sudo ufw insert 1 deny in 8000/tcp` ile dış erişimi engelle. SSH erişimini doğrulamadan güvenlik duvarını etkinleştirme. Bulut güvenlik grubunda da panel portunu kapat.
 - HTTPS üzerinden giriş yap. Oturum çerezinde Secure, HttpOnly ve SameSite=Lax değerlerini kontrol et.
 - Dozzle ve Netdata arayüzlerine paneldeki bağlantıdan eriş. Özel eklentilerde `9001:9001` gibi eşlemeler yalnızca yerelde yayınlanır. Mevcut konteynerlerin portları kendiliğinden değişmez. Genel IP içeren eski eşlemeleri yerel biçime dönüştürüp ilgili konteyneri yeniden oluştur.

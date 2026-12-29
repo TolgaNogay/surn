@@ -145,12 +145,9 @@ download_binary() {
 
 setup_systemd() {
   $SUDO mkdir -p "$DATA_DIR"
-  local bind_addr="127.0.0.1:${PORT}"
-  if [ -n "${SURN_URL:-}" ]; then
-    bind_addr="0.0.0.0:${PORT}"
-  fi
+  local bind_addr="${PANEL_BIND_HOST:-127.0.0.1}:${PORT}"
   if [ "$OS" != "linux" ] || ! command -v systemctl >/dev/null 2>&1; then
-    warn "systemd not available; start manually with: SURN_ADDR=127.0.0.1:${PORT} SURN_DATA_DIR=${DATA_DIR} SURN_URL=${PANEL_URL} surn serve"
+    warn "systemd not available; start manually with: SURN_ADDR=${bind_addr} SURN_DATA_DIR=${DATA_DIR} SURN_URL=${PANEL_URL} surn serve"
     return
   fi
 
@@ -195,6 +192,12 @@ main() {
     detect_ip
   fi
   ensure_docker
+  PANEL_BIND_HOST="127.0.0.1"
+  if [ -n "${SURN_URL:-}" ] && [ "$OS" = "linux" ]; then
+    PANEL_BIND_HOST="$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}' 2>/dev/null || true)"
+    [[ "$PANEL_BIND_HOST" =~ ^[0-9]+(\.[0-9]+){3}$ ]] || fail "Could not determine the Docker bridge gateway for the HTTPS panel proxy."
+    ok "Panel bound to the private Docker bridge (${PANEL_BIND_HOST}:${PORT}); HTTPS stays on the panel domain"
+  fi
   download_binary
   setup_systemd
 
