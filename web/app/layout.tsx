@@ -13,8 +13,8 @@ export const metadata: Metadata = {
   description: "Deploy panel for your own server",
   robots: { index: false, follow: false },
   icons: {
-    icon: [{ url: "https://surn.dev/icons/icon-512.png", type: "image/png", sizes: "512x512" }],
-    shortcut: ["https://surn.dev/icons/icon-512.png"],
+    icon: [{ url: "/icon.svg", type: "image/svg+xml", sizes: "48x48" }],
+    shortcut: ["/icon.svg"],
   },
 };
 
