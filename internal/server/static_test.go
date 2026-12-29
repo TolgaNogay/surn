@@ -100,7 +100,7 @@ func TestContentSecurityPolicy(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"default-src": "'self'", "object-src": "'none'", "frame-ancestors": "'none'",
-		"base-uri": "'self'", "form-action": "'self'", "style-src": "'self'",
+		"base-uri": "'self'", "form-action": "'self' https://github.com", "style-src": "'self'",
 	} {
 		if directives[name] != want {
 			t.Errorf("%s = %q, want %q", name, directives[name], want)

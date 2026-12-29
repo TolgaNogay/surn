@@ -39,6 +39,6 @@ func contentPolicy(panel fs.FS) string {
 	})
 	return strings.Join([]string{
 		"default-src 'self'", scripts, "style-src 'self'", "img-src 'self' data:",
-		"object-src 'none'", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'",
+		"object-src 'none'", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self' https://github.com",
 	}, "; ")
 }
