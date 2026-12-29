@@ -28,7 +28,7 @@ type Window = { name: "edit"; variable?: AppVariable } | { name: "paste" } | nul
 /** The environment variables of the open app. Values come from the server only when asked for. */
 export function Variables() {
   const t = useText();
-  const { app } = useApp();
+  const { app, markNeedsRestart } = useApp();
   const { data, error, reload } = useLoaded(useCallback(() => api.variablesConfig(app.id), [app.id]));
   const [shown, setShown] = useState<Record<string, string>>({});
   const [window, setWindow] = useState<Window>(null);
@@ -69,6 +69,7 @@ export function Variables() {
     setWindow(null);
     setShown({});
     setSavedNote(true);
+    markNeedsRestart(true);
     await reload();
   }
 
@@ -78,6 +79,7 @@ export function Variables() {
     setBusy(true);
     try {
       await api.setVariablesConfig(app.id, next);
+      markNeedsRestart(true);
       await reload();
       setSavedNote(true);
     } catch (e) {
@@ -116,6 +118,7 @@ export function Variables() {
     try {
       await api.replaceVariables(app.id, variables);
       setShown({});
+      markNeedsRestart(true);
       await reload();
       setSavedNote(true);
     } catch (e) {
