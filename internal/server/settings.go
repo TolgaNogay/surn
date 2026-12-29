@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
 	_ "time/tzdata"
 
+	"surn/internal/backup"
 	"surn/internal/problem"
 	"surn/internal/project"
 	"surn/internal/store"
@@ -466,22 +466,12 @@ func (s *server) checkUpdates(w http.ResponseWriter, r *http.Request) {
 	s.reply(w, r, http.StatusOK, makeUpdateView(saved), err)
 }
 
-var cronTokenPattern = regexp.MustCompile(`^(\*|[0-9]+(-[0-9]+)?)(\/[1-9][0-9]*)?$`)
-
 func cleanCron(raw string) (string, error) {
-	parts := strings.Fields(raw)
-	if len(parts) != 5 {
+	normalized := strings.Join(strings.Fields(raw), " ")
+	if !backup.ValidCron(normalized) {
 		return "", io.ErrUnexpectedEOF
 	}
-	for _, f := range parts {
-		items := strings.Split(f, ",")
-		for _, item := range items {
-			if !cronTokenPattern.MatchString(item) {
-				return "", io.ErrUnexpectedEOF
-			}
-		}
-	}
-	return strings.Join(parts, " "), nil
+	return normalized, nil
 }
 
 func (s *server) scanningSettings(w http.ResponseWriter, r *http.Request) {
