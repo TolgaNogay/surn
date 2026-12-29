@@ -79,14 +79,23 @@ func (d *Deployer) deployRemote(ctx context.Context, dep store.Deployment, app s
 				gitEnv = "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=" + shellLiteral("http.https://"+u.Host+"/.extraheader") + " GIT_CONFIG_VALUE_0=" + shellLiteral("Authorization: Basic "+basic) + " "
 			}
 		}
-		branchFlag := ""
-		if app.Branch != "" {
-			branchFlag = "--branch " + shellLiteral(app.Branch) + " "
-		}
 		imgTag := fmt.Sprintf("%s:%d", containerName, dep.ID)
 		script.WriteString("rm -rf src\n")
-		script.WriteString(fmt.Sprintf("%sgit -c credential.helper= -c core.hooksPath=/dev/null clone --depth 1 --single-branch %s-- %s src\n", gitEnv, branchFlag, shellLiteral(repoURL)))
-		script.WriteString("cd src\n")
+		if dep.TargetCommit != "" {
+			commit := shellLiteral(dep.TargetCommit)
+			script.WriteString(fmt.Sprintf("%sgit -c credential.helper= -c core.hooksPath=/dev/null init -q src\n", gitEnv))
+			script.WriteString("cd src\n")
+			script.WriteString(fmt.Sprintf("%sgit -c core.hooksPath=/dev/null remote add origin -- %s\n", gitEnv, shellLiteral(repoURL)))
+			script.WriteString(fmt.Sprintf("%sgit -c credential.helper= -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin %s || %sgit -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags origin\n", gitEnv, commit, gitEnv))
+			script.WriteString(fmt.Sprintf("%sgit -c core.hooksPath=/dev/null checkout -q --detach %s\n", gitEnv, commit))
+		} else {
+			branchFlag := ""
+			if app.Branch != "" {
+				branchFlag = "--branch " + shellLiteral(app.Branch) + " "
+			}
+			script.WriteString(fmt.Sprintf("%sgit -c credential.helper= -c core.hooksPath=/dev/null clone --depth 1 --single-branch %s-- %s src\n", gitEnv, branchFlag, shellLiteral(repoURL)))
+			script.WriteString("cd src\n")
+		}
 		script.WriteString(fmt.Sprintf("docker build -t %s .\n", imgTag))
 		script.WriteString(fmt.Sprintf("docker rm -f %s >/dev/null 2>&1 || true\n", containerName))
 		script.WriteString(fmt.Sprintf("docker run -d --name %s --restart unless-stopped --env-file %s/.env -p %d:%d %s\n",
