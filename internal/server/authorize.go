@@ -40,15 +40,19 @@ func accessForRole(role string) access {
 
 // allows reports whether the request is within this access level.
 func (a access) allows(r *http.Request) bool {
+	if a == accessAdmin {
+		return true
+	}
+	if panelAdminPath(r.URL.Path) {
+		return false
+	}
 	switch r.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 		return true
 	}
 	switch a {
-	case accessAdmin:
-		return true
 	case accessWrite:
-		return !panelAdminPath(r.URL.Path)
+		return true
 	case accessDeploy:
 		return deployPath(r)
 	default:
