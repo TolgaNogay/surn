@@ -53,6 +53,10 @@ func (s *Store) EmailSettings(ctx context.Context) (EmailSettings, error) {
 // SaveEmailSettings persists transactional email delivery settings.
 func (s *Store) SaveEmailSettings(ctx context.Context, in EmailSettings, now time.Time) (EmailSettings, error) {
 	ts := now.Unix()
+	sealedResend := in.SealedResendKey
+	if sealedResend == nil {
+		sealedResend = []byte{}
+	}
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO email_settings (
 			id, delivery_mode, from_name, from_address, notif_from_name, notif_from_address,
@@ -68,7 +72,7 @@ func (s *Store) SaveEmailSettings(ctx context.Context, in EmailSettings, now tim
 			active_smtp_id = excluded.active_smtp_id,
 			updated_at = excluded.updated_at`,
 		in.DeliveryMode, in.FromName, in.FromAddress, in.NotifFromName, in.NotifFromAddress,
-		in.SealedResendKey, in.ActiveSMTPID, ts,
+		sealedResend, in.ActiveSMTPID, ts,
 	)
 	if err != nil {
 		return EmailSettings{}, err
