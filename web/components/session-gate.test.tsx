@@ -47,7 +47,7 @@ it("goes to /login when a later request answers 401", async () => {
   await screen.findByText("panel");
   expect(router.replace).not.toHaveBeenCalled();
   await act(() => api.logout().catch(() => {}));
-  expect(router.replace).toHaveBeenCalledWith("/login");
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
 });
 
 it("shows retry when the server is unreachable", async () => {

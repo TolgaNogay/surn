@@ -13,6 +13,11 @@ import type { Key } from "@/lib/text";
 
 type Category="interface"|"security"|"deploy";
 const detail:Record<number,{category:Category;href:string}>={
+ 21:{category:"security",href:"/settings/updates"},
+ 22:{category:"deploy",href:"/settings/updates"},
+ 23:{category:"deploy",href:"/settings/updates"},
+ 24:{category:"interface",href:"/settings/updates"},
+ 25:{category:"security",href:"/settings/updates"},
  20:{category:"security",href:"/settings/updates"},
  19:{category:"security",href:"/settings/updates"},
  18:{category:"security",href:"/settings/backup"},
@@ -86,7 +91,7 @@ export function News() {
                {date===news[0].date&&<span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">{t("newsPage.latest")}</span>}
              </div>
              <p className="mt-4 max-w-3xl text-sm leading-7 text-muted-foreground">{t("newsPage.releaseSummary")}</p>
-             <details className="group mt-5 border-t pt-4">
+             <details open className="group mt-5 border-t pt-4">
                <summary className="w-fit cursor-pointer rounded-sm text-sm font-medium text-primary outline-offset-4 focus-visible:outline-2 focus-visible:outline-ring">{t("newsPage.details")}</summary>
                <div className="mt-5 space-y-4">
                  {items.map(item=><div key={item.id} className="border-l-2 border-primary/15 pl-4">

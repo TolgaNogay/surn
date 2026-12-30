@@ -2,8 +2,13 @@
 
 import { store, useStored } from "@/lib/stored";
 
-/** Newest first, with its title and text in lang/. Ids count up, so the browser only has to remember the last one it showed. */
+/** Newest first, with its title and text in lang/. The browser remembers the last item it showed. */
 export const news = [
+  { id: 21, date: "2026-12-30" },
+  { id: 22, date: "2026-12-29" },
+  { id: 23, date: "2026-12-29" },
+  { id: 24, date: "2026-12-29" },
+  { id: 25, date: "2026-12-29" },
   { id: 20, date: "2026-12-27" },
   { id: 19, date: "2026-12-27" },
   { id: 18, date: "2026-12-24" },
@@ -32,5 +37,6 @@ export const markNewsRead = () => store(KEY, String(news[0].id));
 
 export function useUnreadNews(): number {
   const [seen] = useStored(KEY);
-  return news.filter((item) => item.id > Number(seen)).length;
+  const seenIndex = news.findIndex((item) => item.id === Number(seen));
+  return seenIndex < 0 ? news.length : seenIndex;
 }
