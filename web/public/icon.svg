@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Surn">
+  <rect width="48" height="48" rx="8" fill="#050908"/>
+  <rect x="2" y="2" width="44" height="44" rx="7" fill="none" stroke="#087f70" stroke-width="2"/>
+  <path d="M24 2v44M2 24h44" stroke="#087f70" stroke-width="2"/>
+  <g fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="700" text-anchor="middle">
+    <text x="13" y="20">S</text>
+    <text x="35" y="20">u</text>
+    <text x="13" y="42">r</text>
+    <text x="35" y="42">n</text>
+  </g>
+</svg>
