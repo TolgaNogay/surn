@@ -16,6 +16,7 @@ type APIKey struct {
 	Scopes     string `json:"scopes"`
 	ExpiresAt  int64  `json:"expiresAt"`
 	LastUsedAt int64  `json:"lastUsedAt"`
+	LastUsedIP string `json:"lastUsedIp"`
 	CreatedAt  int64  `json:"createdAt"`
 }
 
@@ -24,10 +25,10 @@ func (s *Store) APIKeys(ctx context.Context) ([]APIKey, error) {
 	list := []APIKey{}
 	err := s.eachRow(ctx, func(rows *sql.Rows) error {
 		var k APIKey
-		err := rows.Scan(&k.ID, &k.Name, &k.Prefix, &k.Scopes, &k.ExpiresAt, &k.LastUsedAt, &k.CreatedAt)
+		err := rows.Scan(&k.ID, &k.Name, &k.Prefix, &k.Scopes, &k.ExpiresAt, &k.LastUsedAt, &k.LastUsedIP, &k.CreatedAt)
 		list = append(list, k)
 		return err
-	}, "SELECT id, name, prefix, scopes, expires_at, last_used_at, created_at FROM api_key ORDER BY id DESC")
+	}, "SELECT id, name, prefix, scopes, expires_at, last_used_at, last_used_ip, created_at FROM api_key ORDER BY id DESC")
 	return list, err
 }
 
@@ -56,12 +57,12 @@ func (s *Store) DeleteAPIKey(ctx context.Context, id int64) error {
 }
 
 // LookupAPIKeyByHash finds a non-expired API key by its SHA-256 token hash and updates last_used_at.
-func (s *Store) LookupAPIKeyByHash(ctx context.Context, tokenHash []byte, now time.Time) (APIKey, bool, error) {
+func (s *Store) LookupAPIKeyByHash(ctx context.Context, tokenHash []byte, now time.Time, ip string) (APIKey, bool, error) {
 	var k APIKey
 	err := s.db.QueryRowContext(ctx,
-		"SELECT id, name, prefix, scopes, expires_at, last_used_at, created_at FROM api_key WHERE token_hash = ?",
+		"SELECT id, name, prefix, scopes, expires_at, last_used_at, last_used_ip, created_at FROM api_key WHERE token_hash = ?",
 		tokenHash,
-	).Scan(&k.ID, &k.Name, &k.Prefix, &k.Scopes, &k.ExpiresAt, &k.LastUsedAt, &k.CreatedAt)
+	).Scan(&k.ID, &k.Name, &k.Prefix, &k.Scopes, &k.ExpiresAt, &k.LastUsedAt, &k.LastUsedIP, &k.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return APIKey{}, false, nil
 	}
@@ -72,7 +73,8 @@ func (s *Store) LookupAPIKeyByHash(ctx context.Context, tokenHash []byte, now ti
 	if k.ExpiresAt > 0 && k.ExpiresAt <= ts {
 		return APIKey{}, false, nil
 	}
-	_, _ = s.db.ExecContext(ctx, "UPDATE api_key SET last_used_at = ? WHERE id = ?", ts, k.ID)
+	_, _ = s.db.ExecContext(ctx, "UPDATE api_key SET last_used_at = ?, last_used_ip = ? WHERE id = ?", ts, ip, k.ID)
 	k.LastUsedAt = ts
+	k.LastUsedIP = ip
 	return k, true, nil
 }
