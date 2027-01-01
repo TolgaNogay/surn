@@ -22,8 +22,8 @@ export function Field({ name, label, error, hint, ok, multiline, action, labelAc
   const noteId = `${name}-note`;
   const note = error || hint;
   return (
-    <div className="space-y-2">
-      <div className="flex min-h-6 items-center justify-between gap-2">
+    <div className="min-w-0 space-y-2">
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
         <Label htmlFor={name}>{label}</Label>
         {labelAction}
       </div>
@@ -42,7 +42,7 @@ export function Field({ name, label, error, hint, ok, multiline, action, labelAc
       {note && (
         <p
           id={noteId}
-          className={`text-sm ${error ? "text-destructive" : ok ? "text-primary" : "text-muted-foreground"}`}
+          className={`text-sm [overflow-wrap:anywhere] ${error ? "text-destructive" : ok ? "text-primary" : "text-muted-foreground"}`}
         >
           {note}
         </p>

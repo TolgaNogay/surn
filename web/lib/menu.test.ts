@@ -17,6 +17,7 @@ it.each([
   ["GÜVENLİK", "/settings/security"],
   ["  ssh ", "/keys/ssh"],
   ["izleme log", "/monitoring/logs"],
+  ["analitik", "/monitoring/analytics"],
   ["yenilik", "/news"],
   ["ISIM", undefined],
 ])("searches %j without caring about case or Turkish letters", (query, href) => {

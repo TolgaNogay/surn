@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { AccountMenu } from "@/components/account-menu";
 import { AppMenu } from "@/components/app-menu";
-import { Assistant } from "@/components/assistant";
 import { Logo } from "@/components/logo";
 import { MenuSearch } from "@/components/menu-search";
 import { NavLabel, NavLink, navRow } from "@/components/nav-link";
@@ -57,6 +56,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
   const narrowLabel = t(narrow ? "menu.widen" : "menu.narrow");
   // On a short screen the open page can be below the edge of the menu.
   const nav = useRef<HTMLElement>(null);
+  const menuToggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     nav.current?.querySelector("[aria-current=page]")?.scrollIntoView?.({ block: "nearest" });
   }, [path]);
@@ -64,30 +64,48 @@ export function PanelShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-dvh flex-col md:flex-row">
       <aside
         data-narrow={narrow ? "" : undefined}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && open) {
+            setOpenedOn(null);
+            menuToggle.current?.focus();
+          }
+        }}
         className="group/side shrink-0 border-b bg-sidebar md:sticky md:top-0 md:flex md:h-dvh md:w-64 md:flex-col md:border-r md:border-b-0 md:data-narrow:w-17"
       >
         <div className="flex h-16 shrink-0 items-center justify-between px-4">
           <div className="flex h-9 items-center gap-2 pl-1 md:group-data-narrow/side:w-8 md:group-data-narrow/side:justify-center md:group-data-narrow/side:pl-0">
-            <Logo />
+            <Link
+              href="/"
+              aria-label={`Surn — ${t("menu.overview")}`}
+              onClick={() => setOpenedOn(null)}
+              className="inline-flex min-h-11 items-center rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:hidden"
+            >
+              <Logo />
+            </Link>
+            <span className="hidden md:inline-flex"><Logo /></span>
             <span className="text-xs leading-none text-muted-foreground md:group-data-narrow/side:hidden">{`v${process.env.NEXT_PUBLIC_VERSION}`}</span>
           </div>
           <div className="flex md:group-data-narrow/side:hidden">
             <ThemeToggle />
             <Button
+              ref={menuToggle}
               variant="ghost"
               size="icon-lg"
               className="md:hidden"
               aria-label={t(open ? "menu.close" : "menu.open")}
               aria-expanded={open}
+              aria-controls="panel-navigation"
               onClick={() => setOpenedOn(open ? null : path)}
             >
               {open ? <DIconClose /> : <DIconMenu />}
             </Button>
           </div>
         </div>
-        <div className={`${open ? "flex" : "hidden"} min-h-0 flex-1 flex-col gap-4 px-4 pb-4 md:flex`}>
+        <div id="panel-navigation" className={`${open ? "flex" : "hidden"} max-h-[calc(100dvh-4rem)] min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pb-4 md:flex md:max-h-none md:overflow-visible`}>
           <MenuSearch />
-          <nav ref={nav} aria-label={t("menu.label")} className="-mx-2 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-2">
+          <nav ref={nav} onClick={(event) => {
+            if ((event.target as HTMLElement).closest("a[href]")) setOpenedOn(null);
+          }} aria-label={t("menu.label")} className="-mx-2 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-2 pb-2">
             <div
               key={section}
               className={`space-y-5 duration-250 ease-out motion-safe:animate-in motion-safe:fade-in ${main ? "motion-safe:slide-in-from-left-4" : "motion-safe:slide-in-from-right-4"}`}
@@ -136,11 +154,10 @@ export function PanelShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </aside>
-      <main className="flex min-w-0 flex-1 flex-col p-6 pb-24 md:p-10 md:pb-24">
+      <main className="flex min-w-0 flex-1 flex-col p-4 pb-24 sm:p-6 sm:pb-24 md:p-10 md:pb-24">
         {page && !page.ownTitle && <PageHeader title={t(page.title)} above={page.parent && t(page.parent)} />}
         {children}
       </main>
-      <Assistant />
     </div>
   );
 }
