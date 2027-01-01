@@ -1,6 +1,6 @@
 {
-  "news.21.title": "v0.4.9: Autorisierung und Deploy-Sicherheit",
-  "news.21.text": "API-Key-Scopes und Teamrollen werden jetzt zentral durchgesetzt. Branch-Prüfungen für Webhooks, Remote-Deployments und Rollbacks, MCP-Werkzeuge sowie die Backup-Zuverlässigkeit wurden verbessert.",
+  "news.21.title": "v0.4.91: Monitoring, Dashboard und mobile Nutzung",
+  "news.21.text": "Schwellenwerte, Monitoring-Analysen, Add-on-Versionen, Deployment-Filter, PWA-Installation und die responsive Panel-Nutzung wurden überarbeitet.",
   "news.22.title": "v0.4.8: Sicherere Installationen und Deploy-Übersicht",
   "news.22.text": "HTTPS-Installationen legen das Panel nicht mehr an einem öffentlichen HTTP-Port offen. Lange Deploy-Logs sind scrollbar und Löschvorgänge zeigen einen Ladezustand.",
   "news.23.title": "v0.4.7: HTTPS-Panel und MCP-Kompatibilität",

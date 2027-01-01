@@ -1,6 +1,6 @@
 {
-  "news.21.title": "v0.4.9 : autorisation et sécurité des déploiements",
-  "news.21.text": "Les portées des clés API et les rôles des membres sont désormais appliqués au niveau central. Les contrôles de branche des webhooks, les déploiements et rollbacks distants, les outils MCP et la fiabilité des sauvegardes ont également été améliorés.",
+  "news.21.title": "v0.4.91 : monitoring, tableau de bord et mobile",
+  "news.21.text": "Les seuils serveur, les analyses de monitoring, les versions d’extensions, les filtres de déploiement, l’installation PWA et l’interface responsive ont été améliorés.",
   "news.22.title": "v0.4.8 : installations plus sûres et visibilité des déploiements",
   "news.22.text": "Les installations HTTPS n’exposent plus le panneau sur un port HTTP public. Les longs journaux de déploiement sont défilables et les suppressions affichent un état de chargement.",
   "news.23.title": "v0.4.7 : panneau HTTPS et compatibilité MCP",

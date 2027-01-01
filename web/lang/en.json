@@ -1,6 +1,6 @@
 {
-  "news.21.title": "v0.4.9: Authorization and deployment security",
-  "news.21.text": "API key scopes and team member roles are now enforced centrally. Webhook branch checks, remote deploy and rollback flows, MCP tools, and backup reliability have also been improved.",
+  "news.21.title": "v0.4.91: Monitoring, dashboard, and mobile experience",
+  "news.21.text": "Server thresholds, monitoring analytics, addon versions, deployment filters, PWA installation, and the responsive panel experience have been refreshed.",
   "news.22.title": "v0.4.8: Safer installs and deployment visibility",
   "news.22.text": "HTTPS installs no longer expose the panel on a public HTTP port. Long deployment logs are scrollable, and destructive form actions now show a clear loading state.",
   "news.23.title": "v0.4.7: HTTPS panel hosting and MCP compatibility",

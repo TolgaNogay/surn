@@ -1,6 +1,6 @@
 {
-  "news.21.title": "v0.4.9: Yetkilendirme ve deploy güvenliği",
-  "news.21.text": "API anahtarı kapsamları ve ekip üyesi rolleri artık merkezi olarak uygulanıyor. Webhook branch kontrolü, uzak deploy/rollback akışı, MCP araçları ve backup güvenilirliği iyileştirildi.",
+  "news.21.title": "v0.4.91: İzleme, dashboard ve mobil deneyim",
+  "news.21.text": "Sunucu eşikleri, analitik izleme, eklenti sürümleri, deployment filtreleri, PWA kurulumu ve responsive panel deneyimi yenilendi.",
   "news.22.title": "v0.4.8: Daha güvenli kurulum ve deploy görünürlüğü",
   "news.22.text": "HTTPS kurulumlarında panel artık herkese açık HTTP portuna açılmıyor. Uzun deploy logları kaydırılabilir hale geldi; silme ve form işlemlerinde yükleniyor durumu eklendi.",
   "news.23.title": "v0.4.7: HTTPS paneli ve MCP uyumluluğu",
