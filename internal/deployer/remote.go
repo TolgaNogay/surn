@@ -68,6 +68,40 @@ func (d *Deployer) deployRemote(ctx context.Context, dep store.Deployment, app s
 	script.WriteString(fmt.Sprintf("chmod 700 %s\n", appDir))
 	script.WriteString(fmt.Sprintf("printf '%%s' %q | base64 -d > .env.next\nmv -f .env.next .env\n", envB64))
 
+	writeGitBuild := func() {
+		repoURL := app.Repo
+		gitEnv := ""
+		if username, tok := d.gitCredentials(ctx, app.Repo); tok != "" {
+			if u, err := url.Parse(repoURL); err == nil && u.Scheme == "https" {
+				// Configuration through the environment never persists the token in
+				// .git/config or the image build context.
+				basic := base64.StdEncoding.EncodeToString([]byte(username + ":" + tok))
+				gitEnv = "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=" + shellLiteral("http.https://"+u.Host+"/.extraheader") + " GIT_CONFIG_VALUE_0=" + shellLiteral("Authorization: Basic "+basic) + " "
+			}
+		}
+		imgTag := fmt.Sprintf("%s:%d", containerName, dep.ID)
+		script.WriteString("rm -rf src\n")
+		if dep.TargetCommit != "" {
+			commit := shellLiteral(dep.TargetCommit)
+			script.WriteString(fmt.Sprintf("%sgit -c credential.helper= -c core.hooksPath=/dev/null init -q src\n", gitEnv))
+			script.WriteString("cd src\n")
+			script.WriteString(fmt.Sprintf("%sgit -c core.hooksPath=/dev/null remote add origin -- %s\n", gitEnv, shellLiteral(repoURL)))
+			script.WriteString(fmt.Sprintf("%sgit -c credential.helper= -c core.hooksPath=/dev/null fetch --depth 1 --no-tags origin %s || %sgit -c credential.helper= -c core.hooksPath=/dev/null fetch --no-tags origin\n", gitEnv, commit, gitEnv))
+			script.WriteString(fmt.Sprintf("%sgit -c core.hooksPath=/dev/null checkout -q --detach %s\n", gitEnv, commit))
+		} else {
+			branchFlag := ""
+			if app.Branch != "" {
+				branchFlag = "--branch " + shellLiteral(app.Branch) + " "
+			}
+			script.WriteString(fmt.Sprintf("%sgit -c credential.helper= -c core.hooksPath=/dev/null clone --depth 1 --single-branch %s-- %s src\n", gitEnv, branchFlag, shellLiteral(repoURL)))
+			script.WriteString("cd src\n")
+		}
+		script.WriteString(fmt.Sprintf("docker build -t %s .\n", imgTag))
+		script.WriteString(fmt.Sprintf("docker rm -f %s >/dev/null 2>&1 || true\n", containerName))
+		script.WriteString(fmt.Sprintf("docker run -d --name %s --restart unless-stopped --env-file %s/.env -p %d:%d %s\n",
+			containerName, appDir, port, port, imgTag))
+	}
+
 	switch app.SourceType {
 	case "image":
 		script.WriteString(fmt.Sprintf("docker pull %s\n", shellLiteral(app.Image)))
@@ -79,6 +113,10 @@ func (d *Deployer) deployRemote(ctx context.Context, dep store.Deployment, app s
 		script.WriteString(fmt.Sprintf("printf '%%s' %q | base64 -d > compose.yaml\n", composeB64))
 		script.WriteString(fmt.Sprintf("docker compose -p %s up -d --remove-orphans\n", containerName))
 	case "dockerfile":
+		if app.Repo != "" {
+			writeGitBuild()
+			break
+		}
 		dfB64 := base64.StdEncoding.EncodeToString([]byte(app.ComposeYAML))
 		imgTag := fmt.Sprintf("%s:%d", containerName, dep.ID)
 		script.WriteString(fmt.Sprintf("printf '%%s' %q | base64 -d > Dockerfile\n", dfB64))
@@ -87,28 +125,7 @@ func (d *Deployer) deployRemote(ctx context.Context, dep store.Deployment, app s
 		script.WriteString(fmt.Sprintf("docker run -d --name %s --restart unless-stopped --env-file .env -p %d:%d %s\n",
 			containerName, port, port, imgTag))
 	default:
-		repoURL := app.Repo
-		gitEnv := ""
-		if username, tok := d.gitCredentials(ctx, app.Repo); tok != "" {
-			if u, err := url.Parse(repoURL); err == nil && u.Scheme == "https" {
-				// Configuration through the environment never persists the token in
-				// .git/config or the image build context.
-				basic := base64.StdEncoding.EncodeToString([]byte(username + ":" + tok))
-				gitEnv = "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=" + shellLiteral("http.https://"+u.Host+"/.extraheader") + " GIT_CONFIG_VALUE_0=" + shellLiteral("Authorization: Basic "+basic) + " "
-			}
-		}
-		branchFlag := ""
-		if app.Branch != "" {
-			branchFlag = "--branch " + shellLiteral(app.Branch) + " "
-		}
-		imgTag := fmt.Sprintf("%s:%d", containerName, dep.ID)
-		script.WriteString("rm -rf src\n")
-		script.WriteString(fmt.Sprintf("%sgit -c credential.helper= -c core.hooksPath=/dev/null clone --depth 1 --single-branch %s-- %s src\n", gitEnv, branchFlag, shellLiteral(repoURL)))
-		script.WriteString("cd src\n")
-		script.WriteString(fmt.Sprintf("docker build -t %s .\n", imgTag))
-		script.WriteString(fmt.Sprintf("docker rm -f %s >/dev/null 2>&1 || true\n", containerName))
-		script.WriteString(fmt.Sprintf("docker run -d --name %s --restart unless-stopped --env-file %s/.env -p %d:%d %s\n",
-			containerName, appDir, port, port, imgTag))
+		writeGitBuild()
 	}
 
 	if err := d.store.SetStatus(ctx, dep.ID, store.Starting); err != nil {
@@ -119,6 +136,10 @@ func (d *Deployer) deployRemote(ctx context.Context, dep store.Deployment, app s
 	if runErr != nil {
 		return 0, &failure{problem.DeployStart, withoutOutput(runErr)}
 	}
+	if err := d.store.Promote(ctx, dep.ID, port); err != nil {
+		return 0, err
+	}
+	out.step("Live")
 	return 0, nil
 }
 

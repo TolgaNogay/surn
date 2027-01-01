@@ -232,11 +232,26 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 
 // session returns the token hash of the signed-in user, or answers the request and returns false.
 func (s *server) session(w http.ResponseWriter, r *http.Request) (tokenHash []byte, ok bool) {
+	level := accessAdmin
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		tokenHash = hashToken(c.Value)
-		if ok, err = s.store.SessionValid(r.Context(), tokenHash, time.Now()); err != nil {
+		memberID, valid, err := s.store.SessionMemberID(r.Context(), tokenHash, time.Now())
+		if err != nil {
 			internalError(w, r, err)
 			return nil, false
+		}
+		ok = valid
+		if valid && memberID > 0 {
+			member, err := s.store.TeamMemberByID(r.Context(), memberID)
+			switch {
+			case err == nil:
+				level = accessForRole(member.Role)
+			case errors.Is(err, store.ErrNotFound):
+				ok = false
+			default:
+				internalError(w, r, err)
+				return nil, false
+			}
 		}
 	}
 	if !ok {
@@ -250,15 +265,20 @@ func (s *server) session(w http.ResponseWriter, r *http.Request) (tokenHash []by
 				}
 				if adv.APIAccess == "enabled" {
 					tokenHash = hashToken(rawToken)
-					if _, valid, err := s.store.LookupAPIKeyByHash(r.Context(), tokenHash, time.Now()); err != nil {
+					if key, valid, err := s.store.LookupAPIKeyByHash(r.Context(), tokenHash, time.Now()); err != nil {
 						internalError(w, r, err)
 						return nil, false
 					} else if valid {
 						ok = true
+						level = accessForScopes(key.Scopes)
 					}
 				}
 			}
 		}
+	}
+	if ok && !level.allows(r) {
+		writeError(w, http.StatusForbidden, problem.Forbidden)
+		return nil, false
 	}
 	if !ok && !redirectAddonLogin(w, r) && !redirectMCPLogin(w, r) {
 		writeError(w, http.StatusUnauthorized, problem.SessionNeeded)

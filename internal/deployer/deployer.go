@@ -687,6 +687,9 @@ func (d *Deployer) switchTo(ctx context.Context, dep store.Deployment, port int,
 func (d *Deployer) applyRoutes(ctx context.Context, live []store.LiveDeployment) error {
 	routes := []docker.Route{}
 	for _, l := range live {
+		if l.ServerID != 0 {
+			continue // remote apps are published on their own server, not through the local proxy
+		}
 		if l.Domain != "" {
 			domains, err := d.store.Domains(ctx, l.AppID)
 			if err != nil {

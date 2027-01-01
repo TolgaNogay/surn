@@ -30,7 +30,6 @@ it("lists grouped news, newest first, and marks them as read", async () => {
   const dates = [...new Set(news.map((item) => item.date))];
   const headings = screen.getAllByRole("heading", { level: 2 }).slice(1);
   expect(headings.map((heading) => heading.textContent)).toEqual(dates.map((date) => new Intl.DateTimeFormat("tr", { dateStyle: "long", timeZone: "UTC" }).format(new Date(date))));
-  await userEvent.click(screen.getAllByText("Detayları göster")[0]);
   expect(screen.getByRole("link", { name: translator("tr")(`news.${news[0].id}.title`) })).toBeVisible();
   expect(localStorage.getItem("news-seen")).toBe(String(news[0].id));
 });

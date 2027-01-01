@@ -27,6 +27,10 @@ import (
 
 const maxBody = 64 << 10
 
+// maxAppBody leaves room for the largest app field accepted by validation (a
+// 256 KiB composeYaml) even when JSON escaping expands it.
+const maxAppBody = 1 << 20
+
 type Options struct {
 	Updater        *updater.Manager
 	TrustedProxies []netip.Prefix
@@ -200,6 +204,12 @@ func internalError(w http.ResponseWriter, r *http.Request, err error) {
 
 // readJSON decodes the body into v. On failure it answers the request and returns false.
 func (s *server) readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	return s.readJSONLimit(w, r, v, maxBody)
+}
+
+// readJSONLimit is readJSON with an explicit body limit for payloads allowed to
+// exceed the default cap.
+func (s *server) readJSONLimit(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
 	if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, problem.JSONNeeded)
 		return false
@@ -208,7 +218,7 @@ func (s *server) readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	// After a failure the deadline stays, as net/http still drains the body before answering.
 	conn := http.NewResponseController(w)
 	conn.SetReadDeadline(time.Now().Add(s.bodyTimeout))
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	err := dec.Decode(v)
 	if err == nil {
 		if _, next := dec.Token(); !errors.Is(next, io.EOF) {

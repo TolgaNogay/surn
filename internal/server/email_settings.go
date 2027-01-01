@@ -224,6 +224,19 @@ func (s *server) saveEmailSettingsHandler(w http.ResponseWriter, r *http.Request
 		}
 	}
 
+	activeID := in.ActiveSMTPID
+	if activeID <= 0 {
+		activeID = cur.ActiveSMTPID
+	}
+	if activeID > 0 {
+		if _, err := s.store.SMTPServer(r.Context(), activeID); errors.Is(err, store.ErrNotFound) {
+			fields["activeSmtpId"] = problem.NotFound
+		} else if err != nil {
+			s.reply(w, r, http.StatusOK, nil, err)
+			return
+		}
+	}
+
 	if len(fields) > 0 {
 		writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.FormInvalid, Fields: fields})
 		return
@@ -264,10 +277,6 @@ func (s *server) saveEmailSettingsHandler(w http.ResponseWriter, r *http.Request
 		}
 	}
 
-	activeID := in.ActiveSMTPID
-	if activeID <= 0 {
-		activeID = cur.ActiveSMTPID
-	}
 	if in.FromName == "" {
 		in.FromName = cur.FromName
 	}

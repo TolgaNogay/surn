@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"surn/internal/auth"
 	"surn/internal/backup"
 	"surn/internal/problem"
 	"surn/internal/store"
@@ -351,6 +352,42 @@ func (s *server) deleteFullBackupHandler(w http.ResponseWriter, r *http.Request)
 				internalError(w, r, err)
 				return
 			}
+		}
+	}
+	if exec.S3Available && exec.S3Key != "" {
+		cfg, cfgErr := s.store.BackupSettings(r.Context())
+		if cfgErr != nil {
+			internalError(w, r, cfgErr)
+			return
+		}
+		if len(cfg.SealedS3Secret) == 0 {
+			internalError(w, r, errors.New("S3 backup credentials are unavailable"))
+			return
+		}
+		secret, secErr := auth.Unseal(s.dataDir, "backup:s3", cfg.SealedS3Secret)
+		if secErr != nil {
+			internalError(w, r, secErr)
+			return
+		}
+		hooks := s.resolveFullBackupHooks()
+		s3Cfg := backup.S3Config{
+			Endpoint:       cfg.S3Endpoint,
+			Region:         cfg.S3Region,
+			Bucket:         cfg.S3Bucket,
+			Prefix:         cfg.S3Prefix,
+			AccessKey:      cfg.S3AccessKey,
+			SecretKey:      string(secret),
+			ForcePathStyle: cfg.S3ForcePathStyle,
+		}
+		delFn := hooks.S3Deleter
+		if delFn == nil {
+			delFn = func(ctx context.Context, c backup.S3Config, key string) error {
+				return backup.DeleteS3(ctx, hooks.Client, c, key)
+			}
+		}
+		if err := delFn(r.Context(), s3Cfg, exec.S3Key); err != nil {
+			internalError(w, r, err)
+			return
 		}
 	}
 	if err := s.store.DeleteFullBackupExecution(r.Context(), id); err != nil {

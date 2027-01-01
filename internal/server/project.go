@@ -389,7 +389,7 @@ type appPayload struct {
 }
 
 func (s *server) readAppPayload(w http.ResponseWriter, r *http.Request, existing *store.App) (a project.App, tpl *catalog.Template, raw appPayload, ok bool) {
-	if !s.readJSON(w, r, &raw) {
+	if !s.readJSONLimit(w, r, &raw, maxAppBody) {
 		return a, nil, raw, false
 	}
 	var fallbackSSH int64

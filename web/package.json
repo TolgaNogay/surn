@@ -1,10 +1,10 @@
 {
   "name": "surn-web",
-  "version": "0.4.8",
+  "version": "0.4.9",
   "private": true,
   "scripts": {
-    "dev": "next dev -H localhost",
-    "build": "next build",
+    "dev": "next dev --webpack -H localhost",
+    "build": "next build --webpack",
     "lint": "eslint",
     "test": "vitest",
     "e2e": "playwright test"
