@@ -6,6 +6,7 @@ import { useCallback, useState } from "react";
 import { FormError } from "@/components/auth-shell";
 import { EmptyPage } from "@/components/empty-page";
 import { LoadError } from "@/components/load-error";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { SettingsCard } from "@/components/settings-card";
 import { Button } from "@/components/ui/button";
 import { ChoiceMenu } from "@/components/ui/choice-menu";
@@ -24,7 +25,7 @@ export function ContainersPage() {
   const [failure, setFailure] = useState<ApiError | null>(null);
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={3} />;
 
   const q = search.trim().toLowerCase();
   const runningCount = data.filter((c) => c.state === "running").length;
@@ -75,7 +76,7 @@ export function ContainersPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("containers.search")}
-              className="h-8 min-w-48 flex-1 rounded-lg border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:min-w-48"
             />
           </div>
           <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>

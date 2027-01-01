@@ -15,6 +15,7 @@ import { useCallback, useRef, useState, type ChangeEvent } from "react";
 import { FormError } from "@/components/auth-shell";
 import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { SettingsCard } from "@/components/settings-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -87,7 +88,7 @@ export function FullBackupPanel({ onConfigureS3, s3Configured }: { onConfigureS3
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!data) {
-    return null;
+    return <PageSkeleton rows={3} />;
   }
 
   async function runFullBackup() {

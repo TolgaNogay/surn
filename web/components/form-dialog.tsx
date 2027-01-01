@@ -55,7 +55,7 @@ export function FormDialog({ wide, compact, footerAction, icon: TitleIcon, heade
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 bg-black/40 backdrop-blur-xs duration-200 motion-safe:animate-in motion-safe:fade-in" />
-        <Dialog.Viewport className="fixed inset-0 grid place-items-center p-4">
+        <Dialog.Viewport className="fixed inset-0 grid place-items-center p-2 sm:p-4">
           <Dialog.Popup style={wide ? { maxWidth: "42rem" } : undefined} className="relative flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl outline-none duration-200 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95">
             <header className="flex items-start gap-3.5 pt-5 pr-14 pl-5 sm:pt-6 sm:pl-6">
               {headerIcon ?? (
@@ -78,13 +78,13 @@ export function FormDialog({ wide, compact, footerAction, icon: TitleIcon, heade
               }}
               className="flex min-h-0 flex-col"
             >
-              <div className={cn("min-h-0 space-y-5 overflow-y-auto px-5 sm:px-6", compact ? "py-4 empty:py-2.5" : "py-6")}>
+              <div className={cn("min-h-0 space-y-5 overflow-y-auto overscroll-contain px-4 sm:px-6", compact ? "py-4 empty:py-2.5" : "py-6")}>
                 {children(fields)}
                 <FormError problem={Object.keys(fields).length === 0 ? error : null} />
               </div>
               <footer className={cn(
-                "flex flex-wrap items-center justify-end gap-2 border-t bg-muted/50 px-5 sm:px-6",
-                compact ? "py-3.5 max-sm:grid max-sm:grid-cols-2" : "py-4",
+                "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t bg-muted/50 px-4 [&>button]:max-w-full [&>button]:whitespace-normal max-sm:[&>button]:min-h-11 sm:px-6",
+                compact ? "py-3.5" : "py-4",
               )}>
                 {footerAction}
                 {deletion && (

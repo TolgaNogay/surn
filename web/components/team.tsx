@@ -12,6 +12,7 @@ import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
 import { LoadError } from "@/components/load-error";
 import { PageHeader } from "@/components/page-header";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { PhotoCrop } from "@/components/photo-crop";
 import { SearchInput } from "@/components/search-input";
 import { SettingsCard } from "@/components/settings-card";
@@ -92,7 +93,7 @@ export function TeamGeneralPage() {
   const [failure, setFailure] = useState<ApiError | null>(null);
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={3} />;
 
   const team = data.team;
   const curName = name ?? team.name;
@@ -291,7 +292,7 @@ export function TeamMembersPage({ focusInvites = false }: { focusInvites?: boole
   const [failure, setFailure] = useState<ApiError | null>(null);
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={3} />;
 
   const members = data.members.filter((m) => {
     if (roleFilter !== "all" && m.role !== roleFilter) return false;
@@ -328,7 +329,7 @@ export function TeamMembersPage({ focusInvites = false }: { focusInvites?: boole
     <TeamShell title={t(focusInvites ? "menu.invites" : "menu.members")} teamName={data.team.name}>
       <SettingsCard title={t("menu.members")}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-60 flex-1">
+          <div className="min-w-0 basis-full sm:basis-60 sm:flex-1">
             <SearchInput label={t("team.searchMembers")} value={query} onChange={setQuery} />
           </div>
           <ChoiceMenu
@@ -518,7 +519,7 @@ export function TeamAuditPage() {
   }, [logs]);
 
   if (error && !logs) return <LoadError problem={error} onRetry={reload} />;
-  if (!logs) return null;
+  if (!logs) return <PageSkeleton rows={4} />;
 
   const actions = Array.from(new Set(logs.map((l) => l.action)));
   const shown = logs.filter((entry) => {
@@ -539,7 +540,7 @@ export function TeamAuditPage() {
   return (
     <TeamShell title={t("security.audit")} teamName={teamData?.team.name}>
       <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-60 flex-1">
+        <div className="min-w-0 basis-full sm:basis-60 sm:flex-1">
           <SearchInput label={t("team.searchActivity")} value={query} onChange={setQuery} />
         </div>
         <ChoiceMenu
@@ -597,7 +598,7 @@ export function TeamImageScanningPage() {
   const [saved, setSaved] = useState(false);
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={2} />;
 
   const team = data.team;
   const curScan = scanNew ?? team.scanNewServers;
@@ -714,7 +715,7 @@ export function TeamAdminPage() {
   const [sort, setSort] = useState<"asc" | "desc">("asc");
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={3} />;
 
   const shown = [...data.members]
     .filter((m) => matches(`${m.name} ${m.email} ${m.role}`, query))
@@ -724,7 +725,7 @@ export function TeamAdminPage() {
     <TeamShell title={t("team.adminView")} teamName={data.team.name}>
       <SettingsCard title={t("team.instanceUsers")}>
         <div className="flex flex-wrap items-center gap-3">
-          <div className="min-w-60 flex-1">
+          <div className="min-w-0 basis-full sm:basis-60 sm:flex-1">
             <SearchInput label={t("team.searchUsers")} value={query} onChange={setQuery} />
           </div>
           <ChoiceMenu

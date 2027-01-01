@@ -74,7 +74,11 @@ export function TerminalSession({ target, close }: { target: Target; close: () =
     const term = new Terminal({ cursorBlink: true, fontSize: 14, theme: { background: "#101617", foreground: "#e1ebe9", cursor: "#69d5be" } });
     const fit = new FitAddon();
     term.loadAddon(fit);
-    const socket = new WebSocket(new URL("/api/terminal/" + target.id, location.href).href.replace(/^http/, "ws"));
+    const base = process.env.NEXT_PUBLIC_DEV_API_ORIGIN ? new URL(process.env.NEXT_PUBLIC_DEV_API_ORIGIN) : new URL(location.href);
+    base.pathname = "/api/terminal/" + target.id;
+    base.search = "";
+    base.protocol = base.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(base.href);
     socket.binaryType = "arraybuffer";
     const observer = new ResizeObserver(() => fit.fit());
     cleanup.current = () => {
