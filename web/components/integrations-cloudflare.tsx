@@ -8,6 +8,7 @@ import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
 import { LoadError } from "@/components/load-error";
 import { PasswordInput } from "@/components/password-input";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { SettingsCard } from "@/components/settings-card";
 import { Button } from "@/components/ui/button";
 import { api, toApiError, type ApiError } from "@/lib/api";
@@ -23,7 +24,7 @@ export function CloudflareIntegrationsPage() {
   const [failure, setFailure] = useState<ApiError | null>(null);
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={2} />;
 
   async function runTest(id: number) {
     setTestingId(id);
@@ -63,16 +64,22 @@ export function CloudflareIntegrationsPage() {
                     <span className="font-medium">{item.name}</span>
                     {testResult?.id === item.id && (
                       <span
+                        role="status"
                         className={
                           testResult.ok
                             ? "rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-700 dark:text-emerald-300"
                             : "rounded-md border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-xs text-destructive"
                         }
                       >
-                        {testResult.ok ? t("cloudflare.tokenOk") : testResult.error || t("cloudflare.tokenFailed")}
+                        {testResult.ok ? t("cloudflare.tokenOk") : t("cloudflare.tokenFailed")}
                       </span>
                     )}
                   </div>
+                  {testResult?.id === item.id && !testResult.ok && (
+                    <p className="max-w-2xl break-words text-xs text-destructive">
+                      {t("cloudflare.tokenFailedHint")}{testResult.error ? ` (${testResult.error})` : ""}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <Button

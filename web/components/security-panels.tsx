@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 import { FormError } from "@/components/auth-shell";
 import { FormDialog } from "@/components/form-dialog";
 import { LoadError } from "@/components/load-error";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { PasswordInput } from "@/components/password-input";
 import { SettingsCard } from "@/components/settings-card";
 import { StatusBadge } from "@/components/status-badge";
@@ -36,7 +37,7 @@ function SessionsCard() {
   const [failure, setFailure] = useState<ApiError | null>(null);
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={2} />;
 
   const hasOthers = data.some((s) => !s.current);
 
@@ -132,7 +133,7 @@ function AuditCard() {
   const { data, error, reload } = useLoaded(useCallback(() => api.auditLogs(), []));
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={3} />;
 
   return (
     <SettingsCard title={t("security.audit")}>

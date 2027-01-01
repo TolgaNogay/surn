@@ -20,6 +20,7 @@ import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
 import { FullBackupPanel } from "@/components/full-backup-panel";
 import { LoadError } from "@/components/load-error";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { SettingsCard } from "@/components/settings-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ChoiceMenu } from "@/components/ui/choice-menu";
@@ -120,7 +121,7 @@ export function BackupSettings() {
   const tzOptions = useMemo(() => availableTimezones(timezone ?? (data?.timezone || "UTC")), [timezone, data?.timezone]);
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={4} />;
 
   const cur = {
     frequency: frequency ?? data.frequency,

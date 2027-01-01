@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 import { FormError } from "@/components/auth-shell";
 import { LoadError } from "@/components/load-error";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { PasswordInput } from "@/components/password-input";
 import { SettingsCard } from "@/components/settings-card";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -102,7 +103,7 @@ export function MCPConnectPage() {
   const [failure, setFailure] = useState<ApiError | null>(null);
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={3} />;
 
   const { adv, team, keyCount } = data;
   const enabled = adv.mcpServer === "enabled" && team.mcpEnabled;
@@ -411,7 +412,7 @@ export function MCPConnectPage() {
             value={toolSearch}
             onChange={(e) => setToolSearch(e.target.value)}
             placeholder={t("mcp.searchTools")}
-            className="h-8 min-w-52 flex-1 rounded-lg border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:min-w-52"
           />
         </div>
 

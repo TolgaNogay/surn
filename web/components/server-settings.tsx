@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { FormError } from "@/components/auth-shell";
 import { Field } from "@/components/field";
 import { LoadError } from "@/components/load-error";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { SettingsCard } from "@/components/settings-card";
 import { Button } from "@/components/ui/button";
 import { ChoiceMenu } from "@/components/ui/choice-menu";
@@ -80,7 +81,7 @@ export function ServerSettings() {
   const tzOptions = useMemo(() => availableTimezones(timezone ?? (data?.timezone || "UTC")), [timezone, data?.timezone]);
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={3} />;
 
   const cur = {
     name: name ?? data.name,
