@@ -24,6 +24,7 @@ func (s *server) projectRoutes(mux *http.ServeMux) {
 		"POST /api/feedback":                                 s.createFeedback,
 		"POST /api/migrations/scan":                          s.scanMigrationSource,
 		"GET /api/monitoring/resources":                      s.resources,
+		"GET /api/monitoring/analytics":                      s.analytics,
 		"GET /api/monitoring/traffic":                        s.monitorTraffic,
 		"GET /api/monitoring/logs":                           s.monitorLogs,
 		"GET /api/terminal":                                  s.targets,

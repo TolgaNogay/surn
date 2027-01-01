@@ -6,9 +6,9 @@ import { useCallback, useState } from "react";
 import { LoadError } from "@/components/load-error";
 import { Refresh } from "@/components/monitor-controls";
 import { PageHeader } from "@/components/page-header";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { SearchInput } from "@/components/search-input";
 import { Table } from "@/components/table";
-import { TrafficMap } from "@/components/traffic-map";
 import { api, type Sample } from "@/lib/api";
 import { useLanguage, useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
@@ -96,17 +96,18 @@ export default function ResourcesPage() {
       <Refresh seconds={seconds} setSeconds={setSeconds} paused={paused} toggle={()=>setPaused(!paused)} />
     </div>} />
     {error && <LoadError problem={error} onRetry={reload} />}
-    {!error && !s?.At && <p role="status">{t("loading")}</p>}
+    {!error && !data && <PageSkeleton rows={4} />}
+    {!error && data && !s?.At && <p role="status">{t("loading")}</p>}
     {data && s && s.At>0 && <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
-        {[
-          ["CPU",pct(s.CPU),new Date(s.At*1000).toLocaleTimeString(language)],
-          ["RAM",pct(s.RAM),s.Capacity ? bytes(s.Memory)+" / "+bytes(s.Capacity) : "—"],
-          [t("monitor.disk"),pct(s.Disk),s.Total ? bytes(s.Used)+" / "+bytes(s.Total) : "—"],
-          [t("monitor.network"),"↓ "+rate(s.Rx),"↑ "+rate(s.Tx)],
-          [t("terminal.containers"),data.docker ? containers.length : "—","Docker"],
-          [t("monitor.uptime"),s.Uptime ? units.format(Math.floor(s.Uptime/86400)) : "—",new Date(s.Uptime*1000).toISOString().slice(11,19)],
-        ].map(([label,value,hint])=><section key={label} className="min-w-0 rounded-xl border border-b-2 bg-card p-4">
+        {([
+          ["cpu", "CPU",pct(s.CPU),new Date(s.At*1000).toLocaleTimeString(language)],
+          ["ram", "RAM",pct(s.RAM),s.Capacity ? bytes(s.Memory)+" / "+bytes(s.Capacity) : "—"],
+          ["disk", t("monitor.disk"),pct(s.Disk),s.Total ? bytes(s.Used)+" / "+bytes(s.Total) : "—"],
+          ["network", t("monitor.network"),"↓ "+rate(s.Rx),"↑ "+rate(s.Tx)],
+          ["containers", t("terminal.containers"),data.docker ? containers.length : "—","Docker"],
+          ["uptime", t("monitor.uptime"),s.Uptime ? units.format(Math.floor(s.Uptime/86400)) : "—",new Date(s.Uptime*1000).toISOString().slice(11,19)],
+        ] as [string, string, string | number, string][]).map(([id,label,value,hint])=><section id={id} key={id} className="min-w-0 scroll-mt-20 rounded-xl border border-b-2 bg-card p-4">
           <h2 className="text-xs font-medium text-muted-foreground">{label}</h2>
           <p className="my-2 text-xl font-semibold tracking-tight tabular-nums">{value}</p>
           <p className="text-xs text-muted-foreground">{hint}</p>
@@ -118,7 +119,6 @@ export default function ResourcesPage() {
         <Chart title={t("monitor.disk")} points={data.history} span={span} series={[["Read",t("monitor.read")],["Write",t("monitor.write")]]} />
       </div>
       <p className="text-xs text-muted-foreground">{t("monitor.history")}</p>
-      <TrafficMap paused={paused} intervalMs={seconds * 1000} />
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">{t("terminal.containers")}</h2>

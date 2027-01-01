@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoadError } from "@/components/load-error";
 import { control, Refresh } from "@/components/monitor-controls";
 import { PageHeader } from "@/components/page-header";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -90,7 +91,7 @@ export default function LogsPage() {
       <span className="mr-1 text-sm text-muted-foreground">{"localhost"}</span>
       <Refresh seconds={seconds} setSeconds={setSeconds} paused={paused} toggle={()=>setPaused(!paused)} />
     </div>} />
-    <section className="flex min-h-96 flex-1 flex-col rounded-2xl border border-b-2 bg-muted/50 p-1.5">
+    {!data && !error ? <PageSkeleton rows={2} /> : <section className="flex min-h-96 flex-1 flex-col rounded-2xl border border-b-2 bg-muted/50 p-1.5">
       <div className="flex flex-wrap items-center gap-2 px-2 py-2.5">
         <ChoiceMenu label={t("monitor.source")} value={source}
           options={Object.entries(sources).map(([key, label]) => [key, t(label)])}
@@ -144,6 +145,6 @@ export default function LogsPage() {
         <Button variant="outline" disabled={!rows.length} onClick={download}>{t("twoFactor.download")}</Button>
         <Button variant="outline" onClick={()=>setFull(!full)}>{t(full?"monitor.exit":"monitor.full")}</Button>
       </footer>
-    </section>
+    </section>}
   </div>;
 }
