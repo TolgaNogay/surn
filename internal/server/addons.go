@@ -19,12 +19,14 @@ import (
 )
 
 type addonHooks struct {
-	Status      func(ctx context.Context, prefix, id string) addons.RuntimeStatus
-	Start       func(ctx context.Context, prefix, id, token, hostname string) error
-	Update      func(ctx context.Context, prefix, id, token, hostname string) error
-	StartCustom func(ctx context.Context, prefix string, spec addons.CustomSpec) error
-	Stop        func(ctx context.Context, prefix, id string) error
-	Remove      func(ctx context.Context, prefix, id string) error
+	Status          func(ctx context.Context, prefix, id string) addons.RuntimeStatus
+	Start           func(ctx context.Context, prefix, id, token, hostname string) error
+	StartWithImage  func(ctx context.Context, prefix, id, token, hostname, image string) error
+	Update          func(ctx context.Context, prefix, id, token, hostname string) error
+	UpdateWithImage func(ctx context.Context, prefix, id, token, hostname, image string) error
+	StartCustom     func(ctx context.Context, prefix string, spec addons.CustomSpec) error
+	Stop            func(ctx context.Context, prefix, id string) error
+	Remove          func(ctx context.Context, prefix, id string) error
 }
 
 type addonConfig struct {
@@ -66,6 +68,29 @@ func (s *server) addonsHandler(w http.ResponseWriter, r *http.Request) {
 			return addons.Status(ctx, p, id)
 		}
 	}
+	auditEntries, err := s.store.AuditLogs(ctx, 100)
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	type addonHistoryEntry struct {
+		Action string `json:"action"`
+		Image  string `json:"image"`
+		At     int64  `json:"at"`
+	}
+	historyFor := func(id string) []addonHistoryEntry {
+		items := make([]addonHistoryEntry, 0, 5)
+		for _, entry := range auditEntries {
+			if entry.Target != id || (entry.Action != "addon.install" && entry.Action != "addon.update") {
+				continue
+			}
+			items = append(items, addonHistoryEntry{Action: strings.TrimPrefix(entry.Action, "addon."), Image: entry.Detail, At: entry.CreatedAt})
+			if len(items) == 5 {
+				break
+			}
+		}
+		return items
+	}
 
 	type addonView struct {
 		ID            string               `json:"id"`
@@ -74,6 +99,7 @@ func (s *server) addonsHandler(w http.ResponseWriter, r *http.Request) {
 		Name          string               `json:"name,omitempty"`
 		Description   string               `json:"description,omitempty"`
 		Image         string               `json:"image"`
+		SelectedImage string               `json:"selectedImage,omitempty"`
 		Command       string               `json:"command,omitempty"`
 		Ports         string               `json:"ports,omitempty"`
 		Enabled       bool                 `json:"enabled"`
@@ -81,6 +107,7 @@ func (s *server) addonsHandler(w http.ResponseWriter, r *http.Request) {
 		Hostname      string               `json:"hostname,omitempty"`
 		Runtime       addons.RuntimeStatus `json:"runtime"`
 		UpdatedAt     int64                `json:"updatedAt"`
+		History       []addonHistoryEntry  `json:"history,omitempty"`
 	}
 	out := make([]addonView, 0, len(addons.Catalog)+len(savedMap))
 	for _, def := range addons.Catalog {
@@ -91,11 +118,18 @@ func (s *server) addonsHandler(w http.ResponseWriter, r *http.Request) {
 			ID:            def.ID,
 			RequiresToken: def.RequiresToken,
 			Image:         def.Image,
-			Enabled:       saved.Enabled,
-			HasToken:      saved.HasToken,
-			Hostname:      cfg.Hostname,
-			Runtime:       statusFn(ctx, prefix, def.ID),
-			UpdatedAt:     saved.UpdatedAt,
+			SelectedImage: func() string {
+				if cfg.Image != "" {
+					return cfg.Image
+				}
+				return def.Image
+			}(),
+			Enabled:   saved.Enabled,
+			HasToken:  saved.HasToken,
+			Hostname:  cfg.Hostname,
+			Runtime:   statusFn(ctx, prefix, def.ID),
+			UpdatedAt: saved.UpdatedAt,
+			History:   historyFor(def.ID),
 		})
 	}
 	for id, saved := range savedMap {
@@ -120,6 +154,7 @@ func (s *server) addonsHandler(w http.ResponseWriter, r *http.Request) {
 			HasToken:    saved.HasToken,
 			Runtime:     rt,
 			UpdatedAt:   saved.UpdatedAt,
+			History:     historyFor(id),
 		})
 	}
 	s.reply(w, r, http.StatusOK, out, nil)
@@ -230,6 +265,7 @@ func (s *server) installAddonHandler(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Token    string `json:"token"`
 		Hostname string `json:"hostname"`
+		Tag      string `json:"tag"`
 	}
 	if !s.readJSON(w, r, &in) {
 		return
@@ -265,15 +301,25 @@ func (s *server) installAddonHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if builtIn {
+		image, imageErr := addons.ImageWithTag(def.Image, in.Tag)
+		if imageErr != nil {
+			fieldError(w, "tag", problem.FormInvalid)
+			return
+		}
+		cfg.Image = image
 		if h := strings.TrimSpace(in.Hostname); h != "" {
 			cfg.Hostname = h
 		}
-		startFn := s.addonHooks.Start
-		if startFn == nil {
-			startFn = addons.Start
+		var startErr error
+		if s.addonHooks.Start != nil && image == def.Image {
+			startErr = s.addonHooks.Start(ctx, s.mailPrefix(ctx), id, token, cfg.Hostname)
+		} else if s.addonHooks.StartWithImage != nil {
+			startErr = s.addonHooks.StartWithImage(ctx, s.mailPrefix(ctx), id, token, cfg.Hostname, image)
+		} else {
+			startErr = addons.StartWithImage(ctx, s.mailPrefix(ctx), id, token, cfg.Hostname, image)
 		}
-		if err := startFn(ctx, s.mailPrefix(ctx), id, token, cfg.Hostname); err != nil {
-			log.Printf("addon %s install failed: %v", id, err)
+		if startErr != nil {
+			log.Printf("addon %s install failed: %v", id, startErr)
 			writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.AddonInstallFailed})
 			return
 		}
@@ -306,7 +352,7 @@ func (s *server) installAddonHandler(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, err)
 		return
 	}
-	s.audit(r, "addon.install", id, "")
+	s.audit(r, "addon.install", id, cfg.Image)
 	s.reply(w, r, http.StatusOK, saved, nil)
 }
 
@@ -339,14 +385,36 @@ func (s *server) updateAddonHandler(w http.ResponseWriter, r *http.Request) {
 
 	var cfg addonConfig
 	_ = json.Unmarshal([]byte(existing.ConfigJSON), &cfg)
+	var in struct {
+		Tag string `json:"tag"`
+	}
+	if !s.readJSON(w, r, &in) {
+		return
+	}
 
+	selectedImage := cfg.Image
 	if builtIn {
-		updateFn := s.addonHooks.Update
-		if updateFn == nil {
-			updateFn = addons.Update
+		if selectedImage == "" {
+			selectedImage = def.Image
 		}
-		if err := updateFn(ctx, s.mailPrefix(ctx), id, token, cfg.Hostname); err != nil {
-			log.Printf("addon %s update failed: %v", id, err)
+		if in.Tag != "" {
+			var imageErr error
+			selectedImage, imageErr = addons.ImageWithTag(def.Image, in.Tag)
+			if imageErr != nil {
+				fieldError(w, "tag", problem.FormInvalid)
+				return
+			}
+		}
+		var updateErr error
+		if s.addonHooks.Update != nil && selectedImage == def.Image {
+			updateErr = s.addonHooks.Update(ctx, s.mailPrefix(ctx), id, token, cfg.Hostname)
+		} else if s.addonHooks.UpdateWithImage != nil {
+			updateErr = s.addonHooks.UpdateWithImage(ctx, s.mailPrefix(ctx), id, token, cfg.Hostname, selectedImage)
+		} else {
+			updateErr = addons.UpdateWithImage(ctx, s.mailPrefix(ctx), id, token, cfg.Hostname, selectedImage)
+		}
+		if updateErr != nil {
+			log.Printf("addon %s update failed: %v", id, updateErr)
 			writeJSON(w, http.StatusUnprocessableEntity, errorBody{Error: problem.AddonInstallFailed})
 			return
 		}
@@ -374,13 +442,13 @@ func (s *server) updateAddonHandler(w http.ResponseWriter, r *http.Request) {
 		ID:          id,
 		Enabled:     true,
 		TokenSealed: existing.TokenSealed,
-		ConfigJSON:  existing.ConfigJSON,
+		ConfigJSON:  func() string { cfg.Image = selectedImage; b, _ := json.Marshal(cfg); return string(b) }(),
 	}, time.Now())
 	if err != nil {
 		internalError(w, r, err)
 		return
 	}
-	s.audit(r, "addon.update", id, "")
+	s.audit(r, "addon.update", id, selectedImage)
 	s.reply(w, r, http.StatusOK, saved, nil)
 }
 

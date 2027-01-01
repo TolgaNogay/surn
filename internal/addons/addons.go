@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -98,11 +99,19 @@ func Status(ctx context.Context, prefix, id string) RuntimeStatus {
 }
 
 func Start(ctx context.Context, prefix, id, token, hostname string) error {
+	return StartWithImage(ctx, prefix, id, token, hostname, "")
+}
+
+// StartWithImage starts a built-in add-on with an optional explicit image tag.
+func StartWithImage(ctx context.Context, prefix, id, token, hostname, image string) error {
 	def, ok := Find(id)
 	if !ok {
 		return fmt.Errorf("unknown addon %q", id)
 	}
 	name := ContainerName(prefix, id)
+	if strings.TrimSpace(image) == "" {
+		image = def.Image
+	}
 	_, _ = runDocker(ctx, "rm", "-f", name)
 
 	var args []string
@@ -113,7 +122,7 @@ func Start(ctx context.Context, prefix, id, token, hostname string) error {
 			"--name", name,
 			"--restart", "unless-stopped",
 			"--network", "host",
-			def.Image,
+			image,
 			"tunnel", "--no-autoupdate", "run", "--token", token,
 		}
 	case "tailscale":
@@ -131,7 +140,7 @@ func Start(ctx context.Context, prefix, id, token, hostname string) error {
 			"-e", "TS_AUTHKEY=" + token,
 			"-e", "TS_HOSTNAME=" + host,
 			"-e", "TS_STATE_DIR=/var/lib/tailscale",
-			def.Image,
+			image,
 		}
 	case "dozzle":
 		args = []string{
@@ -141,7 +150,7 @@ func Start(ctx context.Context, prefix, id, token, hostname string) error {
 			"-p", "127.0.0.1:8888:8080",
 			"-e", "DOZZLE_BASE=/api/addons/dozzle/ui",
 			"-v", "/var/run/docker.sock:/var/run/docker.sock:ro",
-			def.Image,
+			image,
 		}
 	case "netdata":
 		args = []string{
@@ -153,7 +162,7 @@ func Start(ctx context.Context, prefix, id, token, hostname string) error {
 			"-v", "/proc:/host/proc:ro",
 			"-v", "/sys:/host/sys:ro",
 			"-v", "/var/run/docker.sock:/var/run/docker.sock:ro",
-			def.Image,
+			image,
 		}
 	case "crowdsec":
 		args = []string{
@@ -163,7 +172,7 @@ func Start(ctx context.Context, prefix, id, token, hostname string) error {
 			"-p", "127.0.0.1:8085:8080",
 			"-v", volumeName(prefix, id) + "-data:/var/lib/crowdsec/data",
 			"-v", volumeName(prefix, id) + "-etc:/etc/crowdsec",
-			def.Image,
+			image,
 		}
 	default:
 		return fmt.Errorf("unknown addon %q", id)
@@ -179,14 +188,38 @@ func Start(ctx context.Context, prefix, id, token, hostname string) error {
 }
 
 func Update(ctx context.Context, prefix, id, token, hostname string) error {
+	return UpdateWithImage(ctx, prefix, id, token, hostname, "")
+}
+
+func UpdateWithImage(ctx context.Context, prefix, id, token, hostname, image string) error {
 	def, ok := Find(id)
 	if !ok {
 		return fmt.Errorf("unknown addon %q", id)
 	}
-	if _, err := runDocker(ctx, "pull", def.Image); err != nil {
+	if strings.TrimSpace(image) == "" {
+		image = def.Image
+	}
+	if _, err := runDocker(ctx, "pull", image); err != nil {
 		return err
 	}
-	return Start(ctx, prefix, id, token, hostname)
+	return StartWithImage(ctx, prefix, id, token, hostname, image)
+}
+
+var imageTagPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+
+func ImageWithTag(base, tag string) (string, error) {
+	tag = strings.TrimSpace(tag)
+	if tag == "" {
+		return base, nil
+	}
+	if !imageTagPattern.MatchString(tag) {
+		return "", fmt.Errorf("invalid image tag")
+	}
+	repo := base
+	if colon := strings.LastIndex(repo, ":"); colon > strings.LastIndex(repo, "/") {
+		repo = repo[:colon]
+	}
+	return repo + ":" + tag, nil
 }
 
 // LocalPorts binds custom add-ons to the host loopback interface.

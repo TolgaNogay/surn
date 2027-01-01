@@ -27,3 +27,23 @@ func TestLocalPorts(t *testing.T) {
 		}
 	}
 }
+
+func TestImageWithTag(t *testing.T) {
+	for _, tc := range []struct {
+		base, tag, want string
+	}{
+		{"amir20/dozzle:latest", "v8.12.0", "amir20/dozzle:v8.12.0"},
+		{"netdata/netdata:stable", "stable", "netdata/netdata:stable"},
+		{"crowdsecurity/crowdsec:latest", "", "crowdsecurity/crowdsec:latest"},
+	} {
+		got, err := ImageWithTag(tc.base, tc.tag)
+		if err != nil || got != tc.want {
+			t.Fatalf("ImageWithTag(%q, %q) = %q, %v; want %q", tc.base, tc.tag, got, err, tc.want)
+		}
+	}
+	for _, tag := range []string{"latest:bad", "../bad", ""}[:2] {
+		if _, err := ImageWithTag("dozzle:latest", tag); err == nil {
+			t.Fatalf("accepted invalid tag %q", tag)
+		}
+	}
+}
