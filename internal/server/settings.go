@@ -223,6 +223,12 @@ func (s *server) updateAdvancedSettings(w http.ResponseWriter, r *http.Request) 
 	if !s.readJSON(w, r, &in) {
 		return
 	}
+	if in.MonitorWarningPercent == 0 {
+		in.MonitorWarningPercent = 80
+	}
+	if in.MonitorCriticalPercent == 0 {
+		in.MonitorCriticalPercent = 90
+	}
 
 	fields := map[string]problem.Code{}
 	checkEnum := func(field, val string, allowed ...string) {
@@ -247,6 +253,12 @@ func (s *server) updateAdvancedSettings(w http.ResponseWriter, r *http.Request) 
 	checkEnum("sponsorshipReminders", in.SponsorshipReminders, "enabled", "disabled")
 	checkEnum("imageStorage", in.ImageStorage, "local", "s3")
 	checkEnum("downloadMethod", in.DownloadMethod, "stream", "presigned")
+	if in.MonitorWarningPercent < 1 || in.MonitorWarningPercent >= in.MonitorCriticalPercent || in.MonitorWarningPercent > 98 {
+		fields["monitorWarningPercent"] = problem.FormInvalid
+	}
+	if in.MonitorCriticalPercent < 2 || in.MonitorCriticalPercent > 99 || in.MonitorCriticalPercent <= in.MonitorWarningPercent {
+		fields["monitorCriticalPercent"] = problem.FormInvalid
+	}
 
 	var err error
 	in.AllowedIPs, err = cleanIPOrCIDRList(in.AllowedIPs, true)

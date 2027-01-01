@@ -38,6 +38,18 @@ func (m *Monitor) Latest() (Snapshot, []Container, bool) {
 	return m.current, m.containers, m.docker
 }
 
+func updateThresholdAlerts(high map[string]bool, thresholds store.AdvancedSettings, values map[string]float64, notify func(string)) {
+	for key, value := range values {
+		if value >= float64(thresholds.MonitorCriticalPercent) && !high[key] {
+			high[key] = true
+			notify(key)
+		}
+		if value >= 0 && value < float64(thresholds.MonitorWarningPercent) {
+			high[key] = false
+		}
+	}
+}
+
 type counters struct {
 	at                  time.Time
 	rx, tx, read, write uint64
@@ -110,15 +122,13 @@ func (m *Monitor) Run(ctx context.Context, st *store.Store, dir string) {
 		if ctx.Err() != nil {
 			return
 		}
-		for key, value := range map[string]float64{"cpu": s.CPU, "ram": s.RAM, "disk": s.Disk} {
-			if value > 90 && !high[key] {
-				high[key] = true
-				st.Notify(ctx, key, "localhost")
-			}
-			if value >= 0 && value < 85 {
-				high[key] = false
-			}
+		thresholds := store.DefaultAdvancedSettings()
+		if saved, err := st.AdvancedSettings(ctx); err == nil {
+			thresholds = saved
 		}
+		updateThresholdAlerts(high, thresholds, map[string]float64{"cpu": s.CPU, "ram": s.RAM, "disk": s.Disk}, func(event string) {
+			st.Notify(ctx, event, "localhost")
+		})
 		if err := st.SaveSample(ctx, s.Sample); err != nil && ctx.Err() == nil {
 			log.Printf("monitor: %v", err)
 		}

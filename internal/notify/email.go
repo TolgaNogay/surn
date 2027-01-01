@@ -15,7 +15,7 @@ import (
 )
 
 var titles = map[string]string{
-	"test": "Test e-postası başarıyla ulaştı", "live": "Yayın başarıyla tamamlandı", "failed": "Yayın başarısız oldu", "cancelled": "Yayın iptal edildi", "start": "Uygulama başlatıldı", "stop": "Uygulama durduruldu", "cpu": "CPU kullanımı %90’ı aştı", "ram": "Bellek kullanımı %90’ı aştı", "disk": "Disk kullanımı %90’ı aştı", "docker": "Docker bağlantısı kesildi", "login": "Panelde yeni oturum açıldı", "denied": "Başarısız giriş denemesi",
+	"test": "Test e-postası başarıyla ulaştı", "live": "Yayın başarıyla tamamlandı", "failed": "Yayın başarısız oldu", "cancelled": "Yayın iptal edildi", "start": "Uygulama başlatıldı", "stop": "Uygulama durduruldu", "cpu": "CPU kullanımı eşik değerini aştı", "ram": "Bellek kullanımı eşik değerini aştı", "disk": "Disk kullanımı eşik değerini aştı", "docker": "Docker bağlantısı kesildi", "login": "Panelde yeni oturum açıldı", "denied": "Başarısız giriş denemesi",
 }
 
 var card = template.Must(template.New("email").Parse(`<!doctype html>

@@ -71,6 +71,8 @@ type AdvancedSettings struct {
 	ImageStorage              string `json:"imageStorage"`
 	ImageCDNURL               string `json:"imageCdnUrl"`
 	DownloadMethod            string `json:"downloadMethod"`
+	MonitorWarningPercent     int    `json:"monitorWarningPercent"`
+	MonitorCriticalPercent    int    `json:"monitorCriticalPercent"`
 	UpdatedAt                 int64  `json:"updatedAt"`
 }
 
@@ -90,6 +92,8 @@ func DefaultAdvancedSettings() AdvancedSettings {
 		SponsorshipReminders:      "enabled",
 		ImageStorage:              "local",
 		DownloadMethod:            "stream",
+		MonitorWarningPercent:     80,
+		MonitorCriticalPercent:    90,
 	}
 }
 
@@ -100,13 +104,15 @@ func (s *Store) AdvancedSettings(ctx context.Context) (AdvancedSettings, error) 
 		SELECT registration, oauth_password_registration, destructive_confirmation, passkeys,
 		       api_access, mcp_server, allowed_ips, dns_validation, custom_dns_servers,
 		       allowed_internal_targets, localhost_targets, navigation, anonymous_telemetry,
-		       sponsorship_reminders, image_storage, image_cdn_url, download_method, updated_at
+		       sponsorship_reminders, image_storage, image_cdn_url, download_method,
+		       monitor_warning_percent, monitor_critical_percent, updated_at
 		FROM advanced_settings WHERE id = 1`,
 	).Scan(
 		&out.Registration, &out.OAuthPasswordRegistration, &out.DestructiveConfirmation, &out.Passkeys,
 		&out.APIAccess, &out.MCPServer, &out.AllowedIPs, &out.DNSValidation, &out.CustomDNSServers,
 		&out.AllowedInternalTargets, &out.LocalhostTargets, &out.Navigation, &out.AnonymousTelemetry,
-		&out.SponsorshipReminders, &out.ImageStorage, &out.ImageCDNURL, &out.DownloadMethod, &out.UpdatedAt,
+		&out.SponsorshipReminders, &out.ImageStorage, &out.ImageCDNURL, &out.DownloadMethod,
+		&out.MonitorWarningPercent, &out.MonitorCriticalPercent, &out.UpdatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return DefaultAdvancedSettings(), nil
@@ -116,14 +122,21 @@ func (s *Store) AdvancedSettings(ctx context.Context) (AdvancedSettings, error) 
 
 // SaveAdvancedSettings persists panel-wide advanced settings.
 func (s *Store) SaveAdvancedSettings(ctx context.Context, in AdvancedSettings, now time.Time) (AdvancedSettings, error) {
+	if in.MonitorWarningPercent == 0 {
+		in.MonitorWarningPercent = 80
+	}
+	if in.MonitorCriticalPercent == 0 {
+		in.MonitorCriticalPercent = 90
+	}
 	ts := now.Unix()
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO advanced_settings (
 			id, registration, oauth_password_registration, destructive_confirmation, passkeys,
 			api_access, mcp_server, allowed_ips, dns_validation, custom_dns_servers,
 			allowed_internal_targets, localhost_targets, navigation, anonymous_telemetry,
-			sponsorship_reminders, image_storage, image_cdn_url, download_method, updated_at
-		) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			sponsorship_reminders, image_storage, image_cdn_url, download_method,
+			monitor_warning_percent, monitor_critical_percent, updated_at
+		) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			registration = excluded.registration,
 			oauth_password_registration = excluded.oauth_password_registration,
@@ -142,11 +155,14 @@ func (s *Store) SaveAdvancedSettings(ctx context.Context, in AdvancedSettings, n
 			image_storage = excluded.image_storage,
 			image_cdn_url = excluded.image_cdn_url,
 			download_method = excluded.download_method,
+			monitor_warning_percent = excluded.monitor_warning_percent,
+			monitor_critical_percent = excluded.monitor_critical_percent,
 			updated_at = excluded.updated_at`,
 		in.Registration, in.OAuthPasswordRegistration, in.DestructiveConfirmation, in.Passkeys,
 		in.APIAccess, in.MCPServer, in.AllowedIPs, in.DNSValidation, in.CustomDNSServers,
 		in.AllowedInternalTargets, in.LocalhostTargets, in.Navigation, in.AnonymousTelemetry,
-		in.SponsorshipReminders, in.ImageStorage, in.ImageCDNURL, in.DownloadMethod, ts,
+		in.SponsorshipReminders, in.ImageStorage, in.ImageCDNURL, in.DownloadMethod,
+		in.MonitorWarningPercent, in.MonitorCriticalPercent, ts,
 	)
 	if err != nil {
 		return AdvancedSettings{}, err

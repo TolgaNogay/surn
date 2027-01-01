@@ -23,6 +23,11 @@ func (s *server) resources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	current, containers, ready := s.monitor.Latest()
+	advanced, err := s.store.AdvancedSettings(r.Context())
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
 	apps, err := s.store.LiveApps(r.Context())
 	if err != nil {
 		internalError(w, r, err)
@@ -37,7 +42,7 @@ func (s *server) resources(w http.ResponseWriter, r *http.Request) {
 	for _, a := range apps {
 		labels[fmt.Sprintf("surn-%s-%d", id, a.ID)] = a.Project + " / " + a.Environment + " / " + a.App
 	}
-	writeJSON(w, 200, map[string]any{"current": current, "history": history, "docker": ready, "containers": containers, "labels": labels})
+	writeJSON(w, 200, map[string]any{"current": current, "history": history, "docker": ready, "containers": containers, "labels": labels, "thresholds": map[string]int{"warning": advanced.MonitorWarningPercent, "critical": advanced.MonitorCriticalPercent}})
 }
 
 func (s *server) monitorTraffic(w http.ResponseWriter, r *http.Request) {
