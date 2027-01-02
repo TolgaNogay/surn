@@ -70,7 +70,7 @@ func TestAdvancedSettings(t *testing.T) {
 	// Default advanced settings.
 	r := c.do("GET", "/api/settings/advanced", "", nil)
 	c.wantStatus(r, 200)
-	if r.body["registration"] != "disabled" || r.body["localhostTargets"] != "blocked" || r.body["imageStorage"] != "local" {
+	if r.body["registration"] != "disabled" || r.body["localhostTargets"] != "blocked" || r.body["imageStorage"] != "local" || r.body["monitorWarningPercent"] != float64(80) || r.body["monitorCriticalPercent"] != float64(90) {
 		t.Fatalf("unexpected defaults: %s", r.raw)
 	}
 
@@ -120,6 +120,25 @@ func TestAdvancedSettings(t *testing.T) {
 	if up.body["allowedIps"] != "192.168.1.100, 10.0.0.0/8" || up.body["imageCdnUrl"] != "https://images.example.com" {
 		t.Fatalf("unexpected saved advanced = %s", up.raw)
 	}
+
+	custom := c.send("PUT", "/api/settings/advanced", values{
+		"registration": "enabled", "oauthPasswordRegistration": "oauth_only", "destructiveConfirmation": "password_only", "passkeys": "disabled",
+		"apiAccess": "enabled", "mcpServer": "enabled", "dnsValidation": "disabled", "localhostTargets": "allowed", "navigation": "standard",
+		"anonymousTelemetry": "disabled", "sponsorshipReminders": "disabled", "imageStorage": "local", "downloadMethod": "stream",
+		"monitorWarningPercent": 65, "monitorCriticalPercent": 85,
+	})
+	c.wantStatus(custom, 200)
+	if custom.body["monitorWarningPercent"] != float64(65) || custom.body["monitorCriticalPercent"] != float64(85) {
+		t.Fatalf("custom thresholds not persisted = %s", custom.raw)
+	}
+
+	badThresholds := c.send("PUT", "/api/settings/advanced", values{
+		"registration": "enabled", "oauthPasswordRegistration": "oauth_only", "destructiveConfirmation": "password_only", "passkeys": "disabled",
+		"apiAccess": "enabled", "mcpServer": "enabled", "dnsValidation": "disabled", "localhostTargets": "allowed", "navigation": "standard",
+		"anonymousTelemetry": "disabled", "sponsorshipReminders": "disabled", "imageStorage": "local", "downloadMethod": "stream",
+		"monitorWarningPercent": 90, "monitorCriticalPercent": 80,
+	})
+	c.wantStatus(badThresholds, 422)
 }
 
 func TestUpdateSettingsAndCheck(t *testing.T) {

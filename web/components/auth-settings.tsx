@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { FormError } from "@/components/auth-shell";
 import { Field } from "@/components/field";
 import { LoadError } from "@/components/load-error";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { SettingsCard } from "@/components/settings-card";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, toApiError, type OAuthProvider } from "@/lib/api";
@@ -82,7 +83,7 @@ export function AuthSettings() {
   }, [ready]);
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={3} />;
 
   const baseUrl = data.general?.panelUrl
     ? data.general.panelUrl.replace(/\/+$/, "")

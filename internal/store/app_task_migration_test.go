@@ -34,6 +34,18 @@ func TestTaskDeploymentMigrationPreservesExistingRuns(t *testing.T) {
 	if _, err := st.db.Exec("ALTER TABLE session DROP COLUMN member_id"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := st.db.Exec("ALTER TABLE feedback DROP COLUMN owner_key"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec("ALTER TABLE api_key DROP COLUMN last_used_ip"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec("ALTER TABLE advanced_settings DROP COLUMN monitor_warning_percent"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec("ALTER TABLE advanced_settings DROP COLUMN monitor_critical_percent"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := st.db.Exec("PRAGMA user_version = 33"); err != nil {
 		t.Fatal(err)
 	}

@@ -265,7 +265,8 @@ func (s *server) session(w http.ResponseWriter, r *http.Request) (tokenHash []by
 				}
 				if adv.APIAccess == "enabled" {
 					tokenHash = hashToken(rawToken)
-					if key, valid, err := s.store.LookupAPIKeyByHash(r.Context(), tokenHash, time.Now()); err != nil {
+					ip, _ := s.clientIP(r)
+					if key, valid, err := s.store.LookupAPIKeyByHash(r.Context(), tokenHash, time.Now(), ip.String()); err != nil {
 						internalError(w, r, err)
 						return nil, false
 					} else if valid {

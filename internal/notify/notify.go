@@ -32,7 +32,7 @@ type Config struct {
 	Events                                       []string
 }
 
-var labels = map[string]string{"test": "Test notification", "live": "Deployment succeeded", "failed": "Deployment failed", "cancelled": "Deployment cancelled", "stop": "Application stopped", "start": "Application started", "login": "New sign-in", "denied": "Failed sign-in", "cpu": "CPU above 90%", "ram": "RAM above 90%", "disk": "Disk above 90%", "docker": "Docker unavailable"}
+var labels = map[string]string{"test": "Test notification", "live": "Deployment succeeded", "failed": "Deployment failed", "cancelled": "Deployment cancelled", "stop": "Application stopped", "start": "Application started", "login": "New sign-in", "denied": "Failed sign-in", "cpu": "CPU threshold exceeded", "ram": "RAM threshold exceeded", "disk": "Disk threshold exceeded", "docker": "Docker unavailable"}
 var token = regexp.MustCompile(`^[0-9]+:[a-zA-Z0-9_-]+$`)
 
 func Channel(name string) bool {

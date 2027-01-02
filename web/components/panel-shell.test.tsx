@@ -27,7 +27,7 @@ async function open(path: string) {
 
 it("marks the open page and unfolds its section", async () => {
   const menu = await open("/team/members");
-  expect(screen.getByRole("heading", { level: 1, name: "Üyeler" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { level: 1, name: "Üyeler" })).not.toBeInTheDocument();
   expect(within(menu).getByRole("link", { name: "Üyeler" })).toHaveAttribute("aria-current", "page");
   expect(within(menu).getByRole("button", { name: "Ekip" })).toHaveAttribute("aria-expanded", "true");
   expect(within(menu).getByRole("button", { name: "Anahtarlar" })).toHaveAttribute("aria-expanded", "false");
@@ -86,6 +86,24 @@ it("folds and unfolds a section", async () => {
   expect(within(menu).getByRole("link", { name: "Üyeler" })).toHaveAttribute("href", "/team/members");
   await userEvent.click(within(menu).getByRole("button", { name: "Ekip" }));
   expect(within(menu).queryByRole("link", { name: "Üyeler" })).not.toBeInTheDocument();
+});
+
+it("closes the phone menu on Escape and restores focus to its toggle", async () => {
+  await open("/");
+  const toggle = screen.getByRole("button", { name: "Menüyü aç" });
+  await userEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await userEvent.keyboard("{Escape}");
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(toggle).toHaveFocus();
+});
+
+it("closes the phone menu even when tapping the current page", async () => {
+  const menu = await open("/");
+  const toggle = screen.getByRole("button", { name: "Menüyü aç" });
+  await userEvent.click(toggle);
+  await userEvent.click(within(menu).getByRole("link", { name: "Genel bakış" }));
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
 });
 
 it.each(["{Meta>}k{/Meta}", "{Control>}k{/Control}"])("searches with %s and opens a page with the keyboard", async (keys) => {

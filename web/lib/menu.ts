@@ -84,6 +84,7 @@ export const menu: MenuGroup[] = [
         icon: DIconActivity,
         pages: [
           { title: "menu.usage", href: "/monitoring/resources", ownTitle: true },
+          { title: "menu.analytics", href: "/monitoring/analytics", ownTitle: true },
           { title: "menu.logs", href: "/monitoring/logs", ownTitle: true },
         ],
       },
@@ -123,12 +124,12 @@ export const menu: MenuGroup[] = [
         title: "menu.team",
         icon: DIconUsers,
         pages: [
-          { title: "section.general", href: "/team" },
-          { title: "menu.members", href: "/team/members" },
-          { title: "menu.invites", href: "/team/invites" },
-          { title: "security.audit", href: "/team/audit-log" },
-          { title: "menu.settingsImageScanning", href: "/team/image-scanning" },
-          { title: "team.adminView", href: "/team/admin" },
+          { title: "section.general", href: "/team", ownTitle: true },
+          { title: "menu.members", href: "/team/members", ownTitle: true },
+          { title: "menu.invites", href: "/team/invites", ownTitle: true },
+          { title: "security.audit", href: "/team/audit-log", ownTitle: true },
+          { title: "menu.settingsImageScanning", href: "/team/image-scanning", ownTitle: true },
+          { title: "team.adminView", href: "/team/admin", ownTitle: true },
         ],
       },
       {

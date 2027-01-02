@@ -3,9 +3,11 @@
 import { DIconGitCommit } from "@dokedu/icons/react";
 import { useEffect, useState } from "react";
 import { LogView } from "@/components/log-view";
+import { SearchInput } from "@/components/search-input";
 import { StatusBadge } from "@/components/status-badge";
+import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { Button } from "@/components/ui/button";
-import { api, toApiError, type Deployment } from "@/lib/api";
+import { api, toApiError, type Deployment, type DeploymentStatus } from "@/lib/api";
 import { useLanguage, useText } from "@/lib/language";
 import { deploymentStatus, isBusy } from "@/lib/status";
 import { problemText } from "@/lib/text";
@@ -16,13 +18,29 @@ type Props = { deployments: Deployment[]; onCancel: (deployment: Deployment) => 
 export function Deployments({ deployments, onCancel }: Props) {
   const t = useText();
   const [selectedId, setSelectedId] = useState(() => deployments[0]?.id ?? 0);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const running = deployments.find((d) => isBusy(d.status));
-  const selected = deployments.find(deployment => deployment.id === running?.id) ?? deployments.find(deployment => deployment.id === selectedId) ?? deployments[0];
+  const filtered = deployments.filter((deployment) => {
+    if (statusFilter !== "all" && deployment.status !== statusFilter) return false;
+    if (!query.trim()) return true;
+    const haystack = `${deployment.id} ${deployment.message} ${deployment.commit} ${deployment.problem}`.toLowerCase();
+    return haystack.includes(query.trim().toLowerCase());
+  });
+  const selected = filtered.find(deployment => deployment.id === running?.id) ?? filtered.find(deployment => deployment.id === selectedId) ?? filtered[0];
+  const statuses: DeploymentStatus[] = ["queued", "building", "starting", "live", "failed", "cancelled", "superseded"];
   return (
     <div className="grid min-w-0 gap-4 lg:h-[calc(100dvh-18rem)] lg:grid-cols-[3fr_7fr] lg:overflow-hidden">
-      <ol aria-label={t("app.deployments")} className="min-h-72 divide-y overflow-x-hidden overflow-y-auto rounded-xl border border-b-2 bg-card lg:h-full lg:min-h-0">
-        {deployments.map(deployment => <DeploymentRow key={deployment.id} deployment={deployment} selected={selected?.id === deployment.id} onSelect={() => setSelectedId(deployment.id)} onCancel={() => onCancel(deployment)} />)}
-      </ol>
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchInput label={t("deployment.search")} value={query} onChange={setQuery} />
+          <ChoiceMenu label={t("deployment.statusFilter")} value={statusFilter} onChange={setStatusFilter} options={[["all", t("deployment.allStatuses")], ...statuses.map((status) => [status, t(`status.${status}` as never)] as [string, string])]} className="max-w-full sm:w-44" />
+        </div>
+        <ol aria-label={t("app.deployments")} className="min-h-72 divide-y overflow-x-hidden overflow-y-auto rounded-xl border border-b-2 bg-card lg:h-full lg:min-h-0">
+          {filtered.map(deployment => <DeploymentRow key={deployment.id} deployment={deployment} selected={selected?.id === deployment.id} onSelect={() => setSelectedId(deployment.id)} onCancel={() => onCancel(deployment)} />)}
+          {filtered.length === 0 && <li className="p-6 text-center text-sm text-muted-foreground">{t("deployment.noMatches")}</li>}
+        </ol>
+      </div>
       {selected ? <DeploymentDetails deployment={selected} /> : <div className="grid min-h-64 place-items-center rounded-xl border bg-card text-sm text-muted-foreground">{t("deployment.waiting")}</div>}
     </div>
   );
@@ -45,7 +63,7 @@ function DeploymentRow({ deployment, selected, onSelect, onCancel }: RowProps) {
           type="button"
           aria-pressed={selected}
           onClick={onSelect}
-          className="grid min-w-0 flex-1 grid-cols-[8.5rem_minmax(0,1fr)] items-start gap-3 rounded-lg py-3 pl-3 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+          className="grid min-w-0 flex-1 grid-cols-1 items-start gap-2 rounded-lg py-3 pl-3 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-3"
         >
           <span className="shrink-0 text-muted-foreground">
             <StatusBadge {...deploymentStatus(deployment)} />

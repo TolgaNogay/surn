@@ -7,6 +7,7 @@ import { EmptyPage } from "@/components/empty-page";
 import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
 import { LoadError } from "@/components/load-error";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { PasswordInput } from "@/components/password-input";
 import { SettingsCard } from "@/components/settings-card";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -141,7 +142,7 @@ export function MailPage() {
   const [failure, setFailure] = useState<ApiError | null>(null);
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={4} />;
 
   async function pushToCloudflare(id: number) {
     setCfSyncingId(id);
@@ -489,7 +490,7 @@ export function MailPage() {
 
       <SettingsCard title={t("mail.domainsTitle")}>
         <div className="flex flex-wrap items-end gap-2">
-          <div className="min-w-60 flex-1">
+          <div className="min-w-0 flex-1 sm:min-w-60">
             <Field
               name="mailDomain"
               label={t("mail.domainInput")}
@@ -695,7 +696,7 @@ export function MailPage() {
               value={mailboxSearch}
               onChange={(e) => setMailboxSearch(e.target.value)}
               placeholder={t("mail.searchMailboxes")}
-              className="h-8 min-w-52 flex-1 rounded-lg border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:min-w-52"
             />
           </div>
         )}

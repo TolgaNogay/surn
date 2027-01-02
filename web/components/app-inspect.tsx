@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 import { useApp } from "@/components/app";
 import { EmptyPage } from "@/components/empty-page";
 import { LoadError } from "@/components/load-error";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { SettingsCard } from "@/components/settings-card";
 import { TerminalSession } from "@/components/terminal";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -23,7 +24,7 @@ export function AppTerminal() {
     return <EmptyPage icon={DIconTerminal} title={t("inspect.notRunningTitle")} text={t("inspect.notRunningText")} />;
   }
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={1} />;
 
   return connected ? (
     <TerminalSession target={data} close={() => setConnected(false)} />
@@ -52,7 +53,7 @@ export function AppUsage() {
   );
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={4} />;
   if (!data.running || !data.container) {
     return <EmptyPage icon={DIconActivity} title={t("inspect.notRunningTitle")} text={t("inspect.notRunningText")} />;
   }
@@ -103,7 +104,7 @@ export function AppFiles() {
     return <EmptyPage icon={DIconFolder} title={t("inspect.notRunningTitle")} text={t("inspect.notRunningText")} />;
   }
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={3} />;
 
   const parent = dirPath === "/" ? null : dirPath.slice(0, dirPath.lastIndexOf("/")) || "/";
 

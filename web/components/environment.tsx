@@ -11,6 +11,7 @@ import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
 import { LoadError } from "@/components/load-error";
 import { PageHeader } from "@/components/page-header";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { PasswordInput } from "@/components/password-input";
 import { ResourceChooser } from "@/components/resource-chooser";
 import { SearchInput } from "@/components/search-input";
@@ -62,7 +63,7 @@ function EnvironmentView({ id, startAdding }: { id: number; startAdding: boolean
       </>
     );
   }
-  if (!data || !project || !environment) return null;
+  if (!data || !project || !environment) return <PageSkeleton rows={3} />;
 
   function close() {
     setWindow(null);

@@ -14,10 +14,18 @@ func TestCaddyfile(t *testing.T) {
 }
 
 http://a.localhost {
+	log {
+		output stdout
+		format json
+	}
 	reverse_proxy surn-ab-2:80
 }
 
 blog.com {
+	log {
+		output stdout
+		format json
+	}
 	reverse_proxy surn-ab-7:3000
 }
 `

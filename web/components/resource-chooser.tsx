@@ -196,7 +196,7 @@ export function ResourceChooser({ environmentId, onBack, onSaved }: Props) {
       {!importCompose && <>
 
       <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-60 flex-1">
+        <div className="min-w-0 flex-1 sm:min-w-60">
           <SearchInput label={t("resource.searchCatalog")} value={query} onChange={setQuery} />
         </div>
         <div className="flex items-center gap-2">
@@ -528,7 +528,7 @@ function CatalogSection({
             const st = statusFor(item);
             return (
               <div key={item.id} className="flex flex-wrap items-center gap-4 px-4 py-3 transition-colors hover:bg-muted/35">
-                <div className="flex min-w-60 flex-1 items-center gap-3 md:flex-none md:w-72">
+                <div className="flex min-w-0 flex-1 items-center gap-3 md:flex-none md:w-72">
                   <ServiceIcon id={item.id} category={item.category} />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -549,7 +549,7 @@ function CatalogSection({
                   </div>
                 </div>
 
-                <p className="min-w-60 flex-1 text-sm text-muted-foreground">{descOf(item)}</p>
+                <p className="min-w-0 flex-1 text-sm text-muted-foreground">{descOf(item)}</p>
 
                 <div className="ml-auto flex items-center gap-1.5">
                   {item.docsUrl && (

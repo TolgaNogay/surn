@@ -6,6 +6,7 @@ import { useCallback, useState, type FormEvent } from "react";
 import { FormError } from "@/components/auth-shell";
 import { Field } from "@/components/field";
 import { LoadError } from "@/components/load-error";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { SettingsCard } from "@/components/settings-card";
 import { Button } from "@/components/ui/button";
 import { ChoiceMenu } from "@/components/ui/choice-menu";
@@ -42,7 +43,7 @@ export function AdvancedSettings() {
   const [failure, setFailure] = useState<ApiError | null>(null);
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={3} />;
   const savedData = data.advanced;
   const generalData = data.general;
 
@@ -64,9 +65,11 @@ export function AdvancedSettings() {
     imageStorage: draft.imageStorage ?? savedData.imageStorage,
     imageCdnUrl: draft.imageCdnUrl ?? savedData.imageCdnUrl,
     downloadMethod: draft.downloadMethod ?? savedData.downloadMethod,
+    monitorWarningPercent: draft.monitorWarningPercent ?? savedData.monitorWarningPercent,
+    monitorCriticalPercent: draft.monitorCriticalPercent ?? savedData.monitorCriticalPercent,
   };
 
-  function setField<K extends keyof Omit<AdvancedData, "updatedAt">>(key: K, val: string) {
+  function setField<K extends keyof Omit<AdvancedData, "updatedAt">>(key: K, val: Omit<AdvancedData, "updatedAt">[K]) {
     setDraft((prev) => ({ ...prev, [key]: val }));
     setSavedCard(null);
   }
@@ -120,8 +123,10 @@ export function AdvancedSettings() {
       imageStorage: savedData.imageStorage,
       imageCdnUrl: savedData.imageCdnUrl,
       downloadMethod: savedData.downloadMethod,
+      monitorWarningPercent: savedData.monitorWarningPercent,
+      monitorCriticalPercent: savedData.monitorCriticalPercent,
     };
-    for (const k of keys) payload[k] = cur[k];
+    for (const k of keys) Object.assign(payload, { [k]: cur[k] });
     try {
       await api.saveAdvancedSettings(payload);
       await reload();
@@ -160,6 +165,8 @@ export function AdvancedSettings() {
     "navigation",
     "anonymousTelemetry",
     "sponsorshipReminders",
+    "monitorWarningPercent",
+    "monitorCriticalPercent",
   ];
   const storageKeys: (keyof Omit<AdvancedData, "updatedAt">)[] = [
     "imageStorage",
@@ -363,6 +370,25 @@ export function AdvancedSettings() {
               value={cur.sponsorshipReminders}
               options={yesNo}
               onChange={(v) => setField("sponsorshipReminders", v)}
+            />
+            <Field
+              name="monitorWarningPercent"
+              label={t("adv.monitorWarningPercent")}
+              hint={t("adv.monitorThresholdHint")}
+              type="number"
+              min={1}
+              max={98}
+              value={String(cur.monitorWarningPercent)}
+              onChange={(e) => setField("monitorWarningPercent", Number(e.target.value))}
+            />
+            <Field
+              name="monitorCriticalPercent"
+              label={t("adv.monitorCriticalPercent")}
+              type="number"
+              min={2}
+              max={99}
+              value={String(cur.monitorCriticalPercent)}
+              onChange={(e) => setField("monitorCriticalPercent", Number(e.target.value))}
             />
           </div>
 

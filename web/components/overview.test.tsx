@@ -34,6 +34,16 @@ it("shows projects, the server and recent deployments", async () => {
   expect(await screen.findByLabelText("Proje adı")).toHaveValue("Blog");
 });
 
+it("refreshes recent deployments when a deployment changes", async () => {
+  const repliesWithRecent = { ...replies };
+  stubApi(repliesWithRecent);
+  render(<Overview />);
+  expect(await screen.findByRole("link", { name: /^web/ })).toBeInTheDocument();
+  repliesWithRecent["GET /api/deployments"] = { status: 200, body: [{ ...recent, id: 8, app: "api" }] };
+  window.dispatchEvent(new Event("surn:deployment-changed"));
+  expect(await screen.findByRole("link", { name: /^api/ })).toBeInTheDocument();
+});
+
 it("says when Docker is off and nothing was deployed", async () => {
   stubApi({ ...replies, "GET /api/server": { status: 200, body: { docker: false } }, "GET /api/deployments": { status: 200, body: [] } });
   render(<Overview />);

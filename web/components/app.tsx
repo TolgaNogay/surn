@@ -9,6 +9,7 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { DeployPreflight } from "@/components/deploy-preflight";
 import { LoadError } from "@/components/load-error";
 import { PageHeader } from "@/components/page-header";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api, appPath, toApiError, type ApiError, type App, type Deployment } from "@/lib/api";
 import { appSections, appSlug } from "@/lib/app-menu";
@@ -79,7 +80,7 @@ function Frame({ id, children }: { id: number; children: ReactNode }) {
       </>
     );
   }
-  if (!data || !project || !environment) return null;
+  if (!data || !project || !environment) return <PageSkeleton rows={3} />;
   const { app } = data;
 
   async function run(action: () => Promise<unknown>) {
@@ -95,6 +96,7 @@ function Frame({ id, children }: { id: number; children: ReactNode }) {
   }
   async function deploy() {
     await api.deploy(id);
+    window.dispatchEvent(new Event("surn:deployment-changed"));
     markNeedsRestart(false);
     if (slug !== "deployments") router.push(appPath(id, "deployments"));
   }

@@ -8,6 +8,7 @@ import { EmptyPage } from "@/components/empty-page";
 import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
 import { LoadError } from "@/components/load-error";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { SettingsCard } from "@/components/settings-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api, ApiError, GitHubIntegration, GitHubRepo, toApiError } from "@/lib/api";
@@ -46,7 +47,7 @@ export function GitHubIntegrationsPage() {
   });
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={2} />;
 
   const items = data.items;
 

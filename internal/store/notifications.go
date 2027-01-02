@@ -53,7 +53,7 @@ func (s *Store) Deliveries(ctx context.Context, channel string) ([]Delivery, err
 		}
 		rows = append(rows, d)
 		return nil
-	}, "SELECT id,created,channel,event,detail,state,finished,provider,recipients FROM notification_delivery WHERE (?='' OR channel=?) ORDER BY id DESC LIMIT 100", channel, channel)
+	}, "SELECT id,created,channel,event,detail,state,finished,provider,recipients FROM notification_delivery WHERE (?='' OR channel=?) ORDER BY id DESC LIMIT 20", channel, channel)
 	return rows, err
 }
 func (s *Store) Pending(ctx context.Context) (Delivery, []byte, error) {

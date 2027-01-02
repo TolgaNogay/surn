@@ -9,6 +9,7 @@ import { Breadcrumb } from "@/components/breadcrumb";
 import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
 import { LoadError } from "@/components/load-error";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { PageHeader } from "@/components/page-header";
 import { PasswordInput } from "@/components/password-input";
 import { PhotoCrop } from "@/components/photo-crop";
@@ -61,7 +62,7 @@ function ProjectSettingsView({ id }: { id: number }) {
       </>
     );
   }
-  if (!projects || !project) return null;
+  if (!projects || !project) return <PageSkeleton rows={2} />;
 
   const curName = nameDraft ?? project.name;
   const curDesc = descDraft ?? project.description;

@@ -6,6 +6,7 @@ import { useApp } from "@/components/app";
 import { FormError } from "@/components/auth-shell";
 import { Field } from "@/components/field";
 import { LoadError } from "@/components/load-error";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { SettingsCard } from "@/components/settings-card";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -50,7 +51,7 @@ export function Webhooks() {
 
   const data = override ?? loaded;
   if (loadError && !data) return <LoadError problem={loadError} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={2} />;
 
   const currentBranch = branch ?? data.branch;
   const fullUrl = origin ? `${origin}${data.path}` : data.path;

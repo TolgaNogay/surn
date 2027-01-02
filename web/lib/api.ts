@@ -6,6 +6,9 @@ export type ReadinessCheck = { code: "source" | "port" | "domain" | "runtime" | 
 export type AppTask = { id: number; appId: number; name: string; command: string; cron: string; timezone: string; timeoutSec: number; enabled: boolean };
 export type AppTaskRun = { id: number; taskId: number; status: "running" | "succeeded" | "failed"; output: string; problem: string; startedAt: number; finishedAt: number };
 export type Feedback={id:number;kind:"bug"|"idea"|"question";title:string;message:string;page:string;created:number;state:"draft"|"sent"|"failed";sent:number};
+export type AnalyticsStat={name:string;requests:number;bytes:number};
+export type AnalyticsPoint={at:number;requests:number;errors:number};
+export type Analytics={from:number;until:number;requests:number;uniqueVisitors:number;bandwidth:number;errorRate:number;p95Latency:number;series:AnalyticsPoint[];statuses:AnalyticsStat[];hosts:AnalyticsStat[];applications:AnalyticsStat[];locations:AnalyticsStat[];cities:AnalyticsStat[];devices:AnalyticsStat[];httpVersions:AnalyticsStat[];cacheStatuses:AnalyticsStat[];referrers:AnalyticsStat[];browsers:AnalyticsStat[];operatingSystems:AnalyticsStat[];bots:AnalyticsStat[];ips:AnalyticsStat[];partial:boolean};
 export type GeoLocation = {
   ip: string;
   country: string;
@@ -258,6 +261,7 @@ export type APIKey = {
   scopes: "read" | "write" | "deploy" | "admin";
   expiresAt: number;
   lastUsedAt: number;
+  lastUsedIp?: string;
   createdAt: number;
 };
 export type APIKeysResponse = { keys: APIKey[]; apiAccess: boolean };
@@ -347,6 +351,8 @@ export type AdvancedSettings = {
   imageStorage: string;
   imageCdnUrl: string;
   downloadMethod: string;
+  monitorWarningPercent: number;
+  monitorCriticalPercent: number;
   updatedAt: number;
 };
 
@@ -452,6 +458,7 @@ export type Resources = {
   docker: boolean;
   containers: { Name: string; CPUPerc: string; MemUsage: string; NetIO: string; BlockIO: string }[] | null;
   labels: Record<string, string>;
+  thresholds: { warning: number; critical: number };
 };
 export type LogEntry = { At: number; Source: string; Text: string; AppID: number };
 export type BackupRetention = {
@@ -597,6 +604,7 @@ export type ServerAddon = {
   name?: string;
   description?: string;
   image: string;
+  selectedImage?: string;
   command?: string;
   ports?: string;
   enabled: boolean;
@@ -608,6 +616,7 @@ export type ServerAddon = {
     state: string;
     image: string;
   };
+  history?: { action: "install" | "update"; image: string; at: number }[];
   updatedAt: number;
 };
 
@@ -786,6 +795,7 @@ export const api = {
   retryNotification: (id:number) => request<void>("POST", "/api/notifications/history/"+id+"/retry"),
   resources: (span: number) => request<Resources>("GET", "/api/monitoring/resources?span=" + span),
   monitorTraffic: () => request<TrafficSnapshot>("GET", "/api/monitoring/traffic"),
+  analytics: (span: number) => request<Analytics>("GET", "/api/monitoring/analytics?span=" + span),
   monitorLogs: (params: URLSearchParams) => request<{rows: LogEntry[]; apps: RecentDeployment[]; partial: boolean}>("GET", "/api/monitoring/logs?" + params),
   targets: () => request<{ containers: {id: string; name: string}[]; docker: boolean }>("GET", "/api/terminal"),
   setup: () => request<{ needed: boolean }>("GET", "/api/setup"),
@@ -1203,10 +1213,10 @@ export const api = {
     ports?: string;
     token?: string;
   }) => request<ServerAddon>("POST", "/api/addons/custom", input),
-  installAddon: (id: string, input: { token?: string; hostname?: string }) =>
+  installAddon: (id: string, input: { token?: string; hostname?: string; tag?: string }) =>
     request<ServerAddon>("POST", `/api/addons/${encodeURIComponent(id)}/install`, input),
-  updateAddon: (id: string) =>
-    request<ServerAddon>("POST", `/api/addons/${encodeURIComponent(id)}/update`),
+  updateAddon: (id: string, input: { tag?: string } = {}) =>
+    request<ServerAddon>("POST", `/api/addons/${encodeURIComponent(id)}/update`, input),
   stopAddon: (id: string) =>
     request<void>("POST", `/api/addons/${encodeURIComponent(id)}/stop`),
   removeAddon: (id: string) =>

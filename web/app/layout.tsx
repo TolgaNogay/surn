@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
-import { Geist_Mono, Inter_Tight } from "next/font/google";
+import "@fontsource-variable/geist-mono/wght.css";
+import "@fontsource-variable/inter-tight/wght.css";
 import { PageTitle } from "@/components/page-title";
+import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
+import { PWARegister } from "@/components/pwa-register";
 import { HEAD_SCRIPT } from "@/lib/head-script";
 import { FALLBACK } from "@/lib/languages";
 import "./globals.css";
-
-// latin-ext carries the Turkish letters ğ, ş, ı and İ. Korean comes from the fonts of the system.
-const sans = Inter_Tight({ variable: "--font-inter-tight", subsets: ["latin", "latin-ext"] });
-const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin", "latin-ext"] });
 
 export const metadata: Metadata = {
   description: "Deploy panel for your own server",
@@ -16,16 +15,18 @@ export const metadata: Metadata = {
     icon: [{ url: "/icon.svg", type: "image/svg+xml", sizes: "48x48" }],
     shortcut: ["/icon.svg"],
   },
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "Surn", statusBarStyle: "black-translucent" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // The head script sets the class and language before React starts.
-    <html lang={FALLBACK} className={`${sans.variable} ${mono.variable} antialiased`} suppressHydrationWarning>
+    <html lang={FALLBACK} className="antialiased" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: HEAD_SCRIPT }} />
       </head>
-      <body><PageTitle />{children}</body>
+      <body><PageTitle /><PWARegister /><PWAInstallPrompt />{children}</body>
     </html>
   );
 }

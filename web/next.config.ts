@@ -16,6 +16,7 @@ export default function config(phase: string): NextConfig {
     const server = process.env.SURN_ADDR || "127.0.0.1:8000";
     return {
       ...shared,
+      env: { ...shared.env, NEXT_PUBLIC_DEV_API_ORIGIN: `http://${server}` },
       headers: async () => [{
         source: "/:path*",
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],

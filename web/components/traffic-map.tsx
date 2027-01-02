@@ -62,7 +62,15 @@ function directionColor(dir: TrafficPeer["direction"]) {
   return "#6366f1";
 }
 
-export function TrafficMap({ paused, intervalMs }: { paused: boolean; intervalMs: number }) {
+const demoOrigin = { ip: "demo-origin", known: true, country: "Türkiye", countryCode: "TR", city: "İstanbul", isp: "Demo", lat: 41.0082, lon: 28.9784 };
+const demoPeers: TrafficPeer[] = [
+  { ip: "demo-1", scope: "public", direction: "inbound", connections: 18, ports: [443], country: "Germany", countryCode: "DE", city: "Frankfurt", lat: 50.1109, lon: 8.6821, geoKnown: true },
+  { ip: "demo-2", scope: "public", direction: "inbound", connections: 12, ports: [443], country: "United States", countryCode: "US", city: "New York", lat: 40.7128, lon: -74.006, geoKnown: true },
+  { ip: "demo-3", scope: "public", direction: "outbound", connections: 8, ports: [443], country: "Japan", countryCode: "JP", city: "Tokyo", lat: 35.6762, lon: 139.6503, geoKnown: true },
+  { ip: "demo-4", scope: "public", direction: "inbound", connections: 7, ports: [443], country: "Brazil", countryCode: "BR", city: "São Paulo", lat: -23.5505, lon: -46.6333, geoKnown: true },
+];
+
+export function TrafficMap({ paused, intervalMs, demo = false, title, demoLabel, compact = false }: { paused: boolean; intervalMs: number; demo?: boolean; title?: string; demoLabel?: string; compact?: boolean }) {
   const t = useText();
   const [filter, setFilter] = useState<"all" | "inbound" | "outbound" | "local">("all");
   const [query, setQuery] = useState("");
@@ -82,26 +90,29 @@ export function TrafficMap({ paused, intervalMs }: { paused: boolean; intervalMs
     }
   }
 
-  const peers = data?.peers ?? [];
+  const peers = data?.peers?.length ? data.peers : demo ? demoPeers : [];
+  const showingDemo = demo && !data?.peers?.length;
   const filtered = peers.filter((peer) => {
     if (filter === "inbound" && peer.direction !== "inbound" && peer.direction !== "both") return false;
     if (filter === "outbound" && peer.direction !== "outbound" && peer.direction !== "both") return false;
     if (filter === "local" && peer.scope !== "local") return false;
     return matches(`${peer.ip} ${peer.country ?? ""} ${peer.city ?? ""} ${peer.isp ?? ""} ${peer.ports.join(" ")}`, query);
   });
+  const visibleRows = filtered.slice(0, 15);
 
   const geoPeers = filtered.filter((p) => p.geoKnown && p.lat !== undefined && p.lon !== undefined);
-  const origin = data?.origin;
+  const origin = data?.origin?.known ? data.origin : demo ? demoOrigin : data?.origin;
   const [ox, oy] = origin?.known ? project(origin.lat, origin.lon) : project(41.0, 29.0);
   const selected = filtered.find((p) => p.ip === activeIP) ?? geoPeers[0] ?? null;
 
   return (
-    <section className="space-y-4 rounded-xl border border-b-2 bg-card p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className={compact ? "rounded-xl bg-background/40 p-2" : "space-y-4 rounded-xl border border-b-2 bg-card p-4"}>
+      {!compact && <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <DIconGlobe className="size-4 text-primary" />
-            {t("traffic.title")}
+            {title ?? t("traffic.title")}
+            {showingDemo && demoLabel && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">{demoLabel}</span>}
           </h2>
           <p className="text-xs text-muted-foreground">
             {origin?.known
@@ -130,22 +141,22 @@ export function TrafficMap({ paused, intervalMs }: { paused: boolean; intervalMs
             {t("resource.reload")}
           </Button>
         </div>
-      </div>
+      </div>}
 
-      <div className="grid grid-cols-3 gap-3 text-xs">
+      {!compact && <div className="grid grid-cols-3 gap-3 text-xs">
         <div className="rounded-lg border bg-background/70 px-3 py-2">
           <span className="flex items-center gap-1.5 text-muted-foreground">
             <span className="size-2 rounded-full bg-emerald-500" />
             {t("traffic.inbound")}
           </span>
-          <p className="mt-1 text-base font-semibold tabular-nums">{data?.inboundCount ?? 0}</p>
+          <p className="mt-1 text-base font-semibold tabular-nums">{data?.inboundCount ?? (demo ? 37 : 0)}</p>
         </div>
         <div className="rounded-lg border bg-background/70 px-3 py-2">
           <span className="flex items-center gap-1.5 text-muted-foreground">
             <span className="size-2 rounded-full bg-indigo-500" />
             {t("traffic.outbound")}
           </span>
-          <p className="mt-1 text-base font-semibold tabular-nums">{data?.outboundCount ?? 0}</p>
+          <p className="mt-1 text-base font-semibold tabular-nums">{data?.outboundCount ?? (demo ? 8 : 0)}</p>
         </div>
         <div className="rounded-lg border bg-background/70 px-3 py-2">
           <span className="flex items-center gap-1.5 text-muted-foreground">
@@ -154,7 +165,7 @@ export function TrafficMap({ paused, intervalMs }: { paused: boolean; intervalMs
           </span>
           <p className="mt-1 text-base font-semibold tabular-nums">{data?.localCount ?? 0}</p>
         </div>
-      </div>
+      </div>}
 
       <div className="relative overflow-hidden rounded-xl border bg-muted/25">
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("traffic.title")} className="block h-auto max-h-96 w-full">
@@ -167,6 +178,7 @@ export function TrafficMap({ paused, intervalMs }: { paused: boolean; intervalMs
           ))}
 
           {/* Continents */}
+          <g>
           <g className="fill-muted-foreground/18 stroke-border/60" strokeWidth="1">
             {CONTINENTS.map((d, idx) => (
               <path key={idx} d={d} />
@@ -210,6 +222,7 @@ export function TrafficMap({ paused, intervalMs }: { paused: boolean; intervalMs
             <circle cx={ox} cy={oy} r="10" className="fill-primary/20" />
             <circle cx={ox} cy={oy} r="4.5" className="fill-primary stroke-background" strokeWidth="1.8" />
           </g>
+          </g>
         </svg>
 
         {selected && (
@@ -235,7 +248,7 @@ export function TrafficMap({ paused, intervalMs }: { paused: boolean; intervalMs
         )}
       </div>
 
-      <div className="space-y-3">
+      {!compact && <div className="space-y-3">
         <SearchInput label={t("traffic.search")} value={query} onChange={setQuery} />
         <Table
           headings={[
@@ -246,7 +259,7 @@ export function TrafficMap({ paused, intervalMs }: { paused: boolean; intervalMs
             t("traffic.colCount"),
           ]}
         >
-          {filtered.map((peer) => (
+          {visibleRows.map((peer) => (
             <tr
               key={peer.ip}
               onMouseEnter={() => setActiveIP(peer.ip)}
@@ -287,7 +300,7 @@ export function TrafficMap({ paused, intervalMs }: { paused: boolean; intervalMs
             </tr>
           )}
         </Table>
-      </div>
+      </div>}
     </section>
   );
 }

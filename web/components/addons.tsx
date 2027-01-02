@@ -7,8 +7,10 @@ import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
 import { LoadError } from "@/components/load-error";
 import { PasswordInput } from "@/components/password-input";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { SettingsCard } from "@/components/settings-card";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ChoiceMenu } from "@/components/ui/choice-menu";
 import { api, toApiError, type ApiError, type ServerAddon } from "@/lib/api";
 import { useText } from "@/lib/language";
 import { useLoaded } from "@/lib/loaded";
@@ -21,6 +23,14 @@ const EXAMPLE_CUSTOM_PORTS = "9001:80";
 const ADDON_PORTS: Record<string, number> = {
   dozzle: 8888,
   netdata: 19999,
+};
+
+const ADDON_VERSION_OPTIONS: Record<string, readonly [string, string][]> = {
+  cloudflared: [["latest", "latest"]],
+  tailscale: [["latest", "latest"]],
+  dozzle: [["latest", "latest"]],
+  netdata: [["stable", "stable"], ["latest", "latest"]],
+  crowdsec: [["latest", "latest"]],
 };
 
 const ADDON_COPY = {
@@ -84,7 +94,7 @@ export function AddonsPage() {
   const [failure, setFailure] = useState<ApiError | null>(null);
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={4} />;
 
   async function runAction(id: string, kind: "start" | "update" | "stop" | "remove") {
     setBusyKey(`${id}:${kind}`);
@@ -128,24 +138,24 @@ export function AddonsPage() {
             const needsTokenFirst = Boolean(addon.requiresToken) && !addon.hasToken;
             const canRun = installed && !needsTokenFirst;
             return (
-              <article key={addon.id} className="flex flex-col justify-between gap-4 rounded-xl border bg-background p-5">
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
+              <article key={addon.id} className="flex min-w-0 flex-col justify-between gap-4 rounded-xl border bg-background p-4 sm:p-5">
+                <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex min-w-0 basis-full items-center gap-3 sm:basis-40 sm:flex-1">
                       <AddonLogo id={addon.id} />
-                      <div>
+                      <div className="min-w-0">
                         <h3 className="font-semibold">{displayName}</h3>
                         <p className="font-mono text-[11px] text-muted-foreground">{addon.runtime.image || addon.image}</p>
                       </div>
                     </div>
                     <span
-                      className={
+                      className={`shrink-0 whitespace-nowrap ${
                         running
                           ? "rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"
                           : installed
                             ? "rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300"
                             : "rounded-md border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
-                      }
+                      }`}
                     >
                       {t(running ? "addons.statusRunning" : installed ? "addons.statusStopped" : "addons.statusNotInstalled")}
                     </span>
@@ -157,6 +167,24 @@ export function AddonsPage() {
                   {addon.ports && (
                     <p className="font-mono text-xs text-muted-foreground">{`${t("addons.portsLabel")}: ${addon.ports}`}</p>
                   )}
+                  {ADDON_PORTS[addon.id] && (
+                    <p className="text-xs text-muted-foreground">
+                      {t("addons.accessLabel")}{":"} <a className="font-mono text-primary underline-offset-2 hover:underline" href={`/api/addons/${addon.id}/ui`} target="_blank" rel="noreferrer">{t("addons.panelUrl")}</a>
+                      <span className="ml-2 font-mono">{"127.0.0.1:"}{ADDON_PORTS[addon.id]}</span>
+                    </p>
+                  )}
+                  {addon.history && addon.history.length > 0 && (
+                    <details className="text-xs text-muted-foreground">
+                      <summary className="cursor-pointer font-medium text-foreground">{t("addons.updateHistory")}</summary>
+                      <div className="mt-2 space-y-1">
+                        {addon.history.map((entry, index) => (
+                          <p key={`${entry.at}-${index}`} className="font-mono">
+                            {entry.action} · {entry.image || addon.image} · {new Date(entry.at * 1000).toLocaleString()}
+                          </p>
+                        ))}
+                      </div>
+                    </details>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 border-t pt-4">
@@ -165,7 +193,7 @@ export function AddonsPage() {
                       type="button"
                       size="sm"
                       disabled={busyKey !== null}
-                      onClick={() => (addon.requiresToken ? setConfiguring(addon) : void runAction(addon.id, "start"))}
+                      onClick={() => (addon.custom ? void runAction(addon.id, "start") : setConfiguring(addon))}
                     >
                       {busyKey === `${addon.id}:start` ? (
                         <DIconLoader className="size-3.5 animate-spin" />
@@ -221,7 +249,7 @@ export function AddonsPage() {
                         />
                         {t("addons.update")}
                       </Button>
-                      {addon.requiresToken && (
+                      {!addon.custom && (
                         <Button type="button" size="sm" variant="outline" onClick={() => setConfiguring(addon)}>
                           <DIconSettings className="size-3.5" />
                           {t("addons.configure")}
@@ -368,11 +396,16 @@ function ConfigureAddonDialog({
   const copy = addon.id === "cloudflared" || addon.id === "tailscale" ? ADDON_COPY[addon.id] : null;
   const [token, setToken] = useState("");
   const [hostname, setHostname] = useState(addon.hostname || "surn-server");
+  const currentImage = addon.runtime.image || addon.selectedImage || addon.image;
+  const currentTag = currentImage.slice(currentImage.lastIndexOf(":") + 1);
+  const [tag, setTag] = useState(currentTag);
+  const versionOptions: [string, string][] = Array.from(new Map([...(ADDON_VERSION_OPTIONS[addon.id] ?? [[currentTag, currentTag] as [string, string]]), [currentTag, currentTag] as [string, string]].map((option) => [option[0], option] as const)).values());
 
   async function submit() {
     await api.installAddon(addon.id, {
       token: token.trim() || undefined,
       hostname: addon.id === "tailscale" ? hostname.trim() : undefined,
+      tag: tag.trim() || undefined,
     });
     await onSaved();
   }
@@ -400,6 +433,11 @@ function ConfigureAddonDialog({
             value={token}
             onChange={(e) => setToken(e.target.value)}
           />
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium">{t("addons.versionLabel")}</p>
+            <ChoiceMenu label={t("addons.versionLabel")} value={tag} options={versionOptions} onChange={setTag} className="w-full" />
+            <p className="text-xs text-muted-foreground">{t("addons.versionHint")}</p>
+          </div>
           {addon.id === "tailscale" && (
             <Field
               name="hostname"

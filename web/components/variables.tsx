@@ -8,6 +8,7 @@ import { EmptyPage } from "@/components/empty-page";
 import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
 import { LoadError } from "@/components/load-error";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { RichText } from "@/components/rich-text";
 import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
@@ -132,7 +133,7 @@ export function Variables() {
   }
 
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={4} />;
 
   const { settings, variables } = data;
   const visible = variables.filter((v) => {
@@ -273,7 +274,7 @@ export function Variables() {
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="min-w-52 flex-1">
+                <div className="min-w-0 basis-full sm:basis-52 sm:flex-1">
                   <SearchInput label={t("variables.search")} value={search} onChange={setSearch} />
                 </div>
                 <ChoiceMenu
@@ -302,7 +303,7 @@ export function Variables() {
                 <ul className="divide-y rounded-xl border border-b-2 bg-card text-sm">
                   {visible.map((meta) => (
                     <li key={meta.name} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-2.5 pr-2 pl-4">
-                      <span className="flex min-w-44 flex-1 flex-wrap items-center gap-2">
+                      <span className="flex min-w-0 basis-full flex-wrap items-center gap-2 sm:basis-44 sm:flex-1">
                         <span className="font-mono text-xs font-medium break-all">{meta.name}</span>
                         {meta.buildtime && (
                           <span className="rounded-md border bg-muted/60 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
@@ -320,7 +321,7 @@ export function Variables() {
                           </span>
                         )}
                       </span>
-                      <span className="max-h-40 min-w-40 flex-2 overflow-y-auto font-mono text-xs break-all whitespace-pre-wrap text-muted-foreground">
+                      <span className="max-h-40 min-w-0 basis-full overflow-y-auto font-mono text-xs break-all whitespace-pre-wrap text-muted-foreground sm:basis-40 sm:flex-2">
                         {shown[meta.name] ?? "••••••••"}
                       </span>
                       <span className="flex">

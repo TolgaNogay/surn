@@ -16,7 +16,7 @@ type Feedback struct {
 	Created int64  `json:"created"`
 }
 
-func (s *Store) Feedback(ctx context.Context) ([]Feedback, error) {
+func (s *Store) Feedback(ctx context.Context, ownerKey string) ([]Feedback, error) {
 	list := []Feedback{}
 	err := s.eachRow(ctx, func(r *sql.Rows) error {
 		var v Feedback
@@ -25,11 +25,11 @@ func (s *Store) Feedback(ctx context.Context) ([]Feedback, error) {
 		}
 		list = append(list, v)
 		return nil
-	}, "SELECT id,kind,title,message,page,created,state,sent FROM feedback ORDER BY id DESC LIMIT 100")
+	}, "SELECT id,kind,title,message,page,created,state,sent FROM feedback WHERE owner_key = ? ORDER BY id DESC LIMIT 100", ownerKey)
 	return list, err
 }
-func (s *Store) CreateFeedback(ctx context.Context, f Feedback) (int64, error) {
-	result, err := s.db.ExecContext(ctx, "INSERT INTO feedback(kind,title,message,page) VALUES(?,?,?,?)", f.Kind, f.Title, f.Message, f.Page)
+func (s *Store) CreateFeedback(ctx context.Context, ownerKey string, f Feedback) (int64, error) {
+	result, err := s.db.ExecContext(ctx, "INSERT INTO feedback(owner_key,kind,title,message,page) VALUES(?,?,?,?,?)", ownerKey, f.Kind, f.Title, f.Message, f.Page)
 	if err != nil {
 		return 0, err
 	}

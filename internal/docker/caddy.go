@@ -77,6 +77,7 @@ func (c *Caddy) render(routes []Route) string {
 		if r.NoIndex {
 			b.WriteString("\theader X-Robots-Tag noindex\n")
 		}
+		b.WriteString("\tlog {\n\t\toutput stdout\n\t\tformat json\n\t}\n")
 		if r.Redirect != "" {
 			code := 302
 			if r.Permanent {

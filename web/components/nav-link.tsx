@@ -2,7 +2,7 @@ import type { Icon } from "@dokedu/icons/react";
 import Link from "next/link";
 
 export const navRow =
-  "group flex w-full items-center gap-3 rounded-lg text-sm font-medium text-foreground/70 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
+  "group flex min-h-11 w-full items-center gap-3 rounded-lg text-sm font-medium text-foreground/70 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-8";
 
 export function NavLabel({ icon: RowIcon, title, active, danger }: { icon: Icon; title: string; active: boolean; danger?: boolean }) {
   const color = danger ? "text-destructive" : active ? "border-primary/60 text-primary" : "text-foreground/70 group-hover:text-foreground";

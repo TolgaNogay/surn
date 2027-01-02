@@ -6,6 +6,7 @@ import { FormError } from "@/components/auth-shell";
 import { Field } from "@/components/field";
 import { FormDialog } from "@/components/form-dialog";
 import { LoadError } from "@/components/load-error";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { PasswordInput } from "@/components/password-input";
 import { SettingsCard } from "@/components/settings-card";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,7 @@ export function Passkeys() {
   const [busy, setBusy] = useState(false);
   const supported = useSyncExternalStore(subscribeSupport, passkeysSupported, serverSupport);
   if (error && !data) return <LoadError problem={error} onRetry={reload} />;
-  if (!data) return null;
+  if (!data) return <PageSkeleton rows={2} />;
   function open(next: "add" | Passkey) { setName(""); setPassword(""); setAction(next); }
   return <>
     <SettingsCard title={t("passkey.title")} action={<Button variant="outline" disabled={!supported || !data.available || data.keys.length >= 20} onClick={() => open("add")}><DIconPlus />{t("passkey.add")}</Button>}>

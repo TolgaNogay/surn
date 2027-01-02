@@ -3,7 +3,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { DIconCheck, DIconCloud, DIconFolder, DIconGrid, DIconPackageOpen, DIconPlus, DIconSort } from "@dokedu/icons/react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { EmptyPage } from "@/components/empty-page";
 import { LoadError } from "@/components/load-error";
 import { PageHeader } from "@/components/page-header";
@@ -29,11 +29,24 @@ export function Projects() {
   const t = useText();
   const { language } = useLanguage();
   const router = useRouter();
+  const attentionOnly = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("attention") === "1";
   const { data: projects, error, reload } = useLoaded(api.projects);
+  const loadApps = useCallback(async () => {
+    if (!attentionOnly || !projects) return [];
+    return (await Promise.all(projects.flatMap((project) => project.environments.map((environment) => api.apps(environment.id))))).flat();
+  }, [attentionOnly, projects]);
+  const { data: apps } = useLoaded(loadApps);
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<Order>("name");
-  const shown = projects?.filter((p) => matches(`${p.name} ${p.description}`, query)).sort((a, b) => orders[order].compare(a, b, language));
+  const attentionProjects = new Set(
+    apps?.filter((app) => app.live === "stopped" || app.latest === "failed")
+      .map((app) => projects?.find((project) => project.environments.some((environment) => environment.id === app.environmentId))?.id)
+      .filter((id): id is number => id !== undefined),
+  );
+  const shown = projects?.filter((p) => matches(`${p.name} ${p.description}`, query))
+    .filter((p) => !attentionOnly || attentionProjects.has(p.id))
+    .sort((a, b) => orders[order].compare(a, b, language));
   const totals = projects?.reduce((sum, project) => ({
     environments: sum.environments + project.environments.length,
     resources: sum.resources + project.resources,
@@ -47,7 +60,7 @@ export function Projects() {
 
   return (
     <>
-      <PageHeader title={t("menu.projects")} actions={create} />
+      <PageHeader title={attentionOnly ? t("overview.attentionCount") : t("menu.projects")} actions={create} />
       {error && <LoadError problem={error} onRetry={reload} />}
       {projects?.length === 0 && (
         <EmptyPage icon={DIconPackageOpen} title={t("projects.emptyTitle")} text={t("projects.emptyText")} action={create} />
